@@ -136,7 +136,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   description = '';
   institute = '';
   durationMinutes: number | null = null;
-  passMark: number | null = 50;
+  passMark: number | null = 35;
   startDateTime = '';
   numberOfAttempts: number | null = 1;
   institutes: Array<{
@@ -295,7 +295,6 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   // ── New UI properties ──
-  examTypeLabel = 'Unit Test';
   totalMarksOverride: number | null = null;
   durationLabel = '';
 
@@ -324,6 +323,8 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   filterPaperCreatedByMe = false;
   editingScheduleId: string | null = null;
   initialSelectedPaperUsers: string[] = [];
+  initialScheduleDepartments: string[] = [];
+  initialScheduleTeams: string[] = [];
   initialExamDate: string = '';
   initialPublishedScheduleName: string = '';
   initialDurationMinutes: number | null = null;
@@ -357,7 +358,13 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     const nameChanged = (this.publishedScheduleName || '').trim() !== (this.initialPublishedScheduleName || '').trim();
     const durationChanged = Number(this.durationMinutes || 0) !== Number(this.initialDurationMinutes || 0);
     const reviewChanged = JSON.stringify(buildPaperReviewPayload(this.paperReviewSettings)) !== this.initialPaperReviewSignature;
-    return usersChanged || dateChanged || nameChanged || durationChanged || reviewChanged;
+    const currentDepts = (this.selectedDepartments || []).filter((id) => id !== 'ALL').map(String).sort();
+    const initialDepts = (this.initialScheduleDepartments || []).filter((id) => id !== 'ALL').map(String).sort();
+    const deptsChanged = JSON.stringify(currentDepts) !== JSON.stringify(initialDepts);
+    const currentTeams = (this.selectedTeams || []).filter((id) => id !== 'ALL').map(String).sort();
+    const initialTeams = (this.initialScheduleTeams || []).filter((id) => id !== 'ALL').map(String).sort();
+    const teamsChanged = JSON.stringify(currentTeams) !== JSON.stringify(initialTeams);
+    return usersChanged || dateChanged || nameChanged || durationChanged || reviewChanged || deptsChanged || teamsChanged;
   }
 
   get hasAssignedUsersChanged(): boolean {
@@ -887,6 +894,41 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     }
   }
 
+  private extractEntityIds(list: any, fallbackSingle: any, keys: string[]): string[] {
+    if (Array.isArray(list) && list.length > 0) {
+      return list
+        .map((item: any) => {
+          if (item && typeof item === 'object') {
+            for (const k of keys) {
+              if (item[k] !== undefined && item[k] !== null && String(item[k]).trim() !== '') {
+                return String(item[k]);
+              }
+            }
+            return '';
+          }
+          return item !== undefined && item !== null ? String(item) : '';
+        })
+        .filter((v: string) => !!v && v !== 'ALL');
+    }
+    if (fallbackSingle !== undefined && fallbackSingle !== null && String(fallbackSingle).trim() !== '') {
+      const val = typeof fallbackSingle === 'object'
+        ? keys.map((k) => fallbackSingle[k]).find((v) => v !== undefined && v !== null && String(v).trim() !== '')
+        : fallbackSingle;
+      return val ? [String(val)] : [];
+    }
+    return [];
+  }
+
+  private syncAllTeamsMarker(): void {
+    const cleanSelected = (this.selectedTeams || []).filter((id) => id !== 'ALL').map(String);
+    const visibleIds = (this.filteredTeams || []).map((t) => String(t.id));
+    if (visibleIds.length > 0 && visibleIds.every((id) => cleanSelected.includes(id))) {
+      this.selectedTeams = ['ALL', ...cleanSelected];
+    } else {
+      this.selectedTeams = cleanSelected;
+    }
+  }
+
   // Select All functionality for Teams
   isAllTeamsSelected(): boolean {
     return (
@@ -1254,6 +1296,19 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               if (!this.selectedPaperUsers.length && Array.isArray(item.assigned_users)) {
                 this.selectedPaperUsers = item.assigned_users.map((u: any) => String(u.user_id || u.id || u));
               }
+              const schedDepts = this.extractEntityIds(item.departments, item.department_id || item.department, ['id', 'department_id', 'dept_id', 'name']);
+              if (schedDepts.length) {
+                this.selectedDepartments = schedDepts;
+                this.initialScheduleDepartments = [...schedDepts];
+              }
+              const schedTeams = this.extractEntityIds(item.teams, item.team_id || item.team, ['id', 'team_id', 'teamId', 'name']);
+              if (schedTeams.length) {
+                this.selectedTeams = schedTeams;
+                this.initialScheduleTeams = [...schedTeams];
+                if (this.teams.length) {
+                  this.syncAllTeamsMarker();
+                }
+              }
               if (!this.initialExamDate && this.examDate) {
                 this.initialExamDate = this.examDate;
               }
@@ -1359,7 +1414,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
       this.durationMinutes = e.duration_mins || e.duration || null;
       this.durationLabel = this.formatDurationLabel(this.durationMinutes);
-      this.passMark = e.pass_mark ?? e.passMark ?? null;
+      this.passMark = e.pass_mark ?? e.passMark ?? 35;
       this.numberOfAttempts = e.number_of_attempts ?? e.numberOfAttempts ?? null;
       this.startDateTime = e.start_time || e.exam_date || e.start_date || e.start || '';
       if (e.total_marks !== undefined && e.total_marks !== null) {
@@ -3061,7 +3116,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     if (metaParts.length > 0) {
       p1HeaderHeight += 18;
     }
-    if (this.title || this.examTypeLabel) {
+    if (this.title) {
       p1HeaderHeight += 20;
     }
     if (this.formattedExamDate) {
@@ -3298,9 +3353,6 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     const metaParts = [dept, team, subj].filter(Boolean);
     const metaLine = metaParts.join(' · ');
 
-    const examTypePrefix = this.examTypeLabel
-      ? this.examTypeLabel.trim().toUpperCase() + ' – '
-      : '';
     const paperTitle = (this.title || '').trim();
     let docTitle = '';
     if (!paperTitle) {
@@ -3315,8 +3367,8 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     }
 
     const testTypeLabel = isAnswerKey
-      ? `${examTypePrefix}${(paperTitle || 'QUESTION PAPER').toUpperCase()} (ANSWER KEY)`
-      : `${examTypePrefix}${(paperTitle || 'QUESTION PAPER').toUpperCase()}`;
+      ? `${(paperTitle || 'QUESTION PAPER').toUpperCase()} (ANSWER KEY)`
+      : `${(paperTitle || 'QUESTION PAPER').toUpperCase()}`;
 
     const durationText =
       this.durationLabel || (this.durationMinutes ? `${this.durationMinutes} Mins` : '0 Mins');
@@ -3689,17 +3741,19 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               color: #111;
               word-break: break-word;
             }
-            .paper-q-option .katex-display,
-            .ans-value .katex-display {
+            .paper-q-option .katex-display {
               display: inline !important;
               margin: 0 !important;
               text-align: left !important;
               text-align: -webkit-left !important;
             }
+            .ans-value .katex-display {
+              display: block !important;
+              margin: 4px 0 !important;
+              text-align: left !important;
+            }
             .paper-q-option .katex-display > .katex,
-            .ans-value .katex-display > .katex,
-            .paper-q-option .katex-display > .katex > .katex-html,
-            .ans-value .katex-display > .katex > .katex-html {
+            .paper-q-option .katex-display > .katex > .katex-html {
               display: inline !important;
               text-align: left !important;
               text-align: -webkit-left !important;
@@ -3707,7 +3761,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             }
             .paper-q-answer {
               display: flex;
-              align-items: baseline;
+              align-items: flex-start;
               gap: 6px;
               margin-top: 4px;
               margin-left: 28px;
@@ -3720,7 +3774,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               flex-shrink: 0;
             }
             .ans-value {
-              font-weight: 600;
+              flex: 1;
+              min-width: 0;
+              font-weight: 400;
               color: #000;
               word-break: break-word;
             }
@@ -5304,6 +5360,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             return match ? String(match.id) : String(sel);
           });
           this.selectedTeams = [...matched];
+          this.syncAllTeamsMarker();
         }
       },
       error: (err) => {
@@ -6983,9 +7040,6 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             this.examDate = String(rawDate).split('T')[0];
           }
         }
-        if (item.exam_type || item.examType) {
-          this.examTypeLabel = item.exam_type || item.examType;
-        }
         const instRaw = item.institute;
         const itemInst = (instRaw && (instRaw.institute_id || instRaw.id)) || item.institute_id || (typeof instRaw === 'string' ? instRaw : '');
         if (itemInst) {
@@ -7001,13 +7055,22 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           this.loadSubjects(this.institute);
         }
 
-        const deptId = (Array.isArray(item.departments) && item.departments.length ? item.departments[0] : item.department_id || item.department) || '';
-        if (deptId) {
-          this.selectedDepartment = String(deptId);
+        const deptIds = this.extractEntityIds(item.departments, item.department_id || item.department, ['id', 'department_id', 'dept_id', 'name']);
+        if (deptIds.length && (!this.editingScheduleId || !this.selectedDepartments.length)) {
+          this.selectedDepartments = [deptIds[0]];
+          if (this.editingScheduleId && !this.initialScheduleDepartments.length) {
+            this.initialScheduleDepartments = [...this.selectedDepartments];
+          }
         }
-        const teamId = (Array.isArray(item.teams) && item.teams.length ? item.teams[0] : item.team_id || item.team) || '';
-        if (teamId) {
-          this.selectedTeam = String(teamId);
+        const teamIds = this.extractEntityIds(item.teams, item.team_id || item.team, ['id', 'team_id', 'teamId', 'name']);
+        if (teamIds.length && (!this.editingScheduleId || !this.selectedTeams.length)) {
+          this.selectedTeams = teamIds;
+          if (this.teams.length) {
+            this.syncAllTeamsMarker();
+          }
+          if (this.editingScheduleId && !this.initialScheduleTeams.length) {
+            this.initialScheduleTeams = [...teamIds];
+          }
         }
         if (item.total_marks !== undefined && item.total_marks !== null) {
           this.totalMarksOverride = Number(item.total_marks);
@@ -7611,7 +7674,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.subject_name = '';
     this.sections = [];
     this.durationMinutes = null;
-    this.passMark = null;
+    this.passMark = 35;
     this.startDateTime = '';
     // if not in edit mode, clear any leftover edit payload
     try {
@@ -7737,7 +7800,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
   getSelectedTeamsDisplay(): string {
     if (!this.selectedTeams || !this.selectedTeams.length) return '—';
-    if (this.selectedTeams.includes('ALL')) return 'All Teams';
+    if (this.selectedTeams.includes('ALL')) return this.terminology?.allTeams || 'All Teams';
     const names = this.teams.filter((t) => this.selectedTeams.includes(t.id)).map((t) => t.name);
     return names.length ? names.join(', ') : `${this.selectedTeams.length} selected`;
   }

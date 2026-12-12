@@ -1965,7 +1965,7 @@
 
         .paper-q-answer {
             display: flex;
-            align-items: baseline;
+            align-items: flex-start;
             gap: 6px;
             margin-top: 4px;
             margin-left: 28px;
@@ -1979,27 +1979,19 @@
             }
 
             .ans-value {
-                font-weight: 600;
+                flex: 1;
+                min-width: 0;
+                font-weight: 400;
                 color: #000;
                 word-break: break-word;
 
                 ::ng-deep .katex-display {
-                    display: inline !important;
-                    margin: 0 !important;
+                    display: block !important;
+                    margin: 4px 0 !important;
                     text-align: left !important;
-                    text-align: -webkit-left !important;
 
                     > .katex {
-                        display: inline !important;
                         text-align: left !important;
-                        text-align: -webkit-left !important;
-                        white-space: normal !important;
-
-                        > .katex-html {
-                            display: inline !important;
-                            text-align: left !important;
-                            text-align: -webkit-left !important;
-                        }
                     }
                 }
             }

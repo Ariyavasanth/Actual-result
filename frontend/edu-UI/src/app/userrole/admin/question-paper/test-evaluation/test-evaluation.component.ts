@@ -408,6 +408,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   private sheetPageOptions: Array<{ page: any; index: number }> = [];
   filteredSheetPages: Array<{ page: any; index: number }> = [];
   zoomLevel = 100;
+  sheetRotation = 0;
   isOpenedFromReport = false;
 
   // ── PDF.js Canvas State ──
@@ -2426,6 +2427,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.activeSheetPageIndex = 0;
     this.sheetPageSearch = '';
     this.zoomLevel = 100;
+    this.sheetRotation = 0;
     this.evaluationCategoryFilter = 'all';
 
     // Only populate known marks if student already has a valid numeric evaluated score in memory
@@ -3180,6 +3182,15 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.zoomLevel = 100;
     this.panX = 0;
     this.panY = 0;
+    this.sheetRotation = 0;
+  }
+
+  rotateSheetLeft(): void {
+    this.sheetRotation = (this.sheetRotation + 270) % 360;
+  }
+
+  rotateSheetRight(): void {
+    this.sheetRotation = (this.sheetRotation + 90) % 360;
   }
 
   resetImage(): void {

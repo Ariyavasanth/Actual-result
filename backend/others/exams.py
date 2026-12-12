@@ -179,7 +179,7 @@ def format_math_for_display(text, is_math=True):
     if not is_math:
         return text
 
-    if "$$" in text:
+    if "$$" in text or r"\[" in text or r"\(" in text:
         return text
 
     lines = text.split("\n")
@@ -208,8 +208,19 @@ def format_math_for_display(text, is_math=True):
             formatted_lines.append(math_part)
             continue
 
-        if math_part.startswith("$") and math_part.endswith("$"):
-            math_part = math_part[1:-1].strip()
+        # If the line already uses inline $...$ delimiters (e.g. mixed prose + $n$ or multiple $...$ blocks),
+        # preserve it verbatim so the frontend MathService renders each $...$ segment without nesting $ inside $$...$$.
+        if "$" in math_part:
+            is_single_wrapped = (
+                math_part.startswith("$")
+                and math_part.endswith("$")
+                and math_part.count("$") == 2
+            )
+            if is_single_wrapped:
+                math_part = math_part[1:-1].strip()
+            else:
+                formatted_lines.append(trimmed)
+                continue
 
         has_math_tokens = bool(
             re.search(r"[=><\+\-\*/\^]", math_part)
@@ -5268,7 +5279,7 @@ def get_student_evaluation_details(request, current_user=None):
             ps_rec = session.query(PaperSchedule).filter(PaperSchedule.schedule_id == str(exam_id)).first()
         effective_pass_mark = (
             ps_rec.pass_mark if (ps_rec and ps_rec.pass_mark is not None)
-            else (exam.pass_mark if (exam and exam.pass_mark is not None) else 50)
+            else (exam.pass_mark if (exam and exam.pass_mark is not None) else 35)
         )
         is_passed = bool(percentage >= effective_pass_mark) if has_evaluated_content else None
         result_label = ("Pass" if is_passed else "Fail") if has_evaluated_content else None

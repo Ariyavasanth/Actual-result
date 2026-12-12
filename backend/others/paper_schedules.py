@@ -1080,6 +1080,8 @@ def update_paper_schedule(request, current_user=None):
         has_assignment_or_meta_update = any(
             k in data for k in (
                 "assigned_user_ids",
+                "departments",
+                "teams",
                 "title",
                 "scheduler_name",
                 "start_time",
@@ -1116,6 +1118,44 @@ def update_paper_schedule(request, current_user=None):
                                     mapping_id=str(uuid.uuid4()),
                                     schedule_id=schedule_id,
                                     user_id=str(uid),
+                                    created_by=created_by_user,
+                                )
+                            )
+
+                if "departments" in data:
+                    departments = data.get("departments") or []
+                    session.query(PaperScheduleMapping).filter(
+                        func.cast(PaperScheduleMapping.schedule_id, String) == schedule_id,
+                        PaperScheduleMapping.department_id.isnot(None)
+                    ).delete(synchronize_session=False)
+
+                    created_by_user = str(current_user.user_id) if current_user and getattr(current_user, "user_id", None) else None
+                    for did in departments:
+                        if did and str(did) != "ALL":
+                            session.add(
+                                PaperScheduleMapping(
+                                    mapping_id=str(uuid.uuid4()),
+                                    schedule_id=schedule_id,
+                                    department_id=str(did),
+                                    created_by=created_by_user,
+                                )
+                            )
+
+                if "teams" in data:
+                    teams = data.get("teams") or []
+                    session.query(PaperScheduleMapping).filter(
+                        func.cast(PaperScheduleMapping.schedule_id, String) == schedule_id,
+                        PaperScheduleMapping.team_id.isnot(None)
+                    ).delete(synchronize_session=False)
+
+                    created_by_user = str(current_user.user_id) if current_user and getattr(current_user, "user_id", None) else None
+                    for tid in teams:
+                        if tid and str(tid) != "ALL":
+                            session.add(
+                                PaperScheduleMapping(
+                                    mapping_id=str(uuid.uuid4()),
+                                    schedule_id=schedule_id,
+                                    team_id=str(tid),
                                     created_by=created_by_user,
                                 )
                             )

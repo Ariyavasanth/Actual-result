@@ -108,6 +108,29 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Row 3: Class / Department + Section / Team (using institute terminology) -->
+                    <div class="fields-row fields-row--2" style="margin-top: 16px;">
+                        <div class="field-group">
+                            <label class="field-label">{{ terminology.deptLabel || terminology.deptPlural }} <span class="req">*</span></label>
+                            <mat-select class="qp-select" [(ngModel)]="selectedDepartment" [disabled]="readOnly || isPublished"
+                                panelClass="qp-select-dropdown-panel" disableOptionCentering
+                                (selectionChange)="onDepartmentChange($event.value); markDirty()"
+                                [placeholder]="terminology.selectDeptPlaceholder">
+                                <mat-option *ngFor="let d of filteredDepartments" [value]="d.id">{{d.name}}</mat-option>
+                            </mat-select>
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label">{{ terminology.teamLabel || terminology.teamPlural }} <span class="req">*</span></label>
+                            <mat-select class="qp-select" [(ngModel)]="selectedTeams" multiple [disabled]="readOnly || isPublished"
+                                panelClass="qp-select-dropdown-panel" disableOptionCentering
+                                (selectionChange)="toggleSelectAllTeams($event); markDirty()"
+                                [placeholder]="terminology.selectTeamPlaceholder">
+                                <mat-option *ngIf="filteredTeams.length > 0" value="ALL">Select All</mat-option>
+                                <mat-option *ngFor="let t of filteredTeams" [value]="t.id">{{t.name}}</mat-option>
+                            </mat-select>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- ═════════════════════════════════════════════════ -->
@@ -158,7 +181,7 @@
                         </div>
                     </div>
 
-                    <!-- Row 3: Subject + Exam Type -->
+                    <!-- Row 3: Subject + Test Name -->
                     <div class="fields-row fields-row--2">
                         <div class="field-group">
                             <label class="field-label">Subject <span class="req">*</span></label>
@@ -170,24 +193,13 @@
                             </mat-select>
                         </div>
                         <div class="field-group">
-                            <label class="field-label">Exam Type</label>
-                            <mat-select class="qp-select" [(ngModel)]="examTypeLabel" [disabled]="readOnly"
-                                panelClass="qp-select-dropdown-panel" disableOptionCentering
-                                placeholder="Select type">
-                                <mat-option value="Unit Test">Unit Test</mat-option>
-                                <mat-option value="Mid Term">Mid Term</mat-option>
-                                <mat-option value="Final Exam">Final Exam</mat-option>
-                                <mat-option value="Practice">Practice</mat-option>
-                            </mat-select>
-                        </div>
-                    </div>
-
-                    <!-- Row 4: Test Name + Duration (mins) + Total Marks + Pass Percentage -->
-                    <div class="fields-row fields-row--4" style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 16px;">
-                        <div class="field-group">
                             <label class="field-label">Test Name <span class="req">*</span></label>
                             <input class="qp-input" type="text" [(ngModel)]="title" [disabled]="readOnly" (ngModelChange)="markDirty()" placeholder="Enter a name for your test" />
                         </div>
+                    </div>
+
+                    <!-- Row 4: Duration (mins) + Total Marks + Pass Percentage -->
+                    <div class="fields-row fields-row--3" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
                         <div class="field-group">
                             <label class="field-label">Duration (mins) <span class="req">*</span></label>
                             <input class="qp-input" type="number"
@@ -203,7 +215,7 @@
                         </div>
                         <div class="field-group">
                             <label class="field-label">Pass Percentage (%)</label>
-                            <input class="qp-input" type="number" [(ngModel)]="passMark" (input)="onPassMarkInput($event)" [disabled]="readOnly" (ngModelChange)="markDirty()" placeholder="50" min="0" max="100" />
+                            <input class="qp-input" type="number" [(ngModel)]="passMark" (input)="onPassMarkInput($event)" [disabled]="readOnly" (ngModelChange)="markDirty()" placeholder="35" min="0" max="100" />
                         </div>
                     </div>
                 </div>
@@ -947,7 +959,7 @@
                             <div class="paper-meta-line" *ngIf="getSelectedDepartmentsDisplay() || getSelectedTeamsDisplay() || subject_name">
                                 {{ getSelectedDepartmentsDisplay() | uppercase }} · {{ getSelectedTeamsDisplay() | uppercase }} · {{ subject_name | uppercase }}
                             </div>
-                            <div class="paper-test-type">{{ examTypeLabel ? (examTypeLabel | uppercase) + ' – ' : '' }}{{ title }}</div>
+                            <div class="paper-test-type">{{ title }}</div>
                             <div class="paper-header-row" *ngIf="formattedExamDate" style="margin-bottom: 2px;">
                                 <span>Date: {{ formattedExamDate }}</span>
                             </div>
@@ -960,7 +972,7 @@
 
                         <!-- Running Header on Page 2+ -->
                         <div class="page-running-header" *ngIf="!page.isFirstPage">
-                            <span class="running-header-left">{{ examTypeLabel ? examTypeLabel + ' – ' : '' }}{{ title }} · {{ subject_name }}</span>
+                            <span class="running-header-left">{{ title }} · {{ subject_name }}</span>
                             <span class="running-header-right">{{ instituteNameDisplay }}</span>
                         </div>
 
@@ -1053,7 +1065,7 @@
                             <div class="paper-meta-line" *ngIf="getSelectedDepartmentsDisplay() || getSelectedTeamsDisplay() || subject_name">
                                 {{ getSelectedDepartmentsDisplay() | uppercase }} · {{ getSelectedTeamsDisplay() | uppercase }} · {{ subject_name | uppercase }}
                             </div>
-                            <div class="paper-test-type">{{ examTypeLabel ? (examTypeLabel | uppercase) + ' – ' : '' }}{{ title }} (ANSWER KEY)</div>
+                            <div class="paper-test-type">{{ title }} (ANSWER KEY)</div>
                             <div class="paper-header-row" *ngIf="formattedExamDate" style="margin-bottom: 2px;">
                                 <span>Date: {{ formattedExamDate }}</span>
                             </div>
@@ -1066,7 +1078,7 @@
 
                         <!-- Running Header on Page 2+ -->
                         <div class="page-running-header" *ngIf="!page.isFirstPage">
-                            <span class="running-header-left">{{ examTypeLabel ? examTypeLabel + ' – ' : '' }}{{ title }} (ANSWER KEY)</span>
+                            <span class="running-header-left">{{ title }} (ANSWER KEY)</span>
                             <span class="running-header-right">{{ instituteNameDisplay }}</span>
                         </div>
 

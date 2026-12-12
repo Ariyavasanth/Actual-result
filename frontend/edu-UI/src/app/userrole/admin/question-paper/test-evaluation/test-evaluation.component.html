@@ -1350,8 +1350,14 @@
               <button type="button" class="zoom-btn" (click)="zoomIn()" title="Zoom in" [disabled]="zoomLevel >= 250">
                 <mat-icon>add</mat-icon>
               </button>
+              <button type="button" class="zoom-btn" (click)="rotateSheetLeft()" title="Rotate left 90°">
+                <mat-icon>rotate_left</mat-icon>
+              </button>
+              <button type="button" class="zoom-btn" (click)="rotateSheetRight()" title="Rotate right 90°">
+                <mat-icon>rotate_right</mat-icon>
+              </button>
               <button type="button" class="zoom-btn reset-image-btn" (click)="resetImage()"
-                title="Reset Image (Center & 100%)" [disabled]="zoomLevel === 100 && panX === 0 && panY === 0">
+                title="Reset Image (Center, 100% & 0°)" [disabled]="zoomLevel === 100 && panX === 0 && panY === 0 && sheetRotation === 0">
                 <mat-icon>restart_alt</mat-icon>
               </button>
             </div>
@@ -1362,7 +1368,7 @@
             (mousemove)="onSheetPan($event)" (mouseup)="stopSheetPan()" (mouseleave)="stopSheetPan()"
             (dblclick)="resetImage()">
             <div class="sheet-viewport-content" *ngIf="currentSheetPage && !isLoadingEvaluation"
-              [style.transform]="'translate(' + panX + 'px, ' + panY + 'px) scale(' + (zoomLevel / 100) + ')'">
+              [style.transform]="'translate(' + panX + 'px, ' + panY + 'px) scale(' + (zoomLevel / 100) + ') rotate(' + sheetRotation + 'deg)'">
               <!-- 1. Native Image element for JPG/PNG sheets -->
               <img *ngIf="!isPdfPage(currentSheetPage)" [src]="getPageImageUrl(currentSheetPage)"
                 alt="Student Answer Sheet Page {{ currentSheetPage.page_number }}" class="sheet-page-rendered-image"
@@ -1374,7 +1380,7 @@
 
             <!-- Floating Reset Image Option (Visible when image is moved or zoomed) -->
             <button type="button" class="btn-reset-image-floating"
-              *ngIf="(panX !== 0 || panY !== 0 || zoomLevel !== 100) && currentSheetPage && !isLoadingEvaluation"
+              *ngIf="(panX !== 0 || panY !== 0 || zoomLevel !== 100 || sheetRotation !== 0) && currentSheetPage && !isLoadingEvaluation"
               (click)="resetImage(); $event.stopPropagation()" title="Reset Image to center position and default zoom">
               <mat-icon>restart_alt</mat-icon>
               <span>Reset Image</span>
@@ -1455,7 +1461,7 @@
                 <div class="needs-attention-hover-card" role="tooltip">
                   <div class="nahc-title">What comes under Needs Attention?</div>
                   <ul class="nahc-list">
-                    <li><strong>Messy handwriting</strong> &mdash; blurry, faint, or hard to read.</li>
+                    <li><strong>Unreadable handwriting</strong> &mdash; blurry, faint, or hard to read.</li>
                     <li><strong>Crossed-out answers</strong> &mdash; scratched out or rewritten, so the final answer is unclear.</li>
                     <li><strong>Option &amp; text mismatch (MCQ)</strong> &mdash; right option with wrong words, or right words with wrong option.</li>
                     <li><strong>Answer not in choices (MCQ)</strong> &mdash; student wrote something not listed in the options.</li>
@@ -1684,9 +1690,15 @@
                     <mat-icon class="attention-issue-icon">error_outline</mat-icon>
                     <span class="attention-issue-title">{{ attn.title }}</span>
                   </div>
-                  <div class="attention-issue-desc">{{ attn.reason }}</div>
+                  <div class="attention-issue-desc">
+                    <app-math-render [text]="attn.reason"
+                      [subject]="evaluationDetails?.subject_name || testDetails?.subject"></app-math-render>
+                  </div>
                   <div class="attention-check-label">What should you check?</div>
-                  <div class="attention-check-desc">{{ attn.checkText }}</div>
+                  <div class="attention-check-desc">
+                    <app-math-render [text]="attn.checkText"
+                      [subject]="evaluationDetails?.subject_name || testDetails?.subject"></app-math-render>
+                  </div>
                 </div>
               </div>
 
@@ -1695,7 +1707,10 @@
                 <!-- 1. Student Evaluation Feedback Box -->
                 <div class="q-feedback" *ngIf="q.feedback">
                   <strong>High-level Feedback</strong>
-                  <div class="feedback-text">{{ q.feedback }}</div>
+                  <div class="feedback-text">
+                    <app-math-render [text]="q.feedback"
+                      [subject]="evaluationDetails?.subject_name || testDetails?.subject"></app-math-render>
+                  </div>
                 </div>
 
                 <!-- 2. Review Comments Grid (Points Incomplete, Points Missed, Points Incorrect) -->

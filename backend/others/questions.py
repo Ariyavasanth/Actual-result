@@ -3254,8 +3254,13 @@ def generate_paper_answers(request):
             "   - Return the full text of that option (e.g. '(B) Option Text') in 'answer'.\n"
             "   - Provide the 0-based index of the correct option in 'correct_option_index'.\n"
             "2. For Descriptive, Short Answer, Long Answer, or Numerical questions:\n"
-            "   - Provide an accurate, high-scoring model answer with key points and explanations proportional to the marks.\n"
-            "   - Use clean formatting, bullet points, or LaTeX formulas where appropriate.\n"
+            "   - Provide an accurate, complete, high-scoring model answer proportional to the marks (do not shorten or omit required details).\n"
+            "   - NEVER write the answer as a single continuous paragraph. Always format it cleanly for human readability:\n"
+            "     * Use **Subheading:** on its own line for distinct sections or parts (do NOT use markdown '#' or '###' headings).\n"
+            "     * Use '• ' bullet points or '1. ', '2. ' numbered points, each starting on a new line (\\n), with **Bold Lead-in:** for key terms.\n"
+            "     * Separate sections and groups of points with a blank line (\\n\\n) for clean visual alignment.\n"
+            "     * For math/science formulas, ALWAYS wrap EVERY mathematical expression, exponent, fraction, root, and equation in standard LaTeX delimiters ($...$ for inline, $$...$$ for standalone step lines)—NEVER write raw '^' or '/' outside $...$ (e.g., write $2^4$, $3^{-5}$, $\\frac{3^{-5} \\times 10^{-5} \\times 125}{5^{-7} \\times 6^{-5}}$).\n"
+            "     * For multi-step calculations, put each calculation step on its own line (\\n) instead of one long paragraph.\n"
             "3. Answer EVERY question in the list sequentially.\n"
             "4. Return ONLY a valid JSON object strictly conforming to this schema:\n"
             "{\n"
@@ -3421,6 +3426,7 @@ User Fine-Tuning Instruction:
 "{instruction}"
 
 Refine the model answer according to the user instruction while maintaining academic accuracy and appropriate depth for {marks} marks.
+Keep the output cleanly structured and aligned (never a single block paragraph): use **Subheading:** on its own line (no '#' headings), '• ' or '1. ' points on new lines (\n), and blank lines (\n\n) between sections, while keeping any LaTeX math delimiters intact.
 Return ONLY valid JSON matching this schema:
 {{
   "answer": "<The refined and improved model answer>"

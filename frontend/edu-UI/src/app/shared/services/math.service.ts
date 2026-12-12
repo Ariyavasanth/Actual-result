@@ -209,8 +209,14 @@ export class MathService {
         continue;
       }
 
-      if (mathPart.startsWith('$') && mathPart.endsWith('$')) {
-        mathPart = mathPart.substring(1, mathPart.length - 1).trim();
+      if (mathPart.includes('$')) {
+        const dollarCount = (mathPart.match(/\$/g) || []).length;
+        if (mathPart.startsWith('$') && mathPart.endsWith('$') && dollarCount === 2) {
+          mathPart = mathPart.substring(1, mathPart.length - 1).trim();
+        } else {
+          formattedLines.push(trimmed);
+          continue;
+        }
       }
 
       // 1. If line contains '?', it is an English question/instruction, not an equation
@@ -370,7 +376,25 @@ export class MathService {
     return true;
   }
 
+  private wrapBareMathOutsideDelimiters(text: string): string {
+    const delimRegex = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^\$]+?\$|\\begin\{[a-zA-Z\*]+\}[\s\S]*?\\end\{[a-zA-Z\*]+\})/g;
+    return text
+      .split(delimRegex)
+      .map((part, idx) => {
+        if (idx % 2 === 1) return part;
+        return part.replace(
+          /([A-Za-z0-9\)\]]+)\^(?:\(([^()]+)\)|\{([^{}]+)\}|(-?[A-Za-z0-9]+))/g,
+          (_m, base, parenExp, braceExp, simpleExp) => {
+            const exp = parenExp ?? braceExp ?? simpleExp;
+            return `$${base}^{${exp}}$`;
+          }
+        );
+      })
+      .join('');
+  }
+
   private parseAndRenderMixed(text: string): string {
+    text = this.wrapBareMathOutsideDelimiters(text);
     // Priority order:
     // 1. $$ ... $$ (display math or inline if text on same line)
     // 2. \[ ... \] (display math or inline if text on same line)
@@ -434,7 +458,9 @@ export class MathService {
       const displayMode = onSeparateLine && (isExplicitDisplayDelim || isEnv);
 
       let renderedHtml = '';
-      if (isRawCmd) {
+      if (isExplicitDisplayDelim && mathContent.includes('$')) {
+        renderedHtml = this.renderCorruptedMixedDisplayMath(mathContent);
+      } else if (isRawCmd) {
         // Verify raw command with KaTeX
         try {
           renderedHtml = katex.renderToString(mathContent.trim(), {
@@ -511,11 +537,46 @@ export class MathService {
         }
       }
       if (remaining) {
-        result += this.formatPlainTextHtml(remaining);
+        // Handle an unclosed trailing $... (e.g., "... = $2^8 = 256.")
+        const unclosedMatch = remaining.match(/^([\s\S]*?)\$([^$]+?)([.,;:!?]?)\s*$/);
+        if (unclosedMatch && /[\^_\\=+\-*/0-9a-zA-Z]/.test(unclosedMatch[2])) {
+          if (unclosedMatch[1]) {
+            result += this.formatPlainTextHtml(unclosedMatch[1]);
+          }
+          result += this.renderKaTeX(unclosedMatch[2], false);
+          if (unclosedMatch[3]) {
+            result += this.formatPlainTextHtml(unclosedMatch[3]);
+          }
+        } else {
+          result += this.formatPlainTextHtml(remaining);
+        }
       }
     }
 
     return result;
+  }
+
+  /**
+   * Recovers mixed prose + inline $...$ text that was previously wrapped in $$\displaystyle ...$$.
+   */
+  private renderCorruptedMixedDisplayMath(mathContent: string): string {
+    let repaired = (mathContent || '').replace(/^\s*\\displaystyle\b\s*/, '').trim();
+    if (!repaired) return '';
+
+    // If an earlier formatter stripped a leading '$' from "$<math>$; ... $<math>$",
+    // restore the leading '$' before re-parsing as mixed prose + math.
+    const firstDollar = repaired.indexOf('$');
+    if (firstDollar > 0) {
+      const beforeFirst = repaired.substring(0, firstDollar);
+      const afterFirst = repaired.substring(firstDollar + 1);
+      const hasMathBefore = /[\\^_]/.test(beforeFirst);
+      const startsWithPunctOrSpace = /^[\s,;:.!?]/.test(afterFirst);
+      if (hasMathBefore && startsWithPunctOrSpace) {
+        repaired = '$' + repaired;
+      }
+    }
+
+    return this.parseAndRenderMixed(repaired);
   }
 
   public renderKaTeX(latex: string, displayMode: boolean): string {

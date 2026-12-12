@@ -1360,6 +1360,20 @@ EVALUATION RULES:
      * an MCQ has an option-letter vs. written-text conflict/ambiguity, OR
      * an MCQ answer text written by the student does not match any of the given options.
      Otherwise set "manual_review_required": 0 (do NOT set it to 1 merely because rubric points are missing, incomplete, incorrect, or off-topic/unrelated on a readable descriptive answer or cleanly unattempted answer; readable off-topic descriptive answers must get suggested_marks=0.0, is_correct=0, and manual_review_required=0).
+   - "attention_reasons": An array of crisp, teacher-friendly objects explaining why this answer needs review. Include EVERY applicable reason (do not stop at one). Use ONLY these exact templates and plain language (zero technical jargon):
+     * If handwriting/answer is illegible or unclear:
+       {"code": "unclear_handwriting", "title": "Unclear Handwriting", "reason": "Handwriting is unclear.", "action": "Please check the student's handwritten answer."}
+     * If the answer could not be detected or is ambiguous/missing where scribbles exist:
+       {"code": "answer_not_detected", "title": "Answer Not Detected", "reason": "Answer could not be detected.", "action": "Please verify the answer sheet and detected page."}
+     * If there is an unconfirmed strike-out or scribbled correction:
+       {"code": "strike_out", "title": "Crossed-Out Answer", "reason": "Answer has crossed-out or rewritten text.", "action": "Please check which answer the student intended."}
+     * If an MCQ has an option-letter vs. written-text conflict:
+       {"code": "mcq_conflict", "title": "Option & Text Mismatch", "reason": "Option letter and written text do not match.", "action": "Please verify the student's selected option."}
+     * If an MCQ written answer is not among the given options:
+       {"code": "mcq_not_in_options", "title": "Answer Not in Options", "reason": "Written answer is not among the given options.", "action": "Please check the student's written answer."}
+     * If "ai_confidence" is below 70:
+       {"code": "low_confidence", "title": "Low AI Confidence (<ai_confidence>%)", "reason": "AI confidence is low (<ai_confidence>%).", "action": "The answer evaluation needs verification. Please check the awarded marks."}
+     If none of the above apply, return [].
    - Unattempted Questions: If a question is absent from the sheet, visually verify its absence across all pages; set suggested_marks=0.0, is_correct=0, detected_on_pages=[], missing=[{"topic": "Unattempted", "issue": "Entire question unattempted", "label": "Needed", "statement": "Student did not attempt this question"}], incomplete=[], incorrect=[], feedback="Question was not attempted or not found on the uploaded answer sheet.", ai_confidence between 85-100 for clean unattempted empty space, or 40-70 if ambiguous handwriting/scribbles exist.
 
 ALWAYS respond ONLY with a single valid JSON object (no markdown code blocks, no extra text).
@@ -1379,6 +1393,14 @@ OUTPUT JSON STRUCTURE:
       "ai_confidence": <integer between 0 and 100>,
       "selected_option_letter": "<a|b|c|d or null if unattempted/unclear>",
       "manual_review_required": <1 if handwriting/answer is illegible/ambiguous, has unconfirmed strike-out, or MCQ option/text conflict; otherwise 0>,
+      "attention_reasons": [
+        {
+          "code": "<reason_code>",
+          "title": "<short teacher-friendly title>",
+          "reason": "<1 crisp sentence>",
+          "action": "<1 crisp sentence telling teacher what to check>"
+        }
+      ],
       "missing": [
         {
           "topic": "<Specific Topic/Concept>",
