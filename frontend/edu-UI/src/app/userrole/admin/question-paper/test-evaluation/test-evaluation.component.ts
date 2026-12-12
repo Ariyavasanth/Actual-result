@@ -3271,7 +3271,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
   getAttentionDetails(q: any): {
     title: string;
-    reason: string;
+    reasons: string[];
     checkText: string;
     isReviewed: boolean;
   } | null {
@@ -3283,96 +3283,122 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       (q.manual_marks != null && q.manual_marks !== q.ai_marks)
     );
 
-    const feedback = String(q.feedback || '').trim();
-    const pages = Array.isArray(q.detected_on_page) && q.detected_on_page.length > 0
-      ? `on Page ${q.detected_on_page.join(', ')}`
-      : 'in the answer sheet';
     const isLowConfidence =
       q.ai_confidence != null && q.ai_confidence > 0 && q.ai_confidence <= this.aiConfidenceThreshold;
 
-    // 1. Unconfirmed strike-out or scribbled correction
-    if (
-      (q.manual_review_required || isLowConfidence) &&
-      /strike|struck|cross(ed)?\s*out|scribbl/i.test(feedback)
-    ) {
-      return {
-        title: 'Unconfirmed strike-out or correction',
-        reason: feedback,
-        checkText: `Inspect ${pages} in the Answer Sheet viewer to confirm which response is the student's intended final answer before finalizing marks.`,
-        isReviewed,
-      };
+    const items: Array<{ code: string; title: string; reason: string; action: string }> = [];
+    const seenCodes = new Set<string>();
+
+    const pushItem = (code: string, title: string, reason: string, action: string) => {
+      if (seenCodes.has(code)) return;
+      seenCodes.add(code);
+      items.push({ code, title, reason, action });
+    };
+
+    // 1. Use crisp reasons returned by AI (new evaluations)
+    if (Array.isArray(q.attention_reasons)) {
+      for (const r of q.attention_reasons) {
+        if (!r || !r.reason) continue;
+        // Skip AI's low_confidence so the current admin threshold setting is always respected below
+        if (r.code === 'low_confidence') continue;
+        pushItem(
+          String(r.code || r.title || r.reason),
+          String(r.title || 'Answer Needs Verification'),
+          String(r.reason),
+          String(r.action || 'Please review the student answer and marks.')
+        );
+      }
     }
 
-    // 2. Non-consecutive answer continuation across pages (new evaluations only)
-    if (
-      q.manual_review_required &&
-      q.page_continuation_mismatch &&
-      !(this.isObjective(q) && /contradiction|mismatch/i.test(feedback))
-    ) {
-      const pageList = Array.isArray(q.detected_on_page) && q.detected_on_page.length > 0
-        ? q.detected_on_page.join(', ')
-        : 'non-consecutive pages';
-      return {
-        title: 'Answer continuation page mismatch',
-        reason: `The student's answer was detected across non-consecutive pages (Page ${pageList}) instead of continuing sequentially.`,
-        checkText: `Inspect ${pages} in the Answer Sheet viewer to verify that all parts of the student's answer belong to this question and adjust marks if needed.`,
-        isReviewed,
-      };
+    // 2. Backend-detected issues (answer not detected / page continuation / MCQ not in options)
+    if (q.answer_not_detected) {
+      pushItem(
+        'answer_not_detected',
+        'Answer Not Detected',
+        'Answer could not be detected.',
+        'Please verify the answer sheet and detected page.'
+      );
     }
 
-    // 3. MCQ / Objective ambiguity or letter-vs-text contradiction
-    if (this.isObjective(q) && q.manual_review_required) {
-      return {
-        title: /contradiction|mismatch/i.test(feedback)
-          ? 'Option letter and written text conflict'
-          : 'Unclear or ambiguous MCQ selection',
-        reason:
-          feedback ||
-          'The AI detected an ambiguous or conflicting option selection on the answer sheet.',
-        checkText: `Verify the student's marked option and written text ${pages} against the answer key and update marks if needed.`,
-        isReviewed,
-      };
+    if (q.page_continuation_mismatch) {
+      pushItem(
+        'page_continuation_mismatch',
+        'Page Continuation Issue',
+        'Answer continues across non-consecutive pages.',
+        'Please verify the detected pages in the answer sheet.'
+      );
     }
 
-    // 4. Descriptive / general manual review required (off-topic, unclear, illegible handwriting)
-    if (q.manual_review_required) {
-      const isOffTopic = /unrelated|does not match|not match|off-topic/i.test(feedback);
-      return {
-        title: isOffTopic
-          ? 'Answer does not match the question'
-          : 'Unclear or unreadable handwritten answer',
-        reason:
-          feedback ||
-          'The AI could not reliably read or verify the student’s handwritten answer from the uploaded sheet.',
-        checkText: `Verify the original answer sheet ${pages} and confirm that the correct answer has been identified before finalizing the evaluation.`,
-        isReviewed,
-      };
-    }
-
-    // 5. Low AI confidence (at or below configured threshold)
-    if (isLowConfidence) {
-      return {
-        title: `Low AI confidence (${q.ai_confidence}%)`,
-        reason: feedback
-          ? `${feedback} (AI confidence ${q.ai_confidence}% is at or below the ${this.aiConfidenceThreshold}% review threshold.)`
-          : `AI confidence (${q.ai_confidence}%) is at or below the ${this.aiConfidenceThreshold}% review threshold.`,
-        checkText: `Read the student's handwritten response ${pages} and verify that the extracted answer and awarded marks are accurate.`,
-        isReviewed,
-      };
-    }
-
-    // 6. Objective answer written by student is not among the given options
     if (this.isObjectiveAnswerNotInOptions(q)) {
-      const writtenAns = String(q.student_answer || '').trim();
+      pushItem(
+        'mcq_not_in_options',
+        'Answer Not in Options',
+        'Written answer is not among the given options.',
+        'Please check the student\'s written answer.'
+      );
+    }
+
+    // 3. Fallback for older records evaluated before attention_reasons existed
+    if (items.length === 0 && q.manual_review_required) {
+      const fb = String(q.feedback || '');
+      if (/strike|struck|cross(ed)?\s*out|scribbl/i.test(fb)) {
+        pushItem(
+          'strike_out',
+          'Crossed-Out Answer',
+          'Answer has crossed-out or rewritten text.',
+          'Please check which answer the student intended.'
+        );
+      } else if (this.isObjective(q)) {
+        pushItem(
+          'mcq_conflict',
+          'Option & Text Mismatch',
+          'Option letter and written text do not match.',
+          'Please verify the student\'s selected option.'
+        );
+      } else if (/not attempted|not found/i.test(fb)) {
+        pushItem(
+          'answer_not_detected',
+          'Answer Not Detected',
+          'Answer could not be detected.',
+          'Please verify the answer sheet and detected page.'
+        );
+      } else {
+        pushItem(
+          'unclear_handwriting',
+          'Unclear Handwriting',
+          'Handwriting is unclear.',
+          'Please check the student\'s handwritten answer.'
+        );
+      }
+    }
+
+    // 4. Low AI confidence (always evaluated independently against current threshold)
+    if (isLowConfidence) {
+      pushItem(
+        'low_confidence',
+        `Low AI Confidence (${q.ai_confidence}%)`,
+        `AI confidence is low (${q.ai_confidence}%).`,
+        'The answer evaluation needs verification. Please check the awarded marks.'
+      );
+    }
+
+    if (items.length === 0) return null;
+
+    if (items.length === 1) {
       return {
-        title: 'Written answer is not in the given options',
-        reason: `The student wrote "${writtenAns}", which does not match any of the available options.`,
-        checkText: `Inspect ${pages} in the Answer Sheet viewer to verify the student's written answer against the choices and adjust marks if needed.`,
+        title: items[0].title,
+        reasons: [items[0].action],
+        checkText: items[0].action,
         isReviewed,
       };
     }
 
-    return null;
+    return {
+      title: 'Answer Needs Verification',
+      reasons: items.map((i) => i.reason),
+      checkText: 'Please review the flagged issues on the answer sheet and verify the awarded marks.',
+      isReviewed,
+    };
   }
 
   get evaluationQuestions(): any[] {

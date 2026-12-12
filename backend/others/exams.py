@@ -5148,6 +5148,8 @@ def get_student_evaluation_details(request, current_user=None):
             detected_pages = []
             student_written_text = ""
             page_continuation_mismatch = False
+            answer_not_detected = False
+            attention_reasons = []
             if ans and ans.written_answer:
                 try:
                     if (
@@ -5160,6 +5162,10 @@ def get_student_evaluation_details(request, current_user=None):
                         page_continuation_mismatch = bool(
                             meta.get("page_continuation_mismatch", False)
                         )
+                        answer_not_detected = bool(
+                            meta.get("answer_not_detected", False)
+                        )
+                        attention_reasons = meta.get("attention_reasons") or []
                     else:
                         student_written_text = ans.written_answer
                 except Exception:
@@ -5220,6 +5226,8 @@ def get_student_evaluation_details(request, current_user=None):
                     "manual_review_required": manual_review_required,
                     "detected_on_page": detected_pages,
                     "page_continuation_mismatch": page_continuation_mismatch,
+                    "answer_not_detected": answer_not_detected,
+                    "attention_reasons": attention_reasons,
                     "review_comments": review_comments,
                     "updated_by": current_updater_name,
                     "updated_date": current_updated_date,
@@ -6471,11 +6479,24 @@ def process_single_student_answer_sheet(
                             if page_mismatch:
                                 manual_review = 1
 
+                        ai_attention_reasons = (
+                            ev.get("attention_reasons")
+                            if (ev and isinstance(ev.get("attention_reasons"), list))
+                            else []
+                        )
+                        answer_not_detected_flag = bool(
+                            not is_ignored_flag
+                            and not is_detected
+                            and (is_uncertain or not (detection_result and detection_result.get("status")))
+                        )
+
                         meta_payload = json.dumps(
                             {
                                 "detected_pages": detected_pages,
                                 "student_answer": format_math_for_display(student_snippet, is_math=is_math_exam),
                                 "page_continuation_mismatch": page_mismatch,
+                                "answer_not_detected": answer_not_detected_flag,
+                                "attention_reasons": ai_attention_reasons,
                             }
                         )
 

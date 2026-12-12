@@ -1690,15 +1690,16 @@
                     <mat-icon class="attention-issue-icon">error_outline</mat-icon>
                     <span class="attention-issue-title">{{ attn.title }}</span>
                   </div>
-                  <div class="attention-issue-desc">
-                    <app-math-render [text]="attn.reason"
-                      [subject]="evaluationDetails?.subject_name || testDetails?.subject"></app-math-render>
+                  <div class="attention-issue-desc" *ngIf="attn.reasons.length === 1">
+                    {{ attn.reasons[0] }}
                   </div>
-                  <div class="attention-check-label">What should you check?</div>
-                  <div class="attention-check-desc">
-                    <app-math-render [text]="attn.checkText"
-                      [subject]="evaluationDetails?.subject_name || testDetails?.subject"></app-math-render>
-                  </div>
+                  <ul class="attention-issue-list" *ngIf="attn.reasons.length > 1">
+                    <li *ngFor="let r of attn.reasons">{{ r }}</li>
+                  </ul>
+                  <ng-container *ngIf="attn.reasons.length > 1">
+                    <div class="attention-check-label">What should you check?</div>
+                    <div class="attention-check-desc">{{ attn.checkText }}</div>
+                  </ng-container>
                 </div>
               </div>
 
