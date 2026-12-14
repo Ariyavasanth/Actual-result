@@ -7,7 +7,7 @@ import {
   FormGroup,
   FormControl,
 } from '@angular/forms';
-import { Observable, of } from 'rxjs';
+import { Observable, of, firstValueFrom } from 'rxjs';
 import { startWith, map } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -513,6 +513,27 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   editQAnswer = '';
   editQImageUrl = '';
   editQUploadingImage = false;
+  @ViewChild('cropCanvas') cropCanvasRef?: ElementRef<HTMLCanvasElement>;
+  cropImageMode = false;
+  cropApplying = false;
+  cropZoom = 100;
+  cropCursor = 'crosshair';
+  private cropImageObj: HTMLImageElement | null = null;
+  private cropBaseScale = 1;
+  private cropScale = 1;
+  private cropAction: 'none' | 'create' | 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' = 'none';
+  private cropStartX = 0;
+  private cropStartY = 0;
+  private cropDragStartRect = { x: 0, y: 0, w: 0, h: 0 };
+  cropRect = { x: 0, y: 0, w: 0, h: 0 };
+
+  get cropDimWidth(): number {
+    return Math.max(0, Math.round(this.cropRect.w / Math.max(0.001, this.cropScale)));
+  }
+
+  get cropDimHeight(): number {
+    return Math.max(0, Math.round(this.cropRect.h / Math.max(0.001, this.cropScale)));
+  }
 
   get terminology(): InstituteTerminology {
     let ind = '';
@@ -4002,6 +4023,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       : [];
     this.editQAnswer = q.answer || '';
     this.editQImageUrl = this.getQuestionImageUrl(q) || '';
+    this.cropImageMode = false;
     this.showEditQuestionModal = true;
   }
 
@@ -4014,6 +4036,8 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.editQOptions = [];
     this.editQAnswer = '';
     this.editQImageUrl = '';
+    this.cropImageMode = false;
+    this.cropImageObj = null;
   }
 
   addEditOption() {
@@ -4028,6 +4052,395 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
   removeEditImage() {
     this.editQImageUrl = '';
+    this.cropImageMode = false;
+    this.cropImageObj = null;
+  }
+
+  openImageCropper() {
+    if (!this.editQImageUrl) return;
+    this.cropImageMode = true;
+    this.cropZoom = 100;
+    this.cropAction = 'none';
+    this.cropCursor = 'crosshair';
+    const img = new Image();
+    const rawUrl = this.editQImageUrl.trim();
+    const isLocalDataOrBlob = rawUrl.startsWith('data:') || rawUrl.startsWith('blob:');
+    const isAlreadyProxied = rawUrl.includes('/get-media-content');
+    const shouldProxy =
+      !isLocalDataOrBlob &&
+      !isAlreadyProxied &&
+      (rawUrl.includes('storage.googleapis.com/') ||
+        rawUrl.includes('/edu/api/uploads/media/') ||
+        rawUrl.includes('/uploads/media/'));
+
+    if (!isLocalDataOrBlob) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      this.cropImageObj = img;
+      setTimeout(() => {
+        const canvas = this.cropCanvasRef?.nativeElement;
+        if (!canvas || !this.cropImageObj) return;
+        const maxWidth = 620;
+        const maxHeight = 400;
+        this.cropBaseScale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
+        this.cropScale = this.cropBaseScale * (this.cropZoom / 100);
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * this.cropScale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * this.cropScale));
+        this.setDefaultCropRect(canvas);
+        this.drawCropCanvas();
+      }, 0);
+    };
+    img.onerror = () => {
+      this.cropImageMode = false;
+      this.cropImageObj = null;
+      notify('Unable to load image for cropping. Please check image CORS or re-upload the image.', 'error');
+    };
+    img.src = shouldProxy
+      ? `${API_BASE}/get-media-content?url=${encodeURIComponent(rawUrl)}`
+      : rawUrl;
+  }
+
+  private setDefaultCropRect(canvas: HTMLCanvasElement) {
+    const padX = Math.round(canvas.width * 0.08);
+    const padY = Math.round(canvas.height * 0.08);
+    this.cropRect = {
+      x: padX,
+      y: padY,
+      w: Math.max(20, canvas.width - padX * 2),
+      h: Math.max(20, canvas.height - padY * 2),
+    };
+  }
+
+  zoomInCrop() {
+    this.setCropZoom(Math.min(250, this.cropZoom + 25));
+  }
+
+  zoomOutCrop() {
+    this.setCropZoom(Math.max(50, this.cropZoom - 25));
+  }
+
+  private setCropZoom(newZoom: number) {
+    const canvas = this.cropCanvasRef?.nativeElement;
+    const img = this.cropImageObj;
+    if (!canvas || !img || newZoom === this.cropZoom) return;
+
+    const oldScale = Math.max(0.001, this.cropScale);
+    const imgRect = {
+      x: this.cropRect.x / oldScale,
+      y: this.cropRect.y / oldScale,
+      w: this.cropRect.w / oldScale,
+      h: this.cropRect.h / oldScale,
+    };
+
+    this.cropZoom = newZoom;
+    this.cropScale = this.cropBaseScale * (this.cropZoom / 100);
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * this.cropScale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * this.cropScale));
+
+    this.cropRect = {
+      x: Math.max(0, Math.min(canvas.width - 16, Math.round(imgRect.x * this.cropScale))),
+      y: Math.max(0, Math.min(canvas.height - 16, Math.round(imgRect.y * this.cropScale))),
+      w: Math.max(16, Math.min(canvas.width, Math.round(imgRect.w * this.cropScale))),
+      h: Math.max(16, Math.min(canvas.height, Math.round(imgRect.h * this.cropScale))),
+    };
+    this.drawCropCanvas();
+  }
+
+  fitCropToScreen() {
+    const canvas = this.cropCanvasRef?.nativeElement;
+    const img = this.cropImageObj;
+    if (!canvas || !img) return;
+    this.cropZoom = 100;
+    this.cropScale = this.cropBaseScale;
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * this.cropScale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * this.cropScale));
+    this.cropRect = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+    this.drawCropCanvas();
+  }
+
+  resetCrop() {
+    const canvas = this.cropCanvasRef?.nativeElement;
+    const img = this.cropImageObj;
+    if (!canvas || !img) return;
+    this.cropZoom = 100;
+    this.cropScale = this.cropBaseScale;
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * this.cropScale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * this.cropScale));
+    this.setDefaultCropRect(canvas);
+    this.drawCropCanvas();
+  }
+
+  autoCrop() {
+    const canvas = this.cropCanvasRef?.nativeElement;
+    const img = this.cropImageObj;
+    if (!canvas || !img) return;
+
+    const scanW = img.naturalWidth;
+    const scanH = img.naturalHeight;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = scanW;
+    offscreen.height = scanH;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return;
+
+    try {
+      ctx.drawImage(img, 0, 0, scanW, scanH);
+      const { data } = ctx.getImageData(0, 0, scanW, scanH);
+      let minX = scanW;
+      let minY = scanH;
+      let maxX = -1;
+      let maxY = -1;
+
+      for (let y = 0; y < scanH; y++) {
+        for (let x = 0; x < scanW; x++) {
+          const i = (y * scanW + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const a = data[i + 3];
+          if (a > 15 && (r < 242 || g < 242 || b < 242)) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (maxX <= minX || maxY <= minY) {
+        notify('Could not detect distinct diagram margins automatically.', 'info');
+        return;
+      }
+
+      const pad = 10;
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(scanW, maxX + pad);
+      maxY = Math.min(scanH, maxY + pad);
+
+      this.cropRect = {
+        x: Math.round(minX * this.cropScale),
+        y: Math.round(minY * this.cropScale),
+        w: Math.max(20, Math.round((maxX - minX) * this.cropScale)),
+        h: Math.max(20, Math.round((maxY - minY) * this.cropScale)),
+      };
+      this.drawCropCanvas();
+    } catch {
+      notify('Auto Crop is unavailable for this image.', 'info');
+    }
+  }
+
+  cancelImageCrop() {
+    this.cropImageMode = false;
+    this.cropAction = 'none';
+    this.cropImageObj = null;
+  }
+
+  private getCanvasPoint(event: MouseEvent): { x: number; y: number } {
+    const canvas = this.cropCanvasRef?.nativeElement;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
+    return {
+      x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * scaleY)),
+    };
+  }
+
+  private getHandlePoints(r: { x: number; y: number; w: number; h: number }): Array<{ key: 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'; x: number; y: number; cursor: string }> {
+    const mx = r.x + r.w / 2;
+    const my = r.y + r.h / 2;
+    return [
+      { key: 'nw', x: r.x, y: r.y, cursor: 'nwse-resize' },
+      { key: 'n', x: mx, y: r.y, cursor: 'ns-resize' },
+      { key: 'ne', x: r.x + r.w, y: r.y, cursor: 'nesw-resize' },
+      { key: 'e', x: r.x + r.w, y: my, cursor: 'ew-resize' },
+      { key: 'se', x: r.x + r.w, y: r.y + r.h, cursor: 'nwse-resize' },
+      { key: 's', x: mx, y: r.y + r.h, cursor: 'ns-resize' },
+      { key: 'sw', x: r.x, y: r.y + r.h, cursor: 'nesw-resize' },
+      { key: 'w', x: r.x, y: my, cursor: 'ew-resize' },
+    ];
+  }
+
+  private hitTestCrop(pt: { x: number; y: number }): { action: 'create' | 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'; cursor: string } {
+    const r = this.cropRect;
+    if (r.w > 4 && r.h > 4) {
+      const hitRadius = 10;
+      for (const h of this.getHandlePoints(r)) {
+        if (Math.abs(pt.x - h.x) <= hitRadius && Math.abs(pt.y - h.y) <= hitRadius) {
+          return { action: h.key, cursor: h.cursor };
+        }
+      }
+      if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+        return { action: 'move', cursor: 'move' };
+      }
+    }
+    return { action: 'create', cursor: 'crosshair' };
+  }
+
+  onCropMouseDown(event: MouseEvent) {
+    if (!this.cropImageMode) return;
+    const pt = this.getCanvasPoint(event);
+    const hit = this.hitTestCrop(pt);
+    this.cropAction = hit.action;
+    this.cropCursor = hit.cursor;
+    this.cropStartX = pt.x;
+    this.cropStartY = pt.y;
+    this.cropDragStartRect = { ...this.cropRect };
+    if (hit.action === 'create') {
+      this.cropRect = { x: pt.x, y: pt.y, w: 0, h: 0 };
+      this.drawCropCanvas();
+    }
+  }
+
+  onCropMouseMove(event: MouseEvent) {
+    if (!this.cropImageMode) return;
+    const canvas = this.cropCanvasRef?.nativeElement;
+    if (!canvas) return;
+    const pt = this.getCanvasPoint(event);
+
+    if (this.cropAction === 'none') {
+      this.cropCursor = this.hitTestCrop(pt).cursor;
+      return;
+    }
+
+    const dx = pt.x - this.cropStartX;
+    const dy = pt.y - this.cropStartY;
+    const start = this.cropDragStartRect;
+    const minSize = 16;
+
+    if (this.cropAction === 'move') {
+      const nx = Math.max(0, Math.min(canvas.width - start.w, start.x + dx));
+      const ny = Math.max(0, Math.min(canvas.height - start.h, start.y + dy));
+      this.cropRect = { x: nx, y: ny, w: start.w, h: start.h };
+    } else if (this.cropAction === 'create') {
+      this.cropRect = {
+        x: Math.min(this.cropStartX, pt.x),
+        y: Math.min(this.cropStartY, pt.y),
+        w: Math.abs(pt.x - this.cropStartX),
+        h: Math.abs(pt.y - this.cropStartY),
+      };
+    } else {
+      let left = start.x;
+      let top = start.y;
+      let right = start.x + start.w;
+      let bottom = start.y + start.h;
+
+      if (this.cropAction.includes('w')) left = Math.max(0, Math.min(right - minSize, start.x + dx));
+      if (this.cropAction.includes('e')) right = Math.min(canvas.width, Math.max(left + minSize, start.x + start.w + dx));
+      if (this.cropAction.includes('n')) top = Math.max(0, Math.min(bottom - minSize, start.y + dy));
+      if (this.cropAction.includes('s')) bottom = Math.min(canvas.height, Math.max(top + minSize, start.y + start.h + dy));
+
+      this.cropRect = { x: left, y: top, w: right - left, h: bottom - top };
+    }
+    this.drawCropCanvas();
+  }
+
+  onCropMouseUp() {
+    this.cropAction = 'none';
+  }
+
+  private drawCropCanvas() {
+    const canvas = this.cropCanvasRef?.nativeElement;
+    const img = this.cropImageObj;
+    if (!canvas || !img) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    // Dim area outside selection
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (this.cropRect.w > 2 && this.cropRect.h > 2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(this.cropRect.x, this.cropRect.y, this.cropRect.w, this.cropRect.h);
+      ctx.clip();
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(this.cropRect.x, this.cropRect.y, this.cropRect.w, this.cropRect.h);
+
+      // 8 resize handles (4 corners + 4 edge midpoints)
+      const handleSize = 9;
+      const half = handleSize / 2;
+      for (const h of this.getHandlePoints(this.cropRect)) {
+        const hx = Math.max(half, Math.min(canvas.width - half, h.x)) - half;
+        const hy = Math.max(half, Math.min(canvas.height - half, h.y)) - half;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(hx, hy, handleSize, handleSize);
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 1.75;
+        ctx.strokeRect(hx, hy, handleSize, handleSize);
+      }
+    }
+  }
+
+  applyImageCrop() {
+    const img = this.cropImageObj;
+    if (!img || this.cropRect.w < 10 || this.cropRect.h < 10) {
+      notify('Please drag to select a valid crop area first.', 'error');
+      return;
+    }
+
+    const srcX = Math.max(0, Math.round(this.cropRect.x / this.cropScale));
+    const srcY = Math.max(0, Math.round(this.cropRect.y / this.cropScale));
+    const srcW = Math.min(img.naturalWidth - srcX, Math.round(this.cropRect.w / this.cropScale));
+    const srcH = Math.min(img.naturalHeight - srcY, Math.round(this.cropRect.h / this.cropScale));
+    if (srcW < 5 || srcH < 5) {
+      notify('Selected crop area is too small.', 'error');
+      return;
+    }
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = srcW;
+    offscreen.height = srcH;
+    const offCtx = offscreen.getContext('2d');
+    if (!offCtx) return;
+    offCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+
+    this.cropApplying = true;
+    try {
+      offscreen.toBlob((blob) => {
+        if (!blob) {
+          this.cropApplying = false;
+          notify('Failed to generate cropped image.', 'error');
+          return;
+        }
+        const croppedFile = new File([blob], `cropped_diagram_${Date.now()}.png`, { type: 'image/png' });
+        const formData = new FormData();
+        formData.append('file', croppedFile);
+        formData.append('media_type', 'image');
+
+        this.http.post<any>(`${API_BASE}/questions/upload-media`, formData).subscribe({
+          next: (res) => {
+            this.cropApplying = false;
+            if (res && res.status && res.data) {
+              this.editQImageUrl = res.data.url || res.data.file_url || '';
+              this.cropImageMode = false;
+              this.cropImageObj = null;
+              notify('Cropped image uploaded successfully', 'success');
+            } else {
+              notify(res?.statusMessage || 'Failed to upload cropped image.', 'error');
+            }
+          },
+          error: () => {
+            this.cropApplying = false;
+            notify('Failed to upload cropped image. Please try again.', 'error');
+          }
+        });
+      }, 'image/png');
+    } catch {
+      this.cropApplying = false;
+      notify('Cannot export cropped image due to browser CORS restrictions on the image URL.', 'error');
+    }
   }
 
   onEditImageFileSelected(event: any) {
@@ -4440,11 +4853,20 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       for (const q of (sec.questions || [])) {
         result.push({
           id: q.id || `q_${globalIdx}`,
+          question_index: globalIdx,
           question: q.question,
           type: (q.options && q.options.length > 0) ? 'choose' : (q.type || sec.question_type || 'descriptive'),
           marks: q.marks || 1,
           section_name: sec.name || '',
-          options: (q.options || []).map((o: any) => typeof o === 'string' ? { text: o } : { text: o.text || o.option_text || o.value || '' })
+          image_url: this.getQuestionImageUrl(q) || '',
+          options: (q.options || []).map((o: any) =>
+            typeof o === 'string'
+              ? { text: o }
+              : {
+                  text: o.text || o.option_text || o.value || '',
+                  ...(o.image_url || o.url ? { image_url: o.image_url || o.url } : {})
+                }
+          )
         });
         globalIdx++;
       }
@@ -4569,7 +4991,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.generateAnsSourceFiles.splice(idx, 1);
   }
 
-  startAIGenerateAnswers() {
+  async startAIGenerateAnswers() {
     if (!this.institute) {
       notify('Please select an Institute first', 'error');
       return;
@@ -4582,66 +5004,97 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
     this.generateAnswersLoading = true;
     this.generateAnswersError = '';
-    this.generateAnswersProgressStep = 'Generating accurate solutions and answers with AI...';
 
-    const formData = new FormData();
-    formData.append('institute_id', String(this.institute));
-    formData.append('user_id', this.getCurrentUserId() || '');
-    formData.append('subject_name', this.subject_name || '');
-    formData.append('questions', JSON.stringify(flattenedQuestions));
-
-    if (this.generateAnsTopic?.trim()) formData.append('topic', this.generateAnsTopic.trim());
-    if (this.generateAnsIndustry?.trim()) formData.append('industry', this.generateAnsIndustry.trim());
-    if (this.generateAnsTargetUsers?.trim()) formData.append('target_users', this.generateAnsTargetUsers.trim());
-    if (this.generateAnsUserRole?.trim()) formData.append('user_role', this.generateAnsUserRole.trim());
-    if (this.generateAnsComplexity) formData.append('complexity', this.generateAnsComplexity);
-    if (this.generateAnsAdditionalContext?.trim()) {
-      formData.append('additional_instructions', this.generateAnsAdditionalContext.trim());
-    }
-    if (this.generateAnsSourceMode === 'text' && this.generateAnsSourceText?.trim()) {
-      formData.append('source_text', this.generateAnsSourceText.trim());
-    }
-    if (this.generateAnsSourceMode === 'file' && this.generateAnsSourceFiles.length) {
-      this.generateAnsSourceFiles.forEach((f) => formData.append('files', f, f.name));
+    const BATCH_SIZE = 10;
+    const batches: any[][] = [];
+    for (let i = 0; i < flattenedQuestions.length; i += BATCH_SIZE) {
+      batches.push(flattenedQuestions.slice(i, i + BATCH_SIZE));
     }
 
     const url = `${API_BASE}/generate-paper-answers`;
+    const allAnswers: any[] = [];
 
+    try {
+      for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+        const batch = batches[bIdx];
+        const startQ = bIdx * BATCH_SIZE + 1;
+        const endQ = startQ + batch.length - 1;
+        this.generateAnswersProgressStep =
+          batches.length > 1
+            ? `Generating answers: Batch ${bIdx + 1} of ${batches.length} (Questions ${startQ}–${endQ})...`
+            : 'Generating accurate solutions and answers with AI...';
 
+        const formData = new FormData();
+        formData.append('institute_id', String(this.institute));
+        formData.append('user_id', this.getCurrentUserId() || '');
+        formData.append('subject_name', this.subject_name || '');
+        formData.append('questions', JSON.stringify(batch));
 
-    this.http.post<any>(url, formData).subscribe({
-      next: (res) => {
+        if (this.generateAnsTopic?.trim()) formData.append('topic', this.generateAnsTopic.trim());
+        if (this.generateAnsIndustry?.trim()) formData.append('industry', this.generateAnsIndustry.trim());
+        if (this.generateAnsTargetUsers?.trim()) formData.append('target_users', this.generateAnsTargetUsers.trim());
+        if (this.generateAnsUserRole?.trim()) formData.append('user_role', this.generateAnsUserRole.trim());
+        if (this.generateAnsComplexity) formData.append('complexity', this.generateAnsComplexity);
+        if (this.generateAnsAdditionalContext?.trim()) {
+          formData.append('additional_instructions', this.generateAnsAdditionalContext.trim());
+        }
+        if (this.generateAnsSourceMode === 'text' && this.generateAnsSourceText?.trim()) {
+          formData.append('source_text', this.generateAnsSourceText.trim());
+        }
+        if (this.generateAnsSourceMode === 'file' && this.generateAnsSourceFiles.length) {
+          this.generateAnsSourceFiles.forEach((f) => formData.append('files', f, f.name));
+        }
 
-        
-        
-        this.generateAnswersLoading = false;
-        if (res && res.status && res.data) {
-          const answers = res.data.answers || [];
-          this.populateReviewAnswersList(answers);
-          this.answerKeyModalStep = 'review';
-          notify(`Answers successfully generated for ${answers.length} questions! Review and edit them below.`, 'success');
-        } else {
-          const msg = res?.statusMessage || 'Failed to generate answers';
+        const res = await firstValueFrom(this.http.post<any>(url, formData));
+        const batchAnswers: any[] = Array.isArray(res?.data?.answers) ? res.data.answers : [];
+        const hasValidAnswerContent = batchAnswers.some(
+          (a) =>
+            (a?.answer && String(a.answer).trim().length > 0) ||
+            (a?.correct_option_index !== undefined && a?.correct_option_index !== null)
+        );
+
+        if (!res || !res.status || !batchAnswers.length || !hasValidAnswerContent) {
+          const msg =
+            res?.statusMessage ||
+            `Failed to generate answers for Batch ${bIdx + 1} (Questions ${startQ}–${endQ}).`;
+          this.generateAnswersLoading = false;
           this.generateAnswersError = msg;
           notify(msg, 'error');
-        }
-      },
-      error: (err) => {
-        this.generateAnswersLoading = false;
-        if (this.aiCreditAlert && this.aiCreditAlert.handleAiError(err, 'Answer Generation')) {
-          this.generateAnswersError = err?.error?.statusMessage || err?.error?.message || 'AI credit quota exhausted.';
           return;
         }
-        const errorDetail = typeof err?.error?.error === 'object' ? (err?.error?.error?.message || JSON.stringify(err?.error?.error)) : err?.error?.error;
-        const msg =
-          err?.error?.statusMessage ||
-          errorDetail ||
-          err?.error?.message ||
-          'Failed to generate answers using AI. Please try again.';
-        this.generateAnswersError = typeof msg === 'object' ? (msg.message || JSON.stringify(msg)) : msg;
-        notify(this.generateAnswersError, 'error');
+
+        allAnswers.push(...batchAnswers);
       }
-    });
+
+      this.generateAnswersLoading = false;
+      if (!allAnswers.length) {
+        const msg = 'No answers were generated by AI. Please try again.';
+        this.generateAnswersError = msg;
+        notify(msg, 'error');
+        return;
+      }
+
+      this.populateReviewAnswersList(allAnswers);
+      this.answerKeyModalStep = 'review';
+      notify(`Answers successfully generated for ${allAnswers.length} questions! Review and edit them below.`, 'success');
+    } catch (err: any) {
+      this.generateAnswersLoading = false;
+      if (this.aiCreditAlert && this.aiCreditAlert.handleAiError(err, 'Answer Generation')) {
+        this.generateAnswersError = err?.error?.statusMessage || err?.error?.message || 'AI credit quota exhausted.';
+        return;
+      }
+      const errorDetail =
+        typeof err?.error?.error === 'object'
+          ? (err?.error?.error?.message || JSON.stringify(err?.error?.error))
+          : err?.error?.error;
+      const msg =
+        err?.error?.statusMessage ||
+        errorDetail ||
+        err?.error?.message ||
+        'Failed to generate answers using AI. Please try again.';
+      this.generateAnswersError = typeof msg === 'object' ? (msg.message || JSON.stringify(msg)) : msg;
+      notify(this.generateAnswersError, 'error');
+    }
   }
 
   populateReviewAnswersList(answersList: any[]) {

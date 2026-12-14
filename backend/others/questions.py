@@ -2313,6 +2313,9 @@ def extract_questions_from_paper(request):
         # Convert PDF to images using PyMuPDF (dpi=200); or load directly uploaded image for Vision AI
         image_data_uris = []
         pdf_page_texts = []
+        page_vec_rects = {}
+        page_img_rects = {}
+        page_text_blocks = {}
         extracted_doc_images = []
         source_pil_img = None
         doc = None
@@ -2331,6 +2334,23 @@ def extract_questions_from_paper(request):
                         has_indic = bool(re.search(r'[\u0B80-\u0BFF\u0900-\u097F]', page_txt))
                         if page_txt:
                             pdf_page_texts.append(f"--- Page {p_idx + 1} ---\n{page_txt}")
+
+                        # Pre-collect exact vector, raster image, and text block bounds for accurate diagram cropping
+                        pw_p = getattr(page.rect, "width", 0) or 1
+                        ph_p = getattr(page.rect, "height", 0) or 1
+                        page_vec_rects[p_idx] = _extract_vector_drawing_rects(page, min_size=25)
+                        img_rects = []
+                        for img_info in page.get_images(full=True):
+                            try:
+                                for ir in page.get_image_rects(img_info[0]):
+                                    iw_r = ir.x1 - ir.x0
+                                    ih_r = ir.y1 - ir.y0
+                                    if iw_r >= 20 and ih_r >= 20 and not (iw_r >= pw_p * 0.9 and ih_r >= ph_p * 0.9):
+                                        img_rects.append(ir)
+                            except Exception:
+                                pass
+                        page_img_rects[p_idx] = img_rects
+                        page_text_blocks[p_idx] = page.get_text("blocks") or []
 
                         pix = page.get_pixmap(dpi=250 if has_indic else 200)
                         img_bytes = pix.tobytes("jpeg")
@@ -2415,7 +2435,7 @@ def extract_questions_from_paper(request):
             "   - Faithfully transcribe all question text, labels, equations, and instructions. Ensure no question statement, options, or notes are lost.\n"
             "   - NEVER insert synthetic bracketed descriptions such as '(The printed question includes a map of...)' or '(Image not shown)'. Keep the clean original question statement.\n"
             "   - If an image URL is listed in the extracted diagrams list below, set 'image_url' on that question object.\n"
-            "   - For ANY question containing a diagram, figure, or visual element (especially on image uploads or visual diagrams on PDF pages), you MUST provide 'diagram_box': [ymin, xmin, ymax, xmax] with coordinates normalized from 0 to 1000 representing the exact bounding box of the visual figure on the document page/image, and 'page': <page_number (1-based)>.\n"
+            "   - For ANY question containing a diagram, figure, or visual element (especially on image uploads or visual diagrams on PDF pages), you MUST provide 'diagram_box': [ymin, xmin, ymax, xmax] with coordinates normalized from 0 to 1000 representing the TIGHT bounding box enclosing ONLY the visual figure/diagram/graph and its inner labels—strictly EXCLUDING the printed question sentence above it and options/next question below it—and 'page': <page_number (1-based)>.\n"
             "   - Maintain the original question order and exact association with its visual elements.\n\n"
             "9. MULTILINGUAL / TAMIL & HINDI QUESTION PAPERS:\n"
             "   - The uploaded question paper may be in Tamil, Hindi, or bilingual (English + Tamil/Hindi). You MUST still extract ALL sections and ALL questions.\n"
@@ -2723,11 +2743,14 @@ def extract_questions_from_paper(request):
                 answer_text = q.get("answer") or ""
 
                 # Associate image if provided by LLM, cropped from diagram_box, or matched from extracted document images
-                q_image_url = q.get("image_url") or ""
+                q_image_url = (q.get("image_url") or "").strip()
+                valid_extracted_urls = {ed.get("url") for ed in extracted_doc_images if ed.get("url")}
+                if q_image_url and q_image_url not in valid_extracted_urls and not (q_image_url.startswith("http://") or q_image_url.startswith("https://")):
+                    q_image_url = ""
                 diag_box = q.get("diagram_box")
 
-                # 1. Crop from diagram_box if specified and no explicit image_url
-                if not q_image_url and diag_box and isinstance(diag_box, (list, tuple)) and len(diag_box) == 4:
+                # 1. Crop from diagram_box (preferring diagram_box over unverified image_url when diagram_box is valid)
+                if diag_box and isinstance(diag_box, (list, tuple)) and len(diag_box) == 4 and (not q_image_url or q_image_url not in valid_extracted_urls):
                     try:
                         ymin, xmin, ymax, xmax = [max(0, min(1000, float(c))) for c in diag_box]
                         if ymax > ymin + 15 and xmax > xmin + 15:
@@ -2735,22 +2758,84 @@ def extract_questions_from_paper(request):
                             diag_fname = f"crop_diagram_q{q_idx}.png"
                             if is_pdf and doc:
                                 q_p = int(q.get("page") or 1) - 1
+                                # Validate page number against extracted PDF page text
+                                if not (0 <= q_p < len(doc)):
+                                    q_p = 0
+                                if q_text and len(doc) > 1:
+                                    norm_q = re.sub(r'\s+', ' ', q_text).strip().lower()[:40]
+                                    cur_page_txt = re.sub(r'\s+', ' ', (doc[q_p].get_text("text") or "")).strip().lower()
+                                    if norm_q and len(norm_q) >= 12 and norm_q[:24] not in cur_page_txt:
+                                        for cand_p in range(len(doc)):
+                                            cand_txt = re.sub(r'\s+', ' ', (doc[cand_p].get_text("text") or "")).strip().lower()
+                                            if norm_q[:24] in cand_txt:
+                                                q_p = cand_p
+                                                break
+
                                 if 0 <= q_p < len(doc):
                                     p_obj = doc[q_p]
                                     pw = getattr(p_obj.rect, "width", 0) or 1
                                     ph = getattr(p_obj.rect, "height", 0) or 1
-                                    pad_x = (xmax - xmin) * 0.02 * pw / 1000
-                                    pad_y = (ymax - ymin) * 0.02 * ph / 1000
                                     import fitz
-                                    c_rect = fitz.Rect(
-                                        max(0, xmin * pw / 1000 - pad_x),
-                                        max(0, ymin * ph / 1000 - pad_y),
-                                        min(pw, xmax * pw / 1000 + pad_x),
-                                        min(ph, ymax * ph / 1000 + pad_y)
+                                    ai_rect = fitz.Rect(
+                                        max(0, xmin * pw / 1000),
+                                        max(0, ymin * ph / 1000),
+                                        min(pw, xmax * pw / 1000),
+                                        min(ph, ymax * ph / 1000)
                                     )
-                                    c_pix = p_obj.get_pixmap(clip=c_rect, dpi=200)
-                                    diag_bytes = c_pix.tobytes("png")
-                                    diag_fname = f"crop_diagram_p{q_p+1}_q{q_idx}.png"
+
+                                    # Snap to exact PDF vector/raster diagram bounds when they overlap ai_rect
+                                    candidates = (page_vec_rects.get(q_p, []) or []) + (page_img_rects.get(q_p, []) or [])
+                                    matched_rects = []
+                                    for cand in candidates:
+                                        inter = ai_rect & cand
+                                        if not inter.is_empty:
+                                            min_area = max(1.0, min(ai_rect.get_area(), cand.get_area()))
+                                            if inter.get_area() >= 0.30 * min_area:
+                                                matched_rects.append(cand)
+
+                                    if matched_rects:
+                                        snapped = fitz.Rect(matched_rects[0])
+                                        for mr in matched_rects[1:]:
+                                            snapped |= mr
+                                        c_rect = fitz.Rect(
+                                            max(0, snapped.x0 - 5),
+                                            max(0, snapped.y0 - 5),
+                                            min(pw, snapped.x1 + 5),
+                                            min(ph, snapped.y1 + 5),
+                                        )
+                                    else:
+                                        pad_x = (xmax - xmin) * 0.02 * pw / 1000
+                                        pad_y = (ymax - ymin) * 0.02 * ph / 1000
+                                        c_rect = fitz.Rect(
+                                            max(0, ai_rect.x0 - pad_x),
+                                            max(0, ai_rect.y0 - pad_y),
+                                            min(pw, ai_rect.x1 + pad_x),
+                                            min(ph, ai_rect.y1 + pad_y),
+                                        )
+
+                                    # Trim multi-word question/option text blocks overlapping top or bottom edges
+                                    for blk in page_text_blocks.get(q_p, []) or []:
+                                        if len(blk) < 5:
+                                            continue
+                                        bx0, by0, bx1, by1, btxt = blk[0], blk[1], blk[2], blk[3], str(blk[4] or "").strip()
+                                        btype = blk[6] if len(blk) > 6 else 0
+                                        if btype != 0 or not btxt:
+                                            continue
+                                        # Keep short diagram labels (e.g. A, B, O, P, 130°)
+                                        if len(btxt) <= 12 or len(btxt.split()) < 3:
+                                            continue
+                                        # Only consider blocks horizontally overlapping the crop
+                                        if bx1 <= c_rect.x0 or bx0 >= c_rect.x1:
+                                            continue
+                                        if by0 < c_rect.y0 + 18 and by1 > c_rect.y0 and by1 < c_rect.y1 - 15:
+                                            c_rect.y0 = max(c_rect.y0, by1 + 2)
+                                        elif by1 > c_rect.y1 - 18 and by0 < c_rect.y1 and by0 > c_rect.y0 + 15:
+                                            c_rect.y1 = min(c_rect.y1, by0 - 2)
+
+                                    if c_rect.y1 > c_rect.y0 + 15 and c_rect.x1 > c_rect.x0 + 15:
+                                        c_pix = p_obj.get_pixmap(clip=c_rect, dpi=200)
+                                        diag_bytes = c_pix.tobytes("png")
+                                        diag_fname = f"crop_diagram_p{q_p+1}_q{q_idx}.png"
                             elif source_pil_img:
                                 iw, ih = source_pil_img.size
                                 pad_x = int((xmax - xmin) * 0.02 * iw / 1000)
@@ -3211,6 +3296,69 @@ def _extract_source_material_text(files, max_chars=24000):
     return combined
 
 
+def _resolve_image_for_llm(url):
+    """
+    Resolve a question image URL, local path, or data URI into a base64 data URI
+    suitable for the OpenAI vision API. Returns None if inaccessible without raising.
+    """
+    if not url or not isinstance(url, str):
+        return None
+    u = url.strip()
+    if not u:
+        return None
+    if u.startswith("data:image/"):
+        return u
+
+    def _guess_mime(path_or_url, content_type=""):
+        ct = (content_type or "").split(";")[0].strip().lower()
+        if ct.startswith("image/"):
+            return ct
+        low = path_or_url.lower().split("?")[0]
+        if low.endswith(".png"):
+            return "image/png"
+        if low.endswith(".webp"):
+            return "image/webp"
+        if low.endswith(".gif"):
+            return "image/gif"
+        return "image/jpeg"
+
+    try:
+        if u.startswith("http://") or u.startswith("https://"):
+            import httpx
+            resp = httpx.get(u, timeout=6.0, follow_redirects=True)
+            if resp.status_code == 200 and resp.content:
+                mime = _guess_mime(u, resp.headers.get("content-type", ""))
+                b64 = base64.b64encode(resp.content).decode("utf-8")
+                return f"data:{mime};base64,{b64}"
+            print(f"[_resolve_image_for_llm] HTTP {resp.status_code} fetching image: {u}")
+            return None
+
+        # Local path resolution
+        import os
+        local_path = u[7:] if u.startswith("file://") else u
+        candidates = [local_path]
+        if not os.path.isabs(local_path):
+            backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            stripped = local_path.lstrip("/\\")
+            candidates.extend([
+                os.path.join(backend_dir, stripped),
+                os.path.join(os.path.dirname(backend_dir), stripped),
+            ])
+        for cand in candidates:
+            if os.path.isfile(cand):
+                with open(cand, "rb") as img_f:
+                    raw = img_f.read()
+                if raw:
+                    mime = _guess_mime(cand)
+                    b64 = base64.b64encode(raw).decode("utf-8")
+                    return f"data:{mime};base64,{b64}"
+        print(f"[_resolve_image_for_llm] Local image file not found: {u}")
+        return None
+    except Exception as err:
+        print(f"[_resolve_image_for_llm] Warning resolving {u}: {err}")
+        return None
+
+
 def generate_paper_answers(request):
     """
     Automatically generates answers for all questions in the question paper using AI.
@@ -3264,21 +3412,48 @@ def generate_paper_answers(request):
                 "message": err_msg,
             }, err_code
 
-        # Build questions text
+        # Build questions text and collect any attached diagrams/graphs
         q_summary_lines = []
+        question_images = []
         for idx, q in enumerate(questions_list):
             q_id = q.get("id") or str(idx)
+            raw_q_idx = q.get("question_index")
+            try:
+                q_idx = int(raw_q_idx) if raw_q_idx is not None else idx
+            except Exception:
+                q_idx = idx
             sec_name = q.get("section_name") or ""
             q_type = q.get("type") or "descriptive"
             q_marks = q.get("marks") or 1
             q_text = q.get("question") or ""
             q_options = q.get("options") or []
-            
-            line = f"Question #{idx + 1} [ID: {q_id}] ({sec_name}, Type: {q_type}, Marks: {q_marks}):\nStatement: {q_text}"
+
+            line = (
+                f"Question #{q_idx + 1} [ID: {q_id}, question_index: {q_idx}] "
+                f"({sec_name}, Type: {q_type}, Marks: {q_marks}):\nStatement: {q_text}"
+            )
             if q_options:
                 opts_str = "\n".join([f"  - Option {chr(65 + o_idx)}: {opt.get('text') if isinstance(opt, dict) else str(opt)}" for o_idx, opt in enumerate(q_options)])
                 line += f"\nOptions:\n{opts_str}"
             q_summary_lines.append(line)
+
+            # Collect image_url and any inline markdown/HTML images for this question
+            candidate_urls = []
+            if q.get("image_url"):
+                candidate_urls.append(str(q.get("image_url")).strip())
+            if q_text:
+                for m_url in re.findall(r'!\[[^\]]*\]\(([^)\s]+)\)', q_text):
+                    candidate_urls.append(m_url.strip())
+                for h_url in re.findall(r'<img\s+[^>]*src=["\']([^"\']+)["\']', q_text, flags=re.IGNORECASE):
+                    candidate_urls.append(h_url.strip())
+            seen_urls = set()
+            for raw_url in candidate_urls:
+                if not raw_url or raw_url in seen_urls:
+                    continue
+                seen_urls.add(raw_url)
+                resolved_uri = _resolve_image_for_llm(raw_url)
+                if resolved_uri:
+                    question_images.append((q_idx + 1, q_id, resolved_uri))
 
         all_questions_text = "\n\n".join(q_summary_lines)
 
@@ -3298,8 +3473,10 @@ def generate_paper_answers(request):
             "     * Separate sections and groups of points with a blank line (\\n\\n) for clean visual alignment.\n"
             "     * For math/science formulas, ALWAYS wrap EVERY mathematical expression, exponent, fraction, root, and equation in standard LaTeX delimiters ($...$ for inline, $$...$$ for standalone step lines)—NEVER write raw '^' or '/' outside $...$ (e.g., write $2^4$, $3^{-5}$, $\\frac{3^{-5} \\times 10^{-5} \\times 125}{5^{-7} \\times 6^{-5}}$).\n"
             "     * For multi-step calculations, put each calculation step on its own line (\\n) instead of one long paragraph.\n"
-            "3. Answer EVERY question in the list sequentially.\n"
-            "4. Return ONLY a valid JSON object strictly conforming to this schema:\n"
+            "3. For questions with attached Diagram/Graph images:\n"
+            "   - Carefully inspect the corresponding Diagram/Graph image and read all graph labels, axes, intercepts, coordinates, values, and geometrical markings to solve the question accurately.\n"
+            "4. Answer EVERY question in the list sequentially, preserving each question's exact 'question_id' and 'question_index'.\n"
+            "5. Return ONLY a valid JSON object strictly conforming to this schema:\n"
             "{\n"
             "  \"answers\": [\n"
             "    {\n"
@@ -3337,10 +3514,24 @@ def generate_paper_answers(request):
             f"Generate the complete answers for every question, strictly respecting any provided context, complexity, audience, instructions, and reference source material. Return the JSON object with the 'answers' array."
         )
 
+        if question_images:
+            input_payload = [{"type": "text", "text": user_content}]
+            for q_num, q_id, img_uri in question_images:
+                input_payload.append({
+                    "type": "text",
+                    "text": f"Diagram/Graph for Question #{q_num} [ID: {q_id}]:"
+                })
+                input_payload.append({
+                    "type": "image_url",
+                    "image_url": {"url": img_uri, "detail": "high"}
+                })
+        else:
+            input_payload = user_content
+
         client = openai_client()
         response = client.chat_completion(
             system_message=system_prompt,
-            InputData=user_content,
+            InputData=input_payload,
             aimodel=1,
             max_tokens=8192,
             temperature=0.1,
@@ -3372,9 +3563,30 @@ def generate_paper_answers(request):
             }, response.status_code
 
         resp_json = response.json()
-        raw_text = resp_json.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+        choice0 = (resp_json.get("choices") or [{}])[0]
+        raw_text = choice0.get("message", {}).get("content", "").strip()
         parsed_data = _parse_llm_json(raw_text) or {}
         answers_list = parsed_data.get("answers") or []
+
+        has_valid_answers = isinstance(answers_list, list) and any(
+            isinstance(a, dict) and (
+                (a.get("answer") is not None and str(a.get("answer")).strip() != "")
+                or a.get("correct_option_index") is not None
+            )
+            for a in answers_list
+        )
+        if not has_valid_answers:
+            finish_reason = choice0.get("finish_reason", "")
+            err_detail = (
+                "AI response was truncated or empty before completing the answers. Please retry."
+                if finish_reason == "length" or not raw_text
+                else "AI failed to return valid structured answers. Please retry."
+            )
+            return {
+                "status": False,
+                "statusMessage": err_detail,
+                "error": err_detail,
+            }, 502
 
         return {
             "status": True,

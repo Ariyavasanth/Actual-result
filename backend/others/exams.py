@@ -3119,8 +3119,8 @@ def get_exam_details(request):
                             {
                                 "media_id": str(m.media_id),
                                 "media_type": m.media_type,
-                                "file_url": m.file_url,
-                                "url": m.file_url,
+                                "file_url": gcs_storage.resolve_media_url(m.file_url, m.gcs_path),
+                                "url": gcs_storage.resolve_media_url(m.file_url, m.gcs_path),
                                 "gcs_path": m.gcs_path,
                                 "caption": m.caption,
                                 "play_limit": getattr(m, "play_limit", 0) or 0,
@@ -4372,8 +4372,8 @@ def launch_exam_details(schedule_id, user_id):
                 {
                     "media_id": str(m.media_id),
                     "media_type": m.media_type,
-                    "file_url": m.file_url,
-                    "url": m.file_url,
+                    "file_url": gcs_storage.resolve_media_url(m.file_url, m.gcs_path),
+                    "url": gcs_storage.resolve_media_url(m.file_url, m.gcs_path),
                     "gcs_path": m.gcs_path,
                     "original_filename": getattr(m, "original_filename", "") or "",
                     "caption": m.caption,
@@ -5173,22 +5173,24 @@ def get_student_evaluation_details(request, current_user=None):
                         student_written_text = ans.written_answer
                 except Exception:
                     student_written_text = ans.written_answer or ""
-            student_display_text = format_math_for_display(student_written_text, is_math=is_math_exam)
+            student_display_text = student_written_text
 
             q_media = media_by_qid.get(str(q.question_id), [])
-            media_list = [
-                {
-                    "media_id": str(m.media_id),
-                    "media_type": m.media_type,
-                    "file_url": m.file_url,
-                    "url": m.file_url,
-                    "gcs_path": m.gcs_path,
-                    "caption": m.caption,
-                    "play_limit": getattr(m, "play_limit", 0) or 0,
-                    "original_filename": getattr(m, "original_filename", "") or "",
-                }
-                for m in q_media
-            ]
+            media_list = []
+            for m in q_media:
+                resolved_m_url = gcs_storage.resolve_media_url(m.file_url, m.gcs_path)
+                media_list.append(
+                    {
+                        "media_id": str(m.media_id),
+                        "media_type": m.media_type,
+                        "file_url": resolved_m_url,
+                        "url": resolved_m_url,
+                        "gcs_path": m.gcs_path,
+                        "caption": m.caption,
+                        "play_limit": getattr(m, "play_limit", 0) or 0,
+                        "original_filename": getattr(m, "original_filename", "") or "",
+                    }
+                )
             q_options_list = [
                 {
                     "id": str(opt.options_id) if opt.options_id else None,
@@ -6496,7 +6498,7 @@ def process_single_student_answer_sheet(
                         meta_payload = json.dumps(
                             {
                                 "detected_pages": detected_pages,
-                                "student_answer": format_math_for_display(student_snippet, is_math=is_math_exam),
+                                "student_answer": student_snippet,
                                 "page_continuation_mismatch": page_mismatch,
                                 "answer_not_detected": answer_not_detected_flag,
                                 "attention_reasons": ai_attention_reasons,

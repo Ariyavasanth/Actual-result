@@ -1284,12 +1284,16 @@ EVALUATION RULES:
        Preserve every visible step, sign, operator, coefficient, fraction, exponent, typo, and mistake EXACTLY as written on the physical sheet.
        Preserve explanatory text (e.g. "Sol:", "Given:", "Step 1:") and the authentic order of steps.
        Do NOT invent unreadable symbols; represent truly illegible writing as "[unclear]". If unattempted, return "".
+     * EXACT PHYSICAL LAYOUT & LINE-BREAK PRESERVATION:
+       Preserve the EXACT line-by-line format, vertical steps, numbering/bullets, indentation, and blank lines as written on the physical answer sheet using "\n".
+       NEVER collapse or merge separate handwritten lines onto a single line, and NEVER join separate lines with semicolons (";") or commas (",").
+       If the student wrote steps vertically (one step per line), output one step per line separated by "\n".
      * SUBJECT-SPECIFIC TRANSCRIPTION CONTRACT:
        - FOR MATHEMATICS SUBJECTS:
-         Faithfully transcribe visible mathematical expressions into valid LaTeX syntax using standard delimiters:
-         Use inline '$...$' for inline terms within sentences, or display '$$...$$' for standalone equations and fractions (e.g., '$$\\frac{a}{b}$$', 'x^2', '\\sqrt{x}', '\\times').
+         Keep simple arithmetic/equations (e.g., "121 - 1 = 120") as clean plain text or inline '$...$' on their own "\n"-separated lines so the original left-aligned handwritten layout is preserved.
+         Use inline '$...$' only where needed for fractions, roots, exponents, or special symbols (e.g., '$\\frac{a}{b}$', '$x^2$', '$\\sqrt{121}$', '$\\times$'). Do NOT wrap lines in display '$$...$$' blocks.
        - FOR NON-MATHEMATICS SUBJECTS (Science, English, History, etc.):
-         Preserve natural-language answers as normal text, sentences, paragraphs, or bullet points.
+         Preserve natural-language answers as normal text, sentences, paragraphs, or bullet points with exact "\n" line breaks.
          Do NOT wrap ordinary text, science units (e.g., 'km/h', 'm/s', 'g/mol'), dates, ratios, or unrelated expressions in mathematical delimiters.
 
 2. RUBRIC & POINT-BY-POINT SCORING:
@@ -1316,7 +1320,7 @@ EVALUATION RULES:
        * If correct: set "suggested_marks": max_marks, "is_correct": 1, "manual_review_required": 0, "missing": [], "incomplete": [], "incorrect": [], "feedback": "Correct. Answer text matches option (<correct_letter>) <correct_text>".
        * If incorrect:
            - If the written text clearly matches one of the OTHER given options: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 0, "feedback": "Incorrect. Answer text does not match correct answer (<correct_letter>) <correct_text>".
-           - If the written text does NOT match ANY of the given options: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "feedback": "Needs review. Written answer '<written_text>' is not among the given options."
+           - If the written text does NOT match ANY of the given options: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "ai_confidence": 35, "feedback": "Needs review. Written answer '<written_text>' is not among the given options."
 
      CASE C: BOTH OPTION LETTER AND ANSWER TEXT ARE WRITTEN (e.g., 'd) Equal', 'd) It forms a metal oxide'):
        * NOTE ON LEGACY / EMBEDDED OPTION PREFIXES: If an option's text in 'options' itself begins with an embedded letter prefix (e.g., text is 'D) Optical fiber' even if listed at a different letter), compare the student's written letter against BOTH 'correct_option_letter' and that embedded prefix, and compare the student's written text against the option text without the prefix.
@@ -1334,7 +1338,7 @@ EVALUATION RULES:
            "feedback": "Incorrect / Mismatch. Answer text matches, but option letter (<letter>) is wrong."
        * If neither matches:
            - If both the written option letter and written text correspond to one of the OTHER valid options in the question: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 0, "feedback": "Incorrect. Selected Option (<letter>) instead of (<correct_letter>) <correct_text>."
-           - If the written text does NOT match any of the given options (or contradicts the written option's text): set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "feedback": "Needs review. Written answer '<written_text>' does not match any of the given options."
+           - If the written text does NOT match any of the given options (or contradicts the written option's text): set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "ai_confidence": 35, "feedback": "Needs review. Written answer '<written_text>' does not match any of the given options."
 
    - If the student crossed out or scribbled an answer and wrote another next to it, extract the final intended answer.
    - If handwriting or chosen option is illegible, scribbled over, or truly ambiguous, do NOT guess:
@@ -1360,7 +1364,8 @@ EVALUATION RULES:
      * an MCQ has an option-letter vs. written-text conflict/ambiguity, OR
      * an MCQ answer text written by the student does not match any of the given options.
      Otherwise set "manual_review_required": 0 (do NOT set it to 1 merely because rubric points are missing, incomplete, incorrect, or off-topic/unrelated on a readable descriptive answer or cleanly unattempted answer; readable off-topic descriptive answers must get suggested_marks=0.0, is_correct=0, and manual_review_required=0).
-   - "attention_reasons": An array of crisp, teacher-friendly objects explaining why this answer needs review. Include EVERY applicable reason (do not stop at one). Use ONLY these exact templates and plain language (zero technical jargon):
+     * Consistency rule: If an MCQ is awarded full marks ("is_correct": 1, "suggested_marks": max_marks) and handwriting/selection is clear with no strike-out, you MUST set "manual_review_required": 0 and "attention_reasons": [] (never emit "mcq_conflict" when "is_correct": 1).
+   - "attention_reasons": An array of crisp, teacher-friendly objects explaining why this answer needs review. Whenever "manual_review_required" is 1, "attention_reasons" MUST NOT be empty—include EVERY applicable reason (do not stop at one). Use ONLY these exact templates and plain language (zero technical jargon):
      * If handwriting/answer is illegible or unclear:
        {"code": "unclear_handwriting", "title": "Unclear Handwriting", "reason": "Handwriting is unclear.", "action": "Please check the student's handwritten answer."}
      * If the answer could not be detected or is ambiguous/missing where scribbles exist:
@@ -1384,7 +1389,7 @@ OUTPUT JSON STRUCTURE:
     {
       "question_id": "<exact question_id string from the rubric>",
       "question_number": <integer question number>,
-      "student_answer_snippet": "<faithful verbatim transcription in LaTeX for math or natural text for non-math without correcting errors>",
+      "student_answer_snippet": "<exact verbatim line-by-line transcription preserving physical \\n line breaks and original layout without correcting errors; use inline $...$ only for complex math symbols/fractions, never $$...$$ and never merge lines with semicolons>",
       "detected_on_pages": [<array of page numbers>],
       "relevance_classification": "<'Directly answers question' | 'Partially answers question' | 'Relevant topic but does not answer question' | 'Incorrect answer' | 'Unattempted'>",
       "suggested_marks": <float score between 0.0 and max_marks>,

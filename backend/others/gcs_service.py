@@ -483,6 +483,38 @@ class GCSStorageService:
                 return f"{self.public_url_base.rstrip('/')}/{cleaned_path}"
             return f"https://storage.googleapis.com/{self.bucket_name}/{cleaned_path}"
 
+    def resolve_media_url(self, file_url: str, gcs_path: str = None, expiration_minutes: int = 1440) -> str:
+        """
+        Returns a fresh signed GCS URL when the media resides in GCS (via gcs_path or an
+        existing/expired storage.googleapis.com URL), leaving local/non-GCS URLs untouched.
+        """
+        if not self.is_gcs_active():
+            return file_url or ""
+
+        if gcs_path and str(gcs_path).strip():
+            return self.generate_signed_url(str(gcs_path).strip(), expiration_minutes=expiration_minutes)
+
+        raw = str(file_url or "").strip()
+        if not raw:
+            return ""
+
+        # Recover object path from an expired signed URL or public GCS URL for this bucket
+        base_url = raw.split("?", 1)[0]
+        prefixes = []
+        if self.bucket_name:
+            prefixes.append(f"https://storage.googleapis.com/{self.bucket_name}/")
+            prefixes.append(f"http://storage.googleapis.com/{self.bucket_name}/")
+        if self.public_url_base:
+            prefixes.append(f"{self.public_url_base.rstrip('/')}/")
+
+        for prefix in prefixes:
+            if base_url.startswith(prefix):
+                obj_path = base_url[len(prefix):]
+                if obj_path:
+                    return self.generate_signed_url(obj_path, expiration_minutes=expiration_minutes)
+
+        return raw
+
 
 # Singleton instance
 gcs_storage = GCSStorageService()

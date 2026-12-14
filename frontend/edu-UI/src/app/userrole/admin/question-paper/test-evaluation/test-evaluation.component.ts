@@ -3384,19 +3384,13 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
     if (items.length === 0) return null;
 
-    if (items.length === 1) {
-      return {
-        title: items[0].title,
-        reasons: [items[0].action],
-        checkText: items[0].action,
-        isReviewed,
-      };
-    }
-
     return {
       title: 'Answer Needs Verification',
       reasons: items.map((i) => i.reason),
-      checkText: 'Please review the flagged issues on the answer sheet and verify the awarded marks.',
+      checkText:
+        items.length === 1
+          ? items[0].action
+          : 'Please review the flagged issues on the answer sheet and verify the awarded marks.',
       isReviewed,
     };
   }

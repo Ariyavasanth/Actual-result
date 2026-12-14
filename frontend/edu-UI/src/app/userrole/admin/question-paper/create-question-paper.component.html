@@ -1242,10 +1242,13 @@
                     <div class="edit-q-image-wrap" *ngIf="editQImageUrl">
                         <img [src]="editQImageUrl" alt="Question Diagram" />
                         <div class="edit-q-image-actions">
-                            <button class="btn-change-image" type="button" (click)="editImgFileInput.click()" [disabled]="editQUploadingImage">
+                            <button class="btn-change-image" type="button" (click)="editImgFileInput.click()" [disabled]="editQUploadingImage || cropApplying">
                                 <mat-icon>add_photo_alternate</mat-icon> {{ editQUploadingImage ? 'Uploading...' : 'Change Image' }}
                             </button>
-                            <button class="btn-remove-image" type="button" (click)="removeEditImage()" [disabled]="editQUploadingImage">
+                            <button class="btn-crop-image" type="button" (click)="openImageCropper()" [disabled]="editQUploadingImage || cropApplying">
+                                <mat-icon>crop</mat-icon> Crop Image
+                            </button>
+                            <button class="btn-remove-image" type="button" (click)="removeEditImage()" [disabled]="editQUploadingImage || cropApplying">
                                 <mat-icon>delete</mat-icon> Remove Image
                             </button>
                         </div>
@@ -1297,6 +1300,93 @@
                     <mat-icon>check</mat-icon>
                     <span>Save Changes</span>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Modal: Crop Diagram ═══ -->
+    <div class="crop-diagram-backdrop" *ngIf="editQImageUrl && cropImageMode" (mousedown)="$event.target === $event.currentTarget ? cancelImageCrop() : null">
+        <div class="crop-diagram-modal" (click)="$event.stopPropagation()">
+            <div class="crop-modal-header">
+                <div class="crop-header-left">
+                    <div class="crop-header-icon">
+                        <mat-icon>crop</mat-icon>
+                    </div>
+                    <div class="crop-header-titles">
+                        <h3>Crop Diagram</h3>
+                        <p>Drag the corners to select the exact area you want to keep</p>
+                    </div>
+                </div>
+                <button class="crop-close-btn" type="button" (click)="cancelImageCrop()" [disabled]="cropApplying" aria-label="Close">
+                    <mat-icon>close</mat-icon>
+                </button>
+            </div>
+
+            <div class="crop-modal-body">
+                <div class="crop-stage-wrap">
+                    <div class="crop-stage-inner">
+                        <div class="crop-dim-pill"
+                            *ngIf="cropRect.w > 10 && cropRect.h > 10"
+                            [class.inside-top]="cropRect.y < 34"
+                            [style.left.px]="cropRect.x + cropRect.w / 2"
+                            [style.top.px]="cropRect.y">
+                            W: {{ cropDimWidth }} &nbsp; H: {{ cropDimHeight }}
+                        </div>
+                        <canvas
+                            #cropCanvas
+                            [style.cursor]="cropCursor"
+                            (mousedown)="onCropMouseDown($event)"
+                            (mousemove)="onCropMouseMove($event)"
+                            (mouseup)="onCropMouseUp()"
+                            (mouseleave)="onCropMouseUp()">
+                        </canvas>
+                    </div>
+                </div>
+
+                <div class="crop-sidebar">
+                    <div class="crop-zoom-card">
+                        <span class="crop-sidebar-label">Zoom</span>
+                        <div class="crop-zoom-pill">
+                            <button type="button" class="zoom-step-btn" (click)="zoomOutCrop()" [disabled]="cropZoom <= 50 || cropApplying" title="Zoom Out">
+                                <mat-icon>zoom_out</mat-icon>
+                            </button>
+                            <span class="zoom-value">{{ cropZoom }}%</span>
+                            <button type="button" class="zoom-step-btn" (click)="zoomInCrop()" [disabled]="cropZoom >= 250 || cropApplying" title="Zoom In">
+                                <mat-icon>zoom_in</mat-icon>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="button" class="crop-tool-btn" (click)="fitCropToScreen()" [disabled]="cropApplying">
+                        <mat-icon>fit_screen</mat-icon>
+                        <span>Fit to Screen</span>
+                    </button>
+
+                    <button type="button" class="crop-tool-btn" (click)="resetCrop()" [disabled]="cropApplying">
+                        <mat-icon>refresh</mat-icon>
+                        <span>Reset</span>
+                    </button>
+
+                    <button type="button" class="crop-tool-btn auto-crop-btn" (click)="autoCrop()" [disabled]="cropApplying" title="Automatically trim outer whitespace around the diagram">
+                        <mat-icon>auto_fix_high</mat-icon>
+                        <span>Auto Crop</span>
+                        <mat-icon class="auto-crop-info">info_outline</mat-icon>
+                    </button>
+                </div>
+            </div>
+
+            <div class="crop-modal-footer">
+                <div class="crop-footer-tip">
+                    <mat-icon>info</mat-icon>
+                    <span>Drag to adjust. Click Apply Crop when you're done.</span>
+                </div>
+                <div class="crop-footer-actions">
+                    <button class="btn-crop-cancel" type="button" (click)="cancelImageCrop()" [disabled]="cropApplying">Cancel</button>
+                    <button class="btn-crop-apply" type="button" (click)="applyImageCrop()" [disabled]="cropApplying">
+                        <mat-icon>check</mat-icon>
+                        <span>{{ cropApplying ? 'Cropping...' : 'Apply Crop' }}</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>

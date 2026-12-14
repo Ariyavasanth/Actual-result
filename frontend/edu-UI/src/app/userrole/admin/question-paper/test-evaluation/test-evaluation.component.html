@@ -1510,6 +1510,13 @@
                           <mat-icon>info_outline</mat-icon>
                         </button>
                       </span>
+                      <div class="detected-page-locator-row" *ngIf="q.detected_on_page && q.detected_on_page.length > 0">
+                        <button type="button" class="btn-page-jump-link" (click)="jumpToPage(q.detected_on_page[0])"
+                          title="Click to view this question in the Answer Sheet">
+                          <mat-icon class="locator-icon">visibility</mat-icon>
+                          <span>Located on Page {{ q.detected_on_page.join(', ') }} — Click to see in the viewer</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1559,9 +1566,11 @@
 
               <!-- Question Media (Images & Audio) -->
               <div class="eval-q-media" *ngIf="q.media && q.media.length">
-                <div class="eval-q-media-item" *ngFor="let m of q.media">
-                  <img *ngIf="m.media_type === 'image'" [src]="resolveMediaUrl(m.file_url || m.url)"
+                <div class="eval-q-media-item" *ngFor="let m of q.media" [hidden]="m._imgFailed">
+                  <img *ngIf="m.media_type === 'image' && (m.file_url || m.url)"
+                    [src]="resolveMediaUrl(m.file_url || m.url)"
                     [alt]="m.original_filename || 'Question Image'" class="eval-q-media-img"
+                    (error)="m._imgFailed = true"
                     (click)="openImageModal(m.file_url || m.url, m.original_filename || 'Question Image')"
                     matTooltip="Click to view full image" />
                   <audio *ngIf="m.media_type === 'audio'" controls [src]="resolveMediaUrl(m.file_url || m.url)"
@@ -1659,14 +1668,6 @@
                 </div>
               </div>
 
-              <!-- Visual Page Reference Jump Link -->
-              <div class="detected-page-locator-row" *ngIf="q.detected_on_page && q.detected_on_page.length > 0">
-                <button type="button" class="btn-page-jump-link" (click)="jumpToPage(q.detected_on_page[0])"
-                  title="Click to view this question in the Answer Sheet">
-                  <mat-icon class="locator-icon">visibility</mat-icon>
-                  <span>Located on Page {{ q.detected_on_page.join(', ') }} — Click to see in the viewer</span>
-                </button>
-              </div>
 
               <!-- Contextual Attention Explanation (Descriptive & MCQ) -->
               <div class="attention-reason-card" *ngIf="getAttentionDetails(q) as attn"
@@ -1690,13 +1691,10 @@
                     <mat-icon class="attention-issue-icon">error_outline</mat-icon>
                     <span class="attention-issue-title">{{ attn.title }}</span>
                   </div>
-                  <div class="attention-issue-desc" *ngIf="attn.reasons.length === 1">
-                    {{ attn.reasons[0] }}
-                  </div>
-                  <ul class="attention-issue-list" *ngIf="attn.reasons.length > 1">
+                  <ul class="attention-issue-list" *ngIf="attn.reasons.length > 0">
                     <li *ngFor="let r of attn.reasons">{{ r }}</li>
                   </ul>
-                  <ng-container *ngIf="attn.reasons.length > 1">
+                  <ng-container *ngIf="attn.checkText">
                     <div class="attention-check-label">What should you check?</div>
                     <div class="attention-check-desc">{{ attn.checkText }}</div>
                   </ng-container>
