@@ -968,6 +968,9 @@ def get_exams():
         if not (check_admin_page_permission(current_user, 'Exams', 'view') or check_admin_page_permission(current_user, 'Create/Edit Paper Test', 'view')):
             return jsonify({"status": False, "statusMessage": "Permission denied: Cannot view exam details"}), 403
     response_data, status_code = get_exam_details(request)
+    if request.args.get('exam_id') and not request.args.get('summary_only'):
+        import json
+        print("VIEW EXAM DETAILS RESPONSE:", status_code, json.dumps(response_data, indent=2, default=str, ensure_ascii=False), flush=True)
     return jsonify(response_data), status_code
 
 @edu_blueprint.route('/publish-paper-schedule', methods=['POST'])

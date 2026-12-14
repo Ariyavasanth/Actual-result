@@ -1072,6 +1072,9 @@ def ensure_exam_columns(session):
                 f"Error ensuring ExamSections columns: {section_schema_err}", flush=True
             )
 
+        from db.models import ensure_unicode_schema
+        ensure_unicode_schema(session)
+
         # Check and add section_id to exam_question_mapping
         try:
             session.execute(text("""
@@ -1438,13 +1441,13 @@ def add_exam(request):
                             "statusMessage": f"Maximum questions to answer ({max_q_val}) in {sec_name} must be between 1 and total questions ({sec_total_q}).",
                             "status": False,
                         }, 400
+                raw_sub = str(sec.get("sub_heading") or sec.get("instructions") or "").strip()
+                raw_instr = str(sec.get("instructions") or sec.get("sub_heading") or "").strip()
                 new_sec = ExamSection(
                     exam_id=exam_id,
                     name=sec_name,
-                    sub_heading=sec.get("sub_heading") or sec.get("instructions") or "",
-                    instructions=sec.get("instructions")
-                    or sec.get("sub_heading")
-                    or "",
+                    sub_heading=raw_sub[:500],
+                    instructions=raw_instr,
                     question_type=sec_type,
                     target_count=raw_target_cnt,
                     max_questions_to_answer=max_q_val,
@@ -1789,13 +1792,13 @@ def update_exam(request):
                             "statusMessage": f"Maximum questions to answer ({max_q_val}) in {sec_name} must be between 1 and total questions ({sec_total_q}).",
                             "status": False,
                         }, 400
+                raw_sub = str(sec.get("sub_heading") or sec.get("instructions") or "").strip()
+                raw_instr = str(sec.get("instructions") or sec.get("sub_heading") or "").strip()
                 new_sec = ExamSection(
                     exam_id=exam_id,
                     name=sec_name,
-                    sub_heading=sec.get("sub_heading") or sec.get("instructions") or "",
-                    instructions=sec.get("instructions")
-                    or sec.get("sub_heading")
-                    or "",
+                    sub_heading=raw_sub[:500],
+                    instructions=raw_instr,
                     question_type=sec_type,
                     target_count=raw_target_cnt,
                     max_questions_to_answer=max_q_val,

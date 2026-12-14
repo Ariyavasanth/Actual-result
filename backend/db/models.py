@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy import (
-     Column, Date, String, Integer, Boolean, DateTime, ForeignKey, Text, CheckConstraint, UniqueConstraint, Float, BigInteger
+     Column, Date, String, Unicode, UnicodeText, Integer, Boolean, DateTime, ForeignKey, Text, CheckConstraint, UniqueConstraint, Float, BigInteger
 )
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.dialects.mssql import UNIQUEIDENTIFIER
@@ -224,8 +224,8 @@ class AppSession(Base):
 class Exam(Base):
      __tablename__ = 'Exams'
      exam_id = Column(String(64), primary_key=True, default=generate_uuid)
-     title = Column(String, nullable=False)
-     description = Column(String)
+     title = Column(Unicode(500), nullable=False)
+     description = Column(UnicodeText)
      institute_id = Column(String, ForeignKey('Institutes.institute_id'), nullable=False)
      subject_id = Column(String)
      subject_name = Column(String)
@@ -253,9 +253,9 @@ class ExamSection(Base):
      __tablename__ = 'ExamSections'
      section_id = Column(UNIQUEIDENTIFIER, primary_key=True, default=generate_uuid)
      exam_id = Column(String, ForeignKey('Exams.exam_id'), nullable=False)
-     name = Column(String, nullable=False)
-     sub_heading = Column(String, nullable=True)
-     instructions = Column(String, nullable=True)
+     name = Column(Unicode(500), nullable=False)
+     sub_heading = Column(Unicode(500), nullable=True)
+     instructions = Column(UnicodeText, nullable=True)
      question_type = Column(String, nullable=False)
      target_count = Column(Integer)
      max_questions_to_answer = Column(Integer, nullable=True)
@@ -385,7 +385,7 @@ class Question(Base):
      question_id = Column(UNIQUEIDENTIFIER, primary_key=True, default=generate_uuid)
     #  institute_id = Column(String, ForeignKey('Institutes.institute_id'))
     #  exam_id = Column(String, ForeignKey('Exam.exam_id'))
-     question_text = Column(Text, nullable=False)
+     question_text = Column(UnicodeText, nullable=False)
      question_type = Column(String, CheckConstraint("question_type IN ('choose', 'multi', 'fill', 'descriptive', 'paragraph')"), nullable=False)
      marks = Column(Integer, default=1)
      order_number = Column(Integer)
@@ -434,7 +434,7 @@ class Option(Base):
      __tablename__ = 'Options'
      options_id = Column(UNIQUEIDENTIFIER, primary_key=True, default=generate_uuid)
      question_id = Column(String, ForeignKey('Questions.question_id'), nullable=False)
-     option_text = Column(Text, nullable=False)
+     option_text = Column(UnicodeText, nullable=False)
      image_url = Column(String(1000), nullable=True)
      gcs_path = Column(String(500), nullable=True)
      is_correct = Column(Integer, default=0)
@@ -740,5 +740,59 @@ class AICreditNotification(Base):
     read_by = Column(String(64), nullable=True)
     created_by = Column(String(100), default='System')
     created_date = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+_UNICODE_SCHEMA_VERIFIED = False
+
+
+def ensure_unicode_schema(session):
+    """Ensure SQL Server text/varchar columns for exams, sections, questions, and options are NVARCHAR."""
+    global _UNICODE_SCHEMA_VERIFIED
+    if _UNICODE_SCHEMA_VERIFIED or not session:
+        return
+
+    from sqlalchemy import text
+
+    targets = [
+        ("Exams", "title", "NVARCHAR(500)", "NOT NULL"),
+        ("Exams", "description", "NVARCHAR(MAX)", "NULL"),
+        ("ExamSections", "name", "NVARCHAR(500)", "NOT NULL"),
+        ("ExamSections", "sub_heading", "NVARCHAR(500)", "NULL"),
+        ("ExamSections", "instructions", "NVARCHAR(MAX)", "NULL"),
+        ("Questions", "question_text", "NVARCHAR(MAX)", "NOT NULL"),
+        ("Options", "option_text", "NVARCHAR(MAX)", "NOT NULL"),
+    ]
+
+    all_ok = True
+    for table, col, target_type, nullable in targets:
+        try:
+            row = session.execute(
+                text(
+                    "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
+                    "WHERE TABLE_NAME = :t AND COLUMN_NAME = :c"
+                ),
+                {"t": table, "c": col},
+            ).fetchone()
+            if not row:
+                continue
+            dtype = str(row[0] or "").lower()
+            if dtype == "text":
+                # SQL Server cannot alter TEXT directly to NVARCHAR(MAX); convert TEXT -> VARCHAR(MAX) -> NVARCHAR(MAX)
+                session.execute(text(f"ALTER TABLE [{table}] ALTER COLUMN [{col}] VARCHAR(MAX) {nullable}"))
+                session.execute(text(f"ALTER TABLE [{table}] ALTER COLUMN [{col}] {target_type} {nullable}"))
+                session.commit()
+                print(f"[ensure_unicode_schema] Upgraded {table}.{col} (text -> {target_type})", flush=True)
+            elif dtype == "varchar":
+                session.execute(text(f"ALTER TABLE [{table}] ALTER COLUMN [{col}] {target_type} {nullable}"))
+                session.commit()
+                print(f"[ensure_unicode_schema] Upgraded {table}.{col} (varchar -> {target_type})", flush=True)
+        except Exception as err:
+            all_ok = False
+            session.rollback()
+            print(f"[ensure_unicode_schema] Failed upgrading {table}.{col}: {err}", flush=True)
+
+    if all_ok:
+        _UNICODE_SCHEMA_VERIFIED = True
+
 
 

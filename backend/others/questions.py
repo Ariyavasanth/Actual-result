@@ -2312,6 +2312,7 @@ def extract_questions_from_paper(request):
 
         # Convert PDF to images using PyMuPDF (dpi=200); or load directly uploaded image for Vision AI
         image_data_uris = []
+        pdf_page_texts = []
         extracted_doc_images = []
         source_pil_img = None
         doc = None
@@ -2326,7 +2327,12 @@ def extract_questions_from_paper(request):
                 for p_idx in range(total_pages):
                     page = doc[p_idx]
                     try:
-                        pix = page.get_pixmap(dpi=200)
+                        page_txt = (page.get_text("text") or "").strip()
+                        has_indic = bool(re.search(r'[\u0B80-\u0BFF\u0900-\u097F]', page_txt))
+                        if page_txt:
+                            pdf_page_texts.append(f"--- Page {p_idx + 1} ---\n{page_txt}")
+
+                        pix = page.get_pixmap(dpi=250 if has_indic else 200)
                         img_bytes = pix.tobytes("jpeg")
                         b64 = base64.b64encode(img_bytes).decode("utf-8")
                         image_data_uris.append(f"data:image/jpeg;base64,{b64}")
@@ -2411,6 +2417,24 @@ def extract_questions_from_paper(request):
             "   - If an image URL is listed in the extracted diagrams list below, set 'image_url' on that question object.\n"
             "   - For ANY question containing a diagram, figure, or visual element (especially on image uploads or visual diagrams on PDF pages), you MUST provide 'diagram_box': [ymin, xmin, ymax, xmax] with coordinates normalized from 0 to 1000 representing the exact bounding box of the visual figure on the document page/image, and 'page': <page_number (1-based)>.\n"
             "   - Maintain the original question order and exact association with its visual elements.\n\n"
+            "9. MULTILINGUAL / TAMIL & HINDI QUESTION PAPERS:\n"
+            "   - The uploaded question paper may be in Tamil, Hindi, or bilingual (English + Tamil/Hindi). You MUST still extract ALL sections and ALL questions.\n"
+            "   - Transcribe every section name, sub_heading, question, passage, table, and option faithfully in its ORIGINAL Unicode script (Tamil or Devanagari Hindi). NEVER translate them into English and NEVER return empty sections.\n"
+            "   - TAMIL PAPER MARKERS:\n"
+            "     * Section headers may appear as 'பகுதி - அ', 'பகுதி - I', 'பிரிவு - அ', 'பிரிவு - 1', etc. Map each to a separate section object.\n"
+            "     * Options may appear as '(அ)', '(ஆ)', '(இ)', '(ஈ)' or 'அ.', 'ஆ.', 'இ.', 'ஈ.' (or (a)/(b)/(c)/(d)). Extract all choices into 'options' and set 'type': 'choose'.\n"
+            "     * Internal choice ('OR') may appear as 'அல்லது' — separate the two alternatives with '\\n\\n-- OR --\\n\\n'.\n"
+            "     * Marks may appear as 'மதிப்பெண்' / 'மதிப்பெண்கள்' (e.g. '5 x 2 = 10').\n"
+            "   - HINDI PAPER MARKERS:\n"
+            "     * Section headers may appear as 'खंड - क', 'खंड - अ', 'भाग - I', 'खण्ड - 1', etc. Map each to a separate section object.\n"
+            "     * Options may appear as '(क)', '(ख)', '(ग)', '(घ)' or '(अ)', '(ब)', '(स)', '(द)' (or (a)/(b)/(c)/(d)). Extract all choices into 'options' and set 'type': 'choose'.\n"
+            "     * Internal choice ('OR') may appear as 'अथवा' — separate the two alternatives with '\\n\\n-- OR --\\n\\n'.\n"
+            "     * Question prefixes like 'प्र.', 'प्रश्न 1.' should be stripped just like 'Q1.', keeping only the question text.\n"
+            "     * Marks may appear as 'अंक' (e.g. 'प्रत्येक प्रश्न 2 अंक').\n"
+            "   - PASSAGES & MARKS IN TAMIL / HINDI SECTIONS (CRITICAL):\n"
+            "     * NEVER output a reading passage, poem, or heading ('பத்தி', 'செய்யுள்', 'வினாக்கள்', 'गद्यांश', 'पद्यांश') as its own separate question object in 'questions[]'.\n"
+            "     * When a section has a passage followed by numbered questions (e.g. 'வினாக்கள்' -> 1, 2, 3), keep 'sub_heading' as a SHORT one-line instruction (under 200 characters), prepend the passage text to the FIRST numbered question's 'question' text, and output ONLY the actual numbered questions (1, 2, 3) in 'questions[]'.\n"
+            "     * A number shown beside a section instruction (e.g. 'I. பின்வரும் பத்தியைப் படித்து... 3') is the TOTAL marks for that section (e.g. 3 questions × 1 mark = 3), NOT an extra mark for the passage. Ensure the sum of 'marks' in each section matches the printed section marks and the overall 'total_marks' on the paper.\n\n"
             "RETURN ONLY A VALID JSON OBJECT conforming to this exact schema:\n"
             "{\n"
             "  \"title\": \"Title or test name from paper header or empty\",\n"
@@ -2482,15 +2506,24 @@ def extract_questions_from_paper(request):
         )
 
         user_content = []
+        user_prompt_text = (
+            "Inspect the provided question paper images carefully. "
+            "Using only Vision AI, read every page and extract ALL sections, all questions, sub-questions, "
+            "options (A, B, C, D or Tamil அ, ஆ, இ, ஈ or Hindi क, ख, ग, घ), "
+            "tables (formatted as clean Markdown tables with headers and rows), "
+            "mathematical equations (formatted in LaTeX), and diagrams (with diagram_box [ymin, xmin, ymax, xmax] normalized 0-1000 and page) "
+            "exactly as formatted in the document. "
+            "If the paper is in Tamil, Hindi, or bilingual, transcribe all text faithfully in its original Unicode script."
+        )
+        if pdf_page_texts and re.search(r'[\u0B80-\u0BFF\u0900-\u097F]', "\n".join(pdf_page_texts)):
+            user_prompt_text += (
+                "\n\nReference extracted PDF text (use images as primary source if text is garbled due to custom fonts):\n"
+                + "\n\n".join(pdf_page_texts)[:12000]
+            )
+
         user_content.append({
             "type": "text",
-            "text": (
-                "Inspect the provided question paper images carefully. "
-                "Using only Vision AI, read every page and extract ALL sections, all questions, sub-questions, "
-                "options (A, B, C, D), tables (formatted as clean Markdown tables with headers and rows), "
-                "mathematical equations (formatted in LaTeX), and diagrams (with diagram_box [ymin, xmin, ymax, xmax] normalized 0-1000 and page) "
-                "exactly as formatted in the document."
-            )
+            "text": user_prompt_text
         })
         for uri in image_data_uris:
             user_content.append({
@@ -2603,6 +2636,9 @@ def extract_questions_from_paper(request):
         # Persist extracted questions into DB so they have real question IDs and categories
         db = SQLiteDB()
         session = db.connect()
+        if session:
+            from db.models import ensure_unicode_schema
+            ensure_unicode_schema(session)
         cat_id = None
         cat_name = "Uploaded Paper Questions"
 
@@ -2640,7 +2676,8 @@ def extract_questions_from_paper(request):
             elif sec_type not in ["objective", "descriptive"]:
                 sec_type = "descriptive"
 
-            sub_heading = sec.get("sub_heading") or f"Answer all questions in {sec_name}."
+            full_sub_heading = str(sec.get("sub_heading") or f"Answer all questions in {sec_name}.").strip()
+            sub_heading = full_sub_heading[:490].rstrip() + "..." if len(full_sub_heading) > 495 else full_sub_heading
             sec_questions = []
 
             for q_idx, q in enumerate(raw_qs, 1):
@@ -2648,8 +2685,8 @@ def extract_questions_from_paper(request):
                 if not q_text:
                     continue
 
-                # Strip leading numbering like "1. ", "2. ", "Q1. " so question text renders cleanly
-                q_text = re.sub(r'^(?:Q(?:uestion)?\s*)?\d+[\.\)\:\-]\s*', '', q_text).strip()
+                # Strip leading numbering like "1. ", "2. ", "Q1. ", "प्र. 1 ", "प्रश्न 1.", "வினா 1."
+                q_text = re.sub(r'^(?:(?:Q(?:uestion)?|प्रश्न|प्र\.?|வினா)\s*)?\d+[\.\)\:\-]\s*', '', q_text).strip()
                 # Clean any synthetic descriptions added by vision LLM
                 q_text = re.sub(r'\s*\(\s*(?:The\s+)?printed\s+question\s+includes\s+[^)]+\)\s*', ' ', q_text, flags=re.IGNORECASE).strip()
                 q_text = re.sub(r'\s*\(\s*(?:Image|Figure|Map|Chart)\s+(?:is\s+)?(?:not\s+shown|included|attached)[^)]*\)\s*', ' ', q_text, flags=re.IGNORECASE).strip()
@@ -2666,7 +2703,7 @@ def extract_questions_from_paper(request):
                 options_list = []
                 for raw_opt in (q.get("options") or []):
                     cleaned_opt = re.sub(
-                        r'^\s*(?:\([A-Za-z]\)\s*|[A-Za-z][\)\.\:]\s*|[A-Za-z]-\s+)',
+                        r'^\s*(?:\([A-Za-zஅஆஇஈकखगघअदबस]\)\s*|[A-Za-zஅஆஇஈकखगघअदबस][\)\.\:]\s*|[A-Za-z]-\s+)',
                         '',
                         str(raw_opt or '')
                     ).strip()
@@ -2847,7 +2884,7 @@ def extract_questions_from_paper(request):
             formatted_sections.append({
                 "name": sec_name,
                 "sub_heading": sub_heading,
-                "instructions": sub_heading,
+                "instructions": full_sub_heading,
                 "question_type": sec_type,
                 "order_number": sec_idx,
                 "targetCount": len(sec_questions),
