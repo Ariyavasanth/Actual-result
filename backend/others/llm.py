@@ -80,7 +80,7 @@ class openai_client:
         system_message,
         InputData,
         aimodel=1,
-        max_tokens: int = 5200,
+        max_tokens=5200,
         temperature: float = 0.2,
         timeout: float = 30.0,
         response_format=None,
@@ -94,6 +94,7 @@ class openai_client:
         stream: bool = False,
         on_text_chunk=None,
         cancel_check=None,
+        estimated_tokens=None,
     ):
         if not self.api_key:
             return _ErrorResponse(
@@ -102,16 +103,30 @@ class openai_client:
             )
 
         # Check AI credit allocation & access permission for this institute via centralized AICreditManager
+        resolved_inst_id = None
+        usable_credits = 999999999
+        resv_id = None
+        est_tokens = max_tokens if max_tokens is not None else (int(estimated_tokens) if estimated_tokens else 1000)
         try:
-            from others.ai_credits import AICreditManager
-            has_access, err_msg, err_code, _ = AICreditManager.check_and_reserve(
+            from others.ai_credits import AICreditManager, resolve_institute_id, EVAL_MINIMUM_TOKEN_RESERVE
+            eff_feature = feature_name or "AI Operation"
+            resolved_inst_id = resolve_institute_id(
+                None, institute_id, user_name, exam_id=exam_id, schedule_id=schedule_id
+            )
+            has_access, err_msg, err_code, remaining_bal = AICreditManager.check_and_reserve(
                 institute_id=institute_id,
                 user_id=user_name,
-                estimated_tokens=max_tokens if max_tokens else 1000,
-                feature_name=feature_name or "AI Operation"
+                estimated_tokens=est_tokens,
+                feature_name=eff_feature,
+                exam_id=exam_id,
+                schedule_id=schedule_id,
             )
             if not has_access:
                 return _ErrorResponse(err_code, err_msg, code="AI_CREDIT_EXHAUSTED")
+            reserve_floor = EVAL_MINIMUM_TOKEN_RESERVE if AICreditManager.is_evaluation_feature(eff_feature) else 0
+            usable_credits = max(0, int(remaining_bal) - reserve_floor) if remaining_bal < 999999999 else 999999999
+            if resolved_inst_id and remaining_bal < 999999999:
+                resv_id = AICreditManager.reserve_tokens(resolved_inst_id, est_tokens)
         except Exception as e:
             print(f"[AICreditManager Gate] Access check error: {e}", flush=True)
             return _ErrorResponse(
@@ -126,6 +141,8 @@ class openai_client:
         messages.append({"role": "user", "content": InputData})
         model = self.model1 if aimodel == 1 else self.model2
         if not model:
+            if resv_id:
+                AICreditManager.release_reservation(resolved_inst_id, resv_id)
             return _ErrorResponse(
                 503,
                 "OpenAI model is not configured. Set OPENAI_MODEL_1 and OPENAI_MODEL_2 on the backend service.",
@@ -133,8 +150,9 @@ class openai_client:
         payload = {
             "model": model,
             "messages": messages,
-            "max_completion_tokens": max_tokens,
         }
+        if max_tokens is not None:
+            payload["max_completion_tokens"] = max_tokens
         if response_format:
             payload["response_format"] = response_format
         if stream:
@@ -173,6 +191,8 @@ class openai_client:
                                 err_msg = err_body[:300]
                         response = _ErrorResponse(stream_resp.status_code, err_msg)
                     else:
+                        streamed_chars = 0
+                        credit_exhausted_midstream = False
                         for raw_line in stream_resp.iter_lines():
                             if cancel_check and cancel_check():
                                 stream_resp.close()
@@ -198,17 +218,23 @@ class openai_client:
                                 delta = choices[0].get("delta") or {}
                                 content_piece = delta.get("content")
                                 if content_piece:
+                                    streamed_chars += len(content_piece)
                                     collected_parts.append(content_piece)
                                     if on_text_chunk:
                                         try:
                                             on_text_chunk(content_piece)
                                         except Exception:
                                             pass
+                                    if usable_credits < 999999999 and (streamed_chars // 4) >= usable_credits:
+                                        credit_exhausted_midstream = True
+                                        stream_resp.close()
+                                        break
                         response = _StreamResponse(
                             200,
                             {
                                 "model": resp_model,
                                 "usage": usage_data,
+                                "credit_exhausted": credit_exhausted_midstream,
                                 "choices": [{"message": {"content": "".join(collected_parts)}}],
                             },
                         )
@@ -216,6 +242,12 @@ class openai_client:
             response = _ErrorResponse(504, "OpenAI request timed out")
         except httpx.RequestError as exc:
             response = _ErrorResponse(502, str(exc))
+        finally:
+            if resv_id:
+                try:
+                    AICreditManager.release_reservation(resolved_inst_id, resv_id)
+                except Exception:
+                    pass
         t_http_duration = time.perf_counter() - t_http_start
         status_code = getattr(response, "status_code", 500)
 
@@ -578,6 +610,21 @@ def analyze_wrong_answers_ai(
     - Actionable pedagogical guidance for educators
     """
     if not wrong_answers_list and not all_answers_list:
+        if resp_json.get("credit_exhausted"):
+            return {
+                "status": False,
+                "status_code": 403,
+                "credit_exhausted": True,
+                "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
+                "evaluations": evaluations,
+                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
+                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
+                "usage": usage,
+                "sys_chars": len(system_prompt),
+                "rubric_chars": len(rubric_text),
+                "page_count": len(page_images),
+            }
+
         return {
             "status": True,
             "diagnostic_summary": "No incorrect answers recorded for this question.",
@@ -725,6 +772,21 @@ Please provide the Overall Diagnostic Analysis covering all 5 required aspects, 
         recommendations_val = parsed.get("recommendations", "")
         if isinstance(recommendations_val, list):
             recommendations_val = "\n".join(f"• {r}" for r in recommendations_val)
+
+        if resp_json.get("credit_exhausted"):
+            return {
+                "status": False,
+                "status_code": 403,
+                "credit_exhausted": True,
+                "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
+                "evaluations": evaluations,
+                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
+                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
+                "usage": usage,
+                "sys_chars": len(system_prompt),
+                "rubric_chars": len(rubric_text),
+                "page_count": len(page_images),
+            }
 
         return {
             "status": True,
@@ -1056,6 +1118,7 @@ OUTPUT ONLY THIS JSON:
             .get("content", "")
             .strip()
         )
+        print(f"[RAW_LLM_RESPONSE] {raw_content}", flush=True)
 
         clean_json = raw_content.strip()
         if clean_json.startswith("```"):
@@ -1120,6 +1183,21 @@ OUTPUT ONLY THIS JSON:
                 pass
 
         all_q_nums = sorted(list(detected_q_nums.union(uncertain_q_nums)))
+
+        if resp_json.get("credit_exhausted"):
+            return {
+                "status": False,
+                "status_code": 403,
+                "credit_exhausted": True,
+                "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
+                "evaluations": evaluations,
+                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
+                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
+                "usage": usage,
+                "sys_chars": len(system_prompt),
+                "rubric_chars": len(rubric_text),
+                "page_count": len(page_images),
+            }
 
         return {
             "status": True,
@@ -1207,6 +1285,81 @@ class _IncrementalEvaluationsExtractor:
                     self._done = True
                     break
             self._scan_pos += 1
+
+
+CONFIDENCE_CRITERIA_WEIGHTS = {
+    "handwriting_readability": 20,
+    "crossed_out_answers": 15,
+    "mcq_option_text_consistency": 20,
+    "mcq_option_matching": 10,
+    "answer_page_continuity": 15,
+    "question_number_identification": 20,
+}
+
+MCQ_ONLY_CONFIDENCE_CRITERIA = {
+    "mcq_option_text_consistency",
+    "mcq_option_matching",
+}
+
+
+def calculate_weighted_ai_confidence(confidence_breakdown, is_objective=True):
+    """
+    Validate per-question confidence_breakdown and compute the weighted integer
+    AI confidence score (0-100) from applicable criteria only.
+
+    Returns:
+        (overall_confidence: int | None,
+         normalized_breakdown: dict | None,
+         is_valid: bool,
+         error_reason: str | None)
+    """
+    import math
+
+    if not isinstance(confidence_breakdown, dict):
+        return None, None, False, "Missing or invalid confidence_breakdown object."
+
+    expected_keys = set(CONFIDENCE_CRITERIA_WEIGHTS.keys())
+    actual_keys = set(confidence_breakdown.keys())
+    if actual_keys != expected_keys:
+        missing_keys = sorted(expected_keys - actual_keys)
+        extra_keys = sorted(actual_keys - expected_keys)
+        parts = []
+        if missing_keys:
+            parts.append(f"missing keys: {', '.join(missing_keys)}")
+        if extra_keys:
+            parts.append(f"unexpected keys: {', '.join(extra_keys)}")
+        return None, None, False, f"Invalid confidence_breakdown keys ({'; '.join(parts)})."
+
+    normalized = {}
+    weighted_sum = 0.0
+    applicable_weight_sum = 0
+
+    for key, weight in CONFIDENCE_CRITERIA_WEIGHTS.items():
+        raw_val = confidence_breakdown.get(key)
+        if not is_objective and key in MCQ_ONLY_CONFIDENCE_CRITERIA:
+            normalized[key] = None
+            continue
+
+        if raw_val is None or isinstance(raw_val, bool):
+            return None, None, False, f"Missing or non-numeric confidence score for '{key}'."
+
+        if not isinstance(raw_val, (int, float)) or not math.isfinite(raw_val):
+            return None, None, False, f"Invalid confidence score for '{key}'."
+
+        if raw_val < 0 or raw_val > 100:
+            return None, None, False, f"Out-of-range confidence score ({raw_val}) for '{key}'."
+
+        score_int = int(round(raw_val))
+        normalized[key] = score_int
+        weighted_sum += weight * score_int
+        applicable_weight_sum += weight
+
+    if applicable_weight_sum <= 0:
+        return None, None, False, "No applicable confidence criteria found."
+
+    overall = int(round(weighted_sum / applicable_weight_sum))
+    overall = max(0, min(100, overall))
+    return overall, normalized, True, None
 
 
 def vision_evaluate_answersheet(
@@ -1320,7 +1473,7 @@ EVALUATION RULES:
        * If correct: set "suggested_marks": max_marks, "is_correct": 1, "manual_review_required": 0, "missing": [], "incomplete": [], "incorrect": [], "feedback": "Correct. Answer text matches option (<correct_letter>) <correct_text>".
        * If incorrect:
            - If the written text clearly matches one of the OTHER given options: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 0, "feedback": "Incorrect. Answer text does not match correct answer (<correct_letter>) <correct_text>".
-           - If the written text does NOT match ANY of the given options: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "ai_confidence": 35, "feedback": "Needs review. Written answer '<written_text>' is not among the given options."
+           - If the written text does NOT match ANY of the given options: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "feedback": "Needs review. Written answer '<written_text>' is not among the given options."
 
      CASE C: BOTH OPTION LETTER AND ANSWER TEXT ARE WRITTEN (e.g., 'd) Equal', 'd) It forms a metal oxide'):
        * NOTE ON LEGACY / EMBEDDED OPTION PREFIXES: If an option's text in 'options' itself begins with an embedded letter prefix (e.g., text is 'D) Optical fiber' even if listed at a different letter), compare the student's written letter against BOTH 'correct_option_letter' and that embedded prefix, and compare the student's written text against the option text without the prefix.
@@ -1330,19 +1483,19 @@ EVALUATION RULES:
            Set "suggested_marks": max_marks, "is_correct": 1, "manual_review_required": 0, "missing": [], "incomplete": [], "incorrect": [],
            "feedback": "Correct. Both option letter (<letter>) and answer text match the correct answer."
        * If the option letter matches BUT the written text contradicts, is wrong, or belongs to a different option/question (e.g., student wrote 'd)' but text says 'It forms a metal oxide' while Option D is 'Equal'):
-           DO NOT award marks. Set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "ai_confidence": 30,
+           DO NOT award marks. Set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1,
            "feedback": "Incorrect / Contradiction. Option letter (<letter>) was written, but accompanying text contradicts Option (<letter>) and does not match the question."
        * If the written text clearly and unambiguously matches 'correct_option_text', AND the written letter does NOT match another option's embedded prefix/letter (for example, legacy reordered options where the student copied the printed paper's letter):
            Award full marks if the text unambiguously matches 'correct_option_text' and set "selected_option_letter" to 'correct_option_letter', "suggested_marks": max_marks, "is_correct": 1, "manual_review_required": 0.
-           Only if the written letter explicitly points to a DIFFERENT option text while the text matches 'correct_option_text' (e.g., wrote 'a) Equal' when 'a' is 'Mass' and 'd' is 'Equal' with no prefix conflict), set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "ai_confidence": 35,
+           Only if the written letter explicitly points to a DIFFERENT option text while the text matches 'correct_option_text' (e.g., wrote 'a) Equal' when 'a' is 'Mass' and 'd' is 'Equal' with no prefix conflict), set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1,
            "feedback": "Incorrect / Mismatch. Answer text matches, but option letter (<letter>) is wrong."
        * If neither matches:
            - If both the written option letter and written text correspond to one of the OTHER valid options in the question: set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 0, "feedback": "Incorrect. Selected Option (<letter>) instead of (<correct_letter>) <correct_text>."
-           - If the written text does NOT match any of the given options (or contradicts the written option's text): set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "ai_confidence": 35, "feedback": "Needs review. Written answer '<written_text>' does not match any of the given options."
+           - If the written text does NOT match any of the given options (or contradicts the written option's text): set "suggested_marks": 0.0, "is_correct": 0, "manual_review_required": 1, "feedback": "Needs review. Written answer '<written_text>' does not match any of the given options."
 
    - If the student crossed out or scribbled an answer and wrote another next to it, extract the final intended answer.
    - If handwriting or chosen option is illegible, scribbled over, or truly ambiguous, do NOT guess:
-       Set "manual_review_required": 1, "suggested_marks": 0.0, "is_correct": 0, "ai_confidence": 40, and explain the ambiguity in "feedback".
+       Set "manual_review_required": 1, "suggested_marks": 0.0, "is_correct": 0, and explain the ambiguity in "feedback".
 
 4. REVIEW POINTS CLASSIFICATION (missing, incomplete, incorrect):
    - Check handwritten text first; if a concept is mentioned or attempted anywhere, it CANNOT be placed in "missing".
@@ -1357,7 +1510,14 @@ EVALUATION RULES:
 5. FEEDBACK & CONFIDENCE:
    - "detected_on_pages": Include ONLY the page number(s) where the student's actual answer for this question is written on the primary page. Ignore question numbers peeking from an adjacent/facing notebook page in a two-page spread, and return [] if unattempted.
    - "feedback": 1-2 concise student-friendly sentences explaining what was correct and why the score was awarded.
-   - "ai_confidence": Integer between 0 and 100 representing how clearly the student's answer was identified and how reliably it could be evaluated against the rubric. Rate lower if handwriting is illegible, words are crossed out, or the answer is fragmented. If the handwriting is clearly readable and the answer is wrong or unrelated/off-topic (worth 0 marks), keep "ai_confidence" high (85-100).
+   - "confidence_breakdown": Required object for EVERY question evaluating six independent visual/identification criteria. Judge each criterion independently from the actual answer-sheet images and whole-sheet context for that specific question (do NOT compute a weighted average yourself, do NOT let one question's handwriting or ambiguity affect another question, and do NOT confuse answer correctness with confidence—a clearly readable incorrect, incomplete, or cleanly unattempted answer can still have high confidence, whereas visual or identification uncertainty must reduce the relevant criterion's score):
+     * "handwriting_readability" (integer 0-100): How clearly the student's handwritten text/selection for this question can be read.
+     * "crossed_out_answers" (integer 0-100): Clarity regarding strike-outs, scribbled corrections, or whether the intended final answer is unambiguous.
+     * "mcq_option_text_consistency" (integer 0-100 for objective/MCQ questions; null for descriptive/paragraph questions): Consistency between the written option letter and any accompanying written answer text.
+     * "mcq_option_matching" (integer 0-100 for objective/MCQ questions; null for descriptive/paragraph questions): How clearly the student's written answer matches one of the available options.
+     * "answer_page_continuity" (integer 0-100): Confidence in identifying all page(s) where this answer appears and whether its continuation across pages is clear and uninterrupted.
+     * "question_number_identification" (integer 0-100): Confidence that the handwritten question number/label on the sheet belongs to this exact exam question.
+     * IMPORTANT: If a criterion does not apply (the two MCQ criteria on descriptive/paragraph questions), you MUST set its value to null (never 0). Use 0 only when an applicable criterion has zero confidence.
    - "manual_review_required": Set to 1 ONLY when:
      * handwriting or the student's answer is illegible, unreadable, or truly ambiguous, OR
      * there is an unconfirmed strike-out or scribbled correction, OR
@@ -1366,20 +1526,19 @@ EVALUATION RULES:
      Otherwise set "manual_review_required": 0 (do NOT set it to 1 merely because rubric points are missing, incomplete, incorrect, or off-topic/unrelated on a readable descriptive answer or cleanly unattempted answer; readable off-topic descriptive answers must get suggested_marks=0.0, is_correct=0, and manual_review_required=0).
      * Consistency rule: If an MCQ is awarded full marks ("is_correct": 1, "suggested_marks": max_marks) and handwriting/selection is clear with no strike-out, you MUST set "manual_review_required": 0 and "attention_reasons": [] (never emit "mcq_conflict" when "is_correct": 1).
    - "attention_reasons": An array of crisp, teacher-friendly objects explaining why this answer needs review. Whenever "manual_review_required" is 1, "attention_reasons" MUST NOT be empty—include EVERY applicable reason (do not stop at one). Use ONLY these exact templates and plain language (zero technical jargon):
-     * If handwriting/answer is illegible or unclear:
-       {"code": "unclear_handwriting", "title": "Unclear Handwriting", "reason": "Handwriting is unclear.", "action": "Please check the student's handwritten answer."}
-     * If the answer could not be detected or is ambiguous/missing where scribbles exist:
-       {"code": "answer_not_detected", "title": "Answer Not Detected", "reason": "Answer could not be detected.", "action": "Please verify the answer sheet and detected page."}
+     * If handwriting or the answer is illegible or unclear:
+     {"code": "unclear_handwriting", "title": "Unclear Handwriting", "reason": "<AI-generated explanation of what is unclear in the student's handwriting or answer>", "action": "<AI-generated instruction explaining what the teacher should verify>"}
+     * If the answer could not be detected or is ambiguous/missing where scribbles exist:{"code": "answer_not_detected", "title": "Answer Not Detected", "reason": "<AI-generated explanation of why the answer could not be identified or which part is ambiguous>", "action": "<AI-generated instruction explaining what the teacher should inspect on the answer sheet>"}
      * If there is an unconfirmed strike-out or scribbled correction:
-       {"code": "strike_out", "title": "Crossed-Out Answer", "reason": "Answer has crossed-out or rewritten text.", "action": "Please check which answer the student intended."}
+     {"code": "strike_out", "title": "Crossed-Out Answer", "reason": "<AI-generated explanation identifying the crossed-out, rewritten, or corrected content and why the intended answer is uncertain>", "action": "<AI-generated instruction explaining which version of the answer the teacher needs to confirm>"}
      * If an MCQ has an option-letter vs. written-text conflict:
-       {"code": "mcq_conflict", "title": "Option & Text Mismatch", "reason": "Option letter and written text do not match.", "action": "Please verify the student's selected option."}
+     {"code": "mcq_conflict", "title": "Option & Text Mismatch", "reason": "<AI-generated explanation identifying the selected option letter and the conflicting written answer>", "action": "<AI-generated instruction explaining what the teacher should verify to determine the intended choice>"}
      * If an MCQ written answer is not among the given options:
-       {"code": "mcq_not_in_options", "title": "Answer Not in Options", "reason": "Written answer is not among the given options.", "action": "Please check the student's written answer."}
+     {"code": "mcq_not_in_options", "title": "Answer Not in Options", "reason": "<AI-generated explanation identifying the student's actual written answer and why it does not match any of the provided options>", "action": "<AI-generated instruction explaining what the teacher should check before finalizing the evaluation>"}
      * If "ai_confidence" is below 70:
-       {"code": "low_confidence", "title": "Low AI Confidence (<ai_confidence>%)", "reason": "AI confidence is low (<ai_confidence>%).", "action": "The answer evaluation needs verification. Please check the awarded marks."}
+    {"code": "low_confidence", "title": "Low AI Confidence (<ai_confidence>%)", "reason": "AI confidence is low (<ai_confidence>%).", "action": "The answer evaluation needs verification. Please check the awarded marks."}
      If none of the above apply, return [].
-   - Unattempted Questions: If a question is absent from the sheet, visually verify its absence across all pages; set suggested_marks=0.0, is_correct=0, detected_on_pages=[], missing=[{"topic": "Unattempted", "issue": "Entire question unattempted", "label": "Needed", "statement": "Student did not attempt this question"}], incomplete=[], incorrect=[], feedback="Question was not attempted or not found on the uploaded answer sheet.", ai_confidence between 85-100 for clean unattempted empty space, or 40-70 if ambiguous handwriting/scribbles exist.
+   - Unattempted Questions: If a question is absent from the sheet, visually verify its absence across all pages; set suggested_marks=0.0, is_correct=0, detected_on_pages=[], missing=[{"topic": "Unattempted", "issue": "Entire question unattempted", "label": "Needed", "statement": "Student did not attempt this question"}], incomplete=[], incorrect=[], feedback="Question was not attempted or not found on the uploaded answer sheet.", and score each applicable criterion in "confidence_breakdown" independently based on the visual evidence (clean empty space vs. ambiguous scribbles).
 
 ALWAYS respond ONLY with a single valid JSON object (no markdown code blocks, no extra text).
 
@@ -1395,7 +1554,14 @@ OUTPUT JSON STRUCTURE:
       "suggested_marks": <float score between 0.0 and max_marks>,
       "max_marks": <float maximum marks for this question>,
       "is_correct": <1 if full marks awarded, 0 otherwise>,
-      "ai_confidence": <integer between 0 and 100>,
+      "confidence_breakdown": {
+        "handwriting_readability": <integer 0-100>,
+        "crossed_out_answers": <integer 0-100>,
+        "mcq_option_text_consistency": <integer 0-100 for objective/MCQ, or null for descriptive>,
+        "mcq_option_matching": <integer 0-100 for objective/MCQ, or null for descriptive>,
+        "answer_page_continuity": <integer 0-100>,
+        "question_number_identification": <integer 0-100>
+      },
       "selected_option_letter": "<a|b|c|d or null if unattempted/unclear>",
       "manual_review_required": <1 if handwriting/answer is illegible/ambiguous, has unconfirmed strike-out, or MCQ option/text conflict; otherwise 0>,
       "attention_reasons": [
@@ -1531,15 +1697,56 @@ OUTPUT JSON STRUCTURE:
             {"type": "image_url", "image_url": {"url": data_uri, "detail": "high"}}
         )
 
+    q_rubrics = {}
+    for sec in exam_rubric.get("sections", []):
+        for q in sec.get("questions", []):
+            q_rubrics[str(q.get("question_id"))] = q
+
+    def _normalize_eval_confidence(ev_item):
+        if not isinstance(ev_item, dict):
+            return
+        qid_val = str(ev_item.get("question_id", ""))
+        matched_q = q_rubrics.get(qid_val)
+        if matched_q is not None:
+            q_type = str(matched_q.get("question_type") or "").lower()
+            is_obj = q_type not in ("descriptive", "paragraph")
+        else:
+            bd = ev_item.get("confidence_breakdown")
+            is_obj = (
+                ev_item.get("selected_option_letter") is not None
+                or (
+                    isinstance(bd, dict)
+                    and (
+                        bd.get("mcq_option_text_consistency") is not None
+                        or bd.get("mcq_option_matching") is not None
+                    )
+                )
+            )
+        overall_conf, norm_bd, is_valid, err_reason = calculate_weighted_ai_confidence(
+            ev_item.get("confidence_breakdown"), is_objective=is_obj
+        )
+        ev_item["confidence_breakdown"] = norm_bd
+        ev_item["ai_confidence"] = overall_conf
+        ev_item["confidence_valid"] = is_valid
+        if not is_valid and err_reason:
+            ev_item["confidence_error"] = err_reason
+
     t_vision_eval_start = time.perf_counter()
     try:
         effective_exam_id = exam_id or (exam_rubric.get("exam_id") if isinstance(exam_rubric, dict) else None)
-        extractor = _IncrementalEvaluationsExtractor(on_question_evaluated) if on_question_evaluated else None
+
+        def _on_stream_item(ev_obj):
+            _normalize_eval_confidence(ev_obj)
+            if on_question_evaluated:
+                on_question_evaluated(ev_obj)
+
+        extractor = _IncrementalEvaluationsExtractor(_on_stream_item) if on_question_evaluated else None
+        est_eval_tokens = max(1000, len(page_images) * 8000)
         response = api_client.chat_completion(
             system_message=system_prompt,
             InputData=user_content,
             aimodel=1,
-            max_tokens=8192,
+            max_tokens=None,
             temperature=0.15,
             timeout=timeout,
             response_format={"type": "json_object"},
@@ -1553,10 +1760,12 @@ OUTPUT JSON STRUCTURE:
             stream=bool(extractor),
             on_text_chunk=extractor.feed if extractor else None,
             cancel_check=cancel_check,
+            estimated_tokens=est_eval_tokens,
         )
 
         if not response or getattr(response, "status_code", None) != 200:
             t_fail_duration = time.perf_counter() - t_vision_eval_start
+            resp_status = getattr(response, "status_code", 502)
             err_msg = "Failed to connect to AI vision service."
             if hasattr(response, "json"):
                 try:
@@ -1571,7 +1780,13 @@ OUTPUT JSON STRUCTURE:
                 f"[PERF] [OPENAI_VISION_EVAL] status=failed duration={t_fail_duration:.4f}s page_count={len(page_images)} error={err_msg}",
                 flush=True,
             )
-            return {"status": False, "error": err_msg, "evaluations": []}
+            return {
+                "status": False,
+                "status_code": resp_status,
+                "credit_exhausted": resp_status == 403,
+                "error": err_msg,
+                "evaluations": [],
+            }
 
         resp_json = response.json()
 
@@ -1600,6 +1815,7 @@ OUTPUT JSON STRUCTURE:
             .get("content", "")
             .strip()
         )
+        print(f"[RAW_LLM_RESPONSE] {raw_content}", flush=True)
 
         # Clean markdown code fences if present
         clean_json = raw_content.strip()
@@ -1633,14 +1849,12 @@ OUTPUT JSON STRUCTURE:
                 # Fallback for unescaped newlines or control characters inside strings
                 parsed = json.loads(clean_json, strict=False)
             except Exception:
-                # Attempt regex recovery of completed evaluation objects if JSON truncated
-                eval_matches = re.findall(r'\{[^{}]+"question_id"\s*:\s*"([^"]+)"[^{}]*\}', raw_content)
+                # Brace-depth recovery of completed evaluation objects if JSON was truncated
                 evaluations_recovered = []
-                for q_match in re.finditer(r'\{[^{}]*"question_id"[^{}]*\}', raw_content):
-                    try:
-                        evaluations_recovered.append(json.loads(q_match.group(0), strict=False))
-                    except Exception:
-                        pass
+                recovery_extractor = _IncrementalEvaluationsExtractor(
+                    lambda obj: evaluations_recovered.append(obj)
+                )
+                recovery_extractor.feed(raw_content)
                 parsed = {"evaluations": evaluations_recovered, "status": bool(evaluations_recovered)}
         if isinstance(parsed, list):
             evaluations = parsed
@@ -1656,11 +1870,6 @@ OUTPUT JSON STRUCTURE:
             evaluations = []
 
         # Sanitize and clamp scores to question maximum marks
-        q_rubrics = {}
-        for sec in exam_rubric.get("sections", []):
-            for q in sec.get("questions", []):
-                q_rubrics[str(q.get("question_id"))] = q
-
         for ev in evaluations:
             if not isinstance(ev, dict):
                 continue
@@ -1682,11 +1891,7 @@ OUTPUT JSON STRUCTURE:
             ev["suggested_marks"] = max(0.0, min(max_m, round(s_marks, 2)))
             ev["is_correct"] = 1 if ev["suggested_marks"] >= max_m and max_m > 0 else 0
 
-            try:
-                conf = int(ev.get("ai_confidence", 80))
-            except (ValueError, TypeError):
-                conf = 80
-            ev["ai_confidence"] = max(0, min(100, conf))
+            _normalize_eval_confidence(ev)
 
             if not ev.get("relevance_classification"):
                 if not ev.get("detected_on_pages"):
@@ -1754,6 +1959,21 @@ OUTPUT JSON STRUCTURE:
                             "statement": stmt_text
                         })
                 ev[key] = normalized_items
+
+        if resp_json.get("credit_exhausted"):
+            return {
+                "status": False,
+                "status_code": 403,
+                "credit_exhausted": True,
+                "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
+                "evaluations": evaluations,
+                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
+                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
+                "usage": usage,
+                "sys_chars": len(system_prompt),
+                "rubric_chars": len(rubric_text),
+                "page_count": len(page_images),
+            }
 
         return {
             "status": True,

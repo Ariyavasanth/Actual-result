@@ -1499,7 +1499,7 @@
                       <span class="q-badge" *ngIf="q.section_name && q.section_name !== 'General'">{{ q.section_name
                         }}</span>
                       <span class="q-badge">{{ q.question_type || 'DESCRIPTIVE' }}</span>
-                      <span class="q-info ai-confidence-chip" *ngIf="q.ai_confidence">
+                      <span class="q-info ai-confidence-chip" *ngIf="q.ai_confidence != null">
                         <mat-icon>auto_awesome</mat-icon>
                         <span>AI Confidence: {{ q.ai_confidence }}%</span>
                         <button type="button" class="ai-confidence-info-btn" #aiConfidenceTooltip="matTooltip"
@@ -1698,6 +1698,50 @@
                     <div class="attention-check-label">What should you check?</div>
                     <div class="attention-check-desc">{{ attn.checkText }}</div>
                   </ng-container>
+                </div>
+              </div>
+
+              <!-- Weighted AI Confidence Breakdown (Per Question) -->
+              <div class="confidence-breakdown-card" *ngIf="hasConfidenceBreakdown(q)">
+                <button type="button" class="cb-header-btn" (click)="toggleConfidenceBreakdown(q)"
+                  [attr.aria-expanded]="isConfidenceBreakdownExpanded(q)">
+                  <div class="cb-header-left">
+                    <mat-icon class="cb-hdr-icon">analytics</mat-icon>
+                    <span class="cb-title">Confidence Breakdown</span>
+                    <span class="cb-overall-badge" *ngIf="q.ai_confidence != null">
+                      Overall AI Confidence: {{ q.ai_confidence }}%
+                    </span>
+                    <ng-container *ngIf="getConfidenceStatus(q) as cStatus">
+                      <span class="cb-status-pill" [class.low]="cStatus.isLow" [class.good]="!cStatus.isLow">
+                        {{ cStatus.label }}
+                      </span>
+                    </ng-container>
+                  </div>
+                  <mat-icon class="cb-chevron">{{ isConfidenceBreakdownExpanded(q) ? 'expand_less' : 'expand_more' }}</mat-icon>
+                </button>
+
+                <div class="cb-body" *ngIf="isConfidenceBreakdownExpanded(q)">
+                  <div class="cb-criteria-list">
+                    <div class="cb-criterion-row" *ngFor="let row of getConfidenceBreakdownRows(q)"
+                      [class.not-applicable]="!row.isApplicable">
+                      <div class="cb-crit-info">
+                        <span class="cb-crit-label">{{ row.label }}</span>
+                        <span class="cb-crit-weight">Weight: {{ row.weight }}</span>
+                      </div>
+                      <div class="cb-crit-value">
+                        <ng-container *ngIf="row.isApplicable; else notApplicableTpl">
+                          <div class="cb-bar-track">
+                            <div class="cb-bar-fill" [style.width.%]="row.score"
+                              [class.low]="row.score != null && row.score <= aiConfidenceThreshold"></div>
+                          </div>
+                          <span class="cb-score-text">{{ row.score }}%</span>
+                        </ng-container>
+                        <ng-template #notApplicableTpl>
+                          <span class="cb-na-badge">Not Applicable</span>
+                        </ng-template>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 

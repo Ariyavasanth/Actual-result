@@ -2569,6 +2569,12 @@ def get_exam_details(request):
         # map institute_id -> Institute object for later use
         institutes_by_id = {row[1].institute_id: row[1] for row in rows}
         if exams is None or len(exams) == 0:
+            if not args.get("exam_id") or args.get("summary_only", "").lower() in ("1", "true"):
+                return {
+                    "statusMessage": "No exams found",
+                    "status": True,
+                    "data": [],
+                }, 200
             return {"statusMessage": "No exams found", "status": False}, 404
 
         # Fast path for Question Papers listing: activated only when summary_only=1
@@ -2983,7 +2989,7 @@ def get_exam_details(request):
                                             Answer.manual_review_required == 1,
                                             (
                                                 Answer.ai_confidence.isnot(None)
-                                                & (Answer.ai_confidence > 0)
+                                                & (Answer.ai_confidence >= 0)
                                                 & (
                                                     Answer.ai_confidence
                                                     <= conf_threshold
@@ -3279,6 +3285,12 @@ def get_exam_list(request):
             )
         exams = session.query(Exam).filter(*filter).all()
         if exams is None or len(exams) == 0:
+            if not args.get("exam_id") or args.get("summary_only", "").lower() in ("1", "true"):
+                return {
+                    "statusMessage": "No exams found",
+                    "status": True,
+                    "data": [],
+                }, 200
             return {"statusMessage": "No exams found", "status": False}, 404
 
         exam_list = []
@@ -5153,6 +5165,7 @@ def get_student_evaluation_details(request, current_user=None):
             page_continuation_mismatch = False
             answer_not_detected = False
             attention_reasons = []
+            confidence_breakdown = None
             if ans and ans.written_answer:
                 try:
                     if (
@@ -5169,6 +5182,9 @@ def get_student_evaluation_details(request, current_user=None):
                             meta.get("answer_not_detected", False)
                         )
                         attention_reasons = meta.get("attention_reasons") or []
+                        raw_cb = meta.get("confidence_breakdown")
+                        if isinstance(raw_cb, dict):
+                            confidence_breakdown = raw_cb
                     else:
                         student_written_text = ans.written_answer
                 except Exception:
@@ -5226,6 +5242,7 @@ def get_student_evaluation_details(request, current_user=None):
                     "ai_marks": ai_marks,
                     "marks_awarded": marks_awarded,
                     "ai_confidence": ai_confidence,
+                    "confidence_breakdown": confidence_breakdown,
                     "feedback": feedback,
                     "manual_marks": manual_marks,
                     "manual_review_required": manual_review_required,
@@ -5269,7 +5286,7 @@ def get_student_evaluation_details(request, current_user=None):
             q.get("manual_review_required")
             or (
                 q.get("ai_confidence") is not None
-                and 0 < q.get("ai_confidence") <= conf_threshold
+                and 0 <= q.get("ai_confidence") <= conf_threshold
             )
             for q in questions_data
         )
@@ -6329,11 +6346,36 @@ def process_single_student_answer_sheet(
                 target_inst
                 or getattr(ps, "institute_id", "")
                 or getattr(exam_obj, "institute_id", "")
-                or (getattr(current_user, "institute_id", "") if current_user else "")
             ).strip() or None
+            if not auth_inst_id:
+                auth_inst_id = AICreditManager.resolve_institute_id(
+                    request_obj=None,
+                    explicit_inst_id=None,
+                    exam_id=str(exam_obj.exam_id) if exam_obj else str(exam_id),
+                    schedule_id=str(ps.schedule_id) if ps else str(target_sched_id or schedule_id or exam_id),
+                    user_id=user_id,
+                )
             eff_exam_id = str(exam_obj.exam_id) if exam_obj else str(exam_id)
             eff_sched_id = str(ps.schedule_id) if ps else str(target_sched_id or schedule_id or exam_id)
             exam_subject_name = str(getattr(exam_obj, "subject_name", "") or getattr(exam_obj, "title", "") or "")
+
+            # Identify already-evaluated questions so resuming after credit exhaustion
+            # never re-evaluates or double-charges for previously saved questions.
+            already_evaluated_qids = set()
+            if not replace_flag:
+                try:
+                    done_rows = (
+                        session.query(Answer.question_id)
+                        .filter(
+                            func.cast(Answer.attempt_id, String) == str(attempt_id),
+                            Answer.is_validated == 1,
+                            Answer.ai_marks.isnot(None),
+                        )
+                        .all()
+                    )
+                    already_evaluated_qids = {str(r[0]) for r in done_rows if r[0]}
+                except Exception:
+                    already_evaluated_qids = set()
 
             # Release DB session cleanly before waiting on OpenAI (prevents SQL idle timeout / pool_recycle drop)
             db.close()
@@ -6348,6 +6390,7 @@ def process_single_student_answer_sheet(
                 import httpx
                 import threading
                 from others.llm import (
+                    calculate_weighted_ai_confidence,
                     vision_detect_question_anchors,
                     vision_evaluate_answersheet,
                     openai_client,
@@ -6386,6 +6429,10 @@ def process_single_student_answer_sheet(
                             ev = ev_override
                         else:
                             ev = evaluations_by_qid.get(qid_str)
+                        print(
+                            f"[BEFORE_PY_OVERRIDE] qid={qid_str} q_num={q_num_local} ev={json.dumps(ev, ensure_ascii=False, default=str)}",
+                            flush=True,
+                        )
                         has_attempt = _ev_has_written_attempt(ev)
                         is_detected = has_attempt or (
                             bool(ev) and bool(ev.get("detected_on_pages")) and str(ev.get("relevance_classification") or "").strip().lower() != "unattempted"
@@ -6397,12 +6444,20 @@ def process_single_student_answer_sheet(
 
                         is_ignored_flag = 1 if qid_str in ignored_qids_set else 0
                         matched_opt_id = None
+                        conf = None
+                        conf_breakdown = None
+                        conf_valid = False
+                        if ev and isinstance(ev, dict):
+                            conf, conf_breakdown, conf_valid, _ = calculate_weighted_ai_confidence(
+                                ev.get("confidence_breakdown"),
+                                is_objective=is_objective,
+                            )
+
                         if is_ignored_flag:
                             awarded = 0.0
                             is_corr = 0
                             is_val = 1
                             manual_review = 0
-                            conf = 95
                             limit_num = ignored_limit_by_qid.get(qid_str)
                             fb = (
                                 f"Ignored: Exceeded section maximum attemptable questions limit ({limit_num})."
@@ -6416,7 +6471,6 @@ def process_single_student_answer_sheet(
                             student_snippet = (ev.get("student_answer_snippet") or "").strip() if ev else ""
                         elif is_objective:
                             student_snippet = ev.get("student_answer_snippet", "").strip() if ev else ""
-                            conf = int(ev.get("ai_confidence", 0)) if (ev and ev.get("ai_confidence") is not None) else 0
 
                             if is_detected and ev:
                                 ev_pages = ev.get("detected_on_pages") or []
@@ -6431,11 +6485,8 @@ def process_single_student_answer_sheet(
                                     manual_review = 1
                                 is_val = 1
 
-                                if is_corr == 1:
-                                    selected_letter = str(ev.get("selected_option_letter") or "").strip().lower()
-                                    matched_opt_id = opt_id_by_letter_by_qid.get(qid_str, {}).get(selected_letter)
-                                else:
-                                    matched_opt_id = None
+                                selected_letter = str(ev.get("selected_option_letter") or "").strip().lower()
+                                matched_opt_id = opt_id_by_letter_by_qid.get(qid_str, {}).get(selected_letter)
                             else:
                                 detected_pages = []
                                 awarded = 0.0
@@ -6445,7 +6496,6 @@ def process_single_student_answer_sheet(
                                 fb = (ev.get("feedback") if ev and ev.get("feedback") else None) or "Question was not attempted or not found on the uploaded answer sheet."
                         elif is_detected and ev:
                             awarded = min(max(0.0, float(ev.get("suggested_marks", 0.0) or 0.0)), q_marks)
-                            conf = int(ev.get("ai_confidence", 0))
                             fb = ev.get("feedback") or ""
                             manual_review = 1 if int(ev.get("manual_review_required", 0) or 0) == 1 else 0
                             is_corr = int(
@@ -6461,15 +6511,9 @@ def process_single_student_answer_sheet(
                             student_snippet = ev.get("student_answer_snippet", "") or ""
                         else:
                             awarded = min(max(0.0, float(ev.get("suggested_marks", 0.0) or 0.0)), q_marks) if ev else 0.0
-                            if ev and ev.get("ai_confidence") is not None:
-                                conf = int(ev["ai_confidence"])
-                            elif is_uncertain and not ev:
-                                conf = 30
+                            if is_uncertain and not ev:
                                 manual_review = 1
-                            elif detection_result and detection_result.get("status"):
-                                conf = 95
-                            else:
-                                conf = 20
+                            elif not (detection_result and detection_result.get("status")):
                                 manual_review = 1
                             fb = (ev.get("feedback") if ev and ev.get("feedback") else None) or "Question was not attempted or not found on the uploaded answer sheet."
                             is_corr = int(ev.get("is_correct", 0)) if ev else 0
@@ -6485,7 +6529,7 @@ def process_single_student_answer_sheet(
                                 manual_review = 1
 
                         ai_attention_reasons = (
-                            ev.get("attention_reasons")
+                            list(ev.get("attention_reasons"))
                             if (ev and isinstance(ev.get("attention_reasons"), list))
                             else []
                         )
@@ -6495,6 +6539,25 @@ def process_single_student_answer_sheet(
                             and (is_uncertain or not (detection_result and detection_result.get("status")))
                         )
 
+                        if not is_ignored_flag and not conf_valid:
+                            conf = None
+                            conf_breakdown = None
+                            manual_review = 1
+                            existing_codes = {
+                                str(r.get("code"))
+                                for r in ai_attention_reasons
+                                if isinstance(r, dict) and r.get("code")
+                            }
+                            if not answer_not_detected_flag and "confidence_unavailable" not in existing_codes:
+                                ai_attention_reasons.append(
+                                    {
+                                        "code": "confidence_unavailable",
+                                        "title": "Confidence Verification Required",
+                                        "reason": "AI confidence breakdown was unavailable or incomplete.",
+                                        "action": "Please review the student's written answer and awarded marks.",
+                                    }
+                                )
+
                         meta_payload = json.dumps(
                             {
                                 "detected_pages": detected_pages,
@@ -6502,6 +6565,7 @@ def process_single_student_answer_sheet(
                                 "page_continuation_mismatch": page_mismatch,
                                 "answer_not_detected": answer_not_detected_flag,
                                 "attention_reasons": ai_attention_reasons,
+                                "confidence_breakdown": conf_breakdown,
                             }
                         )
 
@@ -6666,17 +6730,21 @@ def process_single_student_answer_sheet(
                         except (ValueError, TypeError):
                             pass
 
-                    # Phase 2: Send full rubric sections so Phase 2 grades every real written answer
-                    # even if Phase 1 missed or misread a handwritten question number.
-                    # Section `max_questions_to_answer` caps are enforced AFTER Phase 2 verifies real attempts.
-                    eval_sections = [
-                        {
-                            "section_name": sec.get("section_name", "Section"),
-                            "questions": list(sec.get("questions", [])),
-                        }
-                        for sec in rubric_sections
-                        if sec.get("questions")
-                    ]
+                    # Phase 2: Send remaining unevaluated rubric questions so resuming after
+                    # credit exhaustion never re-evaluates or double-charges completed questions.
+                    eval_sections = []
+                    for sec in rubric_sections:
+                        rem_qs = [
+                            q for q in sec.get("questions", [])
+                            if str(q.get("question_id")) not in already_evaluated_qids
+                        ]
+                        if rem_qs:
+                            eval_sections.append(
+                                {
+                                    "section_name": sec.get("section_name", "Section"),
+                                    "questions": rem_qs,
+                                }
+                            )
                     ignored_qids_set = set()
                     ignored_limit_by_qid = {}
                     eval_rubric = {
@@ -6784,14 +6852,37 @@ def process_single_student_answer_sheet(
                     if cancel_check and cancel_check():
                         return {"status": False, "statusMessage": "Evaluation cancelled by user."}, 499
 
-                    ai_eval_result = vision_evaluate_answersheet(
-                        client, eval_rubric, ai_page_inputs,
-                        timeout=paper_eval_timeout,
-                        institute_id=auth_inst_id, feature_name="Paper Evaluation", endpoint="/test-evaluation/upload-answer-sheet",
-                        exam_id=eff_exam_id, schedule_id=eff_sched_id, test_type="paper",
-                        on_question_evaluated=_on_ai_question_done,
-                        cancel_check=cancel_check,
-                    )
+                    if not eval_sections and already_evaluated_qids:
+                        ai_eval_result = {"status": True, "evaluations": [], "usage": {}}
+                    else:
+                        has_p2_acc, p2_msg, p2_code, _ = AICreditManager.check_and_reserve(
+                            institute_id=auth_inst_id,
+                            user_id=user_id,
+                            estimated_tokens=max(1000, len(ai_page_inputs) * TOKENS_PER_EVAL_PAGE),
+                            feature_name="Paper Evaluation",
+                            exam_id=eff_exam_id,
+                            schedule_id=eff_sched_id,
+                            enforce_reserve=True,
+                        )
+                        if not has_p2_acc:
+                            ai_failure_msg = p2_msg or "Insufficient AI credits to continue evaluation."
+                            ai_failure_code = p2_code or 403
+                            ai_eval_result = {
+                                "status": False,
+                                "status_code": ai_failure_code,
+                                "credit_exhausted": True,
+                                "error": ai_failure_msg,
+                                "evaluations": [],
+                            }
+                        else:
+                            ai_eval_result = vision_evaluate_answersheet(
+                                client, eval_rubric, ai_page_inputs,
+                                timeout=paper_eval_timeout,
+                                institute_id=auth_inst_id, feature_name="Paper Evaluation", endpoint="/test-evaluation/upload-answer-sheet",
+                                exam_id=eff_exam_id, schedule_id=eff_sched_id, test_type="paper",
+                                on_question_evaluated=_on_ai_question_done,
+                                cancel_check=cancel_check,
+                            )
                     print(
                         f"[ANSWER_EVALUATION_OUTPUT] Exam: {exam_id} | Student: {user_id} | {json.dumps(ai_eval_result, ensure_ascii=False, default=str)}",
                         flush=True,
@@ -6799,11 +6890,16 @@ def process_single_student_answer_sheet(
                     if not ai_eval_result or not ai_eval_result.get("status"):
                         raw_eval_err = (ai_eval_result or {}).get("error") or "AI evaluation failed."
                         eval_err = str(raw_eval_err.get("message") or raw_eval_err) if isinstance(raw_eval_err, dict) else str(raw_eval_err)
-                        if any(term in eval_err.lower() for term in ("credit", "quota", "super admin", "ai access")):
+                        if (ai_eval_result or {}).get("credit_exhausted") or (ai_eval_result or {}).get("status_code") == 403 or any(term in eval_err.lower() for term in ("credit", "quota", "super admin", "ai access")):
                             ai_failure_code = 403
                         elif "timed out" in eval_err.lower():
                             ai_failure_code = 504
                         ai_failure_msg = eval_err
+                        # Preserve any partial evaluations returned before credit exhaustion
+                        for ev in (ai_eval_result or {}).get("evaluations", []):
+                            if ev.get("question_id"):
+                                qid = str(ev["question_id"])
+                                evaluations_by_qid[qid] = ev
                     else:
                         for ev in ai_eval_result.get("evaluations", []):
                             if ev.get("question_id"):
@@ -6888,25 +6984,55 @@ def process_single_student_answer_sheet(
                     "statusMessage": "Database connection lost after AI evaluation. Please retry.",
                 }, 500
 
-            # Never save zero marks or mark attempt as evaluated if AI evaluation failed
+            # Never delete already-evaluated answers when credits are exhausted;
+            # preserve completed questions so evaluation can resume after recharge.
             if ai_failure_msg:
+                partial_saved_count = 0
                 try:
-                    if is_new_attempt:
-                        existing_ans_count = (
+                    existing_ans_count = (
+                        session.query(Answer)
+                        .filter(func.cast(Answer.attempt_id, String) == str(attempt_id))
+                        .count()
+                    )
+                    if ai_failure_code == 403 and (existing_ans_count > 0 or evaluations_by_qid):
+                        # Persist any partial evaluations returned before pause that weren't streamed yet
+                        for qid_str in evaluations_by_qid:
+                            if qid_str not in stream_saved_qids:
+                                _persist_single_question(session, qid_str)
+                        saved_answers = (
                             session.query(Answer)
                             .filter(func.cast(Answer.attempt_id, String) == str(attempt_id))
-                            .count()
+                            .all()
                         )
-                        if existing_ans_count == 0:
-                            if created_page_ids:
-                                session.query(AnswerSheetPage).filter(
-                                    func.cast(AnswerSheetPage.page_id, String).in_(created_page_ids)
-                                ).delete(synchronize_session=False)
-                            session.query(Exam_Attempt).filter(
-                                func.cast(Exam_Attempt.attempt_id, String) == str(attempt_id)
-                            ).delete(synchronize_session=False)
+                        partial_saved_count = len(saved_answers)
+                        att_row = (
+                            session.query(Exam_Attempt)
+                            .filter(func.cast(Exam_Attempt.attempt_id, String) == str(attempt_id))
+                            .first()
+                        )
+                        if att_row:
+                            total_awarded = sum(
+                                float(a.marks_awarded or 0.0)
+                                for a in saved_answers
+                                if not getattr(a, "is_ignored", 0)
+                            )
+                            att_row.score = total_awarded
+                            total_possible = float(_calculate_paper_total_marks(session, target_exam_ids) or 0.0)
+                            if total_possible > 0:
+                                att_row.percentage = round((total_awarded / total_possible * 100), 2)
+                            att_row.status = "in_progress"
+                            session.add(att_row)
                             session.commit()
-                    elif not replace_flag and created_page_ids:
+                    elif is_new_attempt and existing_ans_count == 0:
+                        if created_page_ids:
+                            session.query(AnswerSheetPage).filter(
+                                func.cast(AnswerSheetPage.page_id, String).in_(created_page_ids)
+                            ).delete(synchronize_session=False)
+                        session.query(Exam_Attempt).filter(
+                            func.cast(Exam_Attempt.attempt_id, String) == str(attempt_id)
+                        ).delete(synchronize_session=False)
+                        session.commit()
+                    elif not replace_flag and created_page_ids and existing_ans_count == 0:
                         # In "Add More Pages" mode, remove only the newly appended pages on failure;
                         # preserve all previously uploaded pages, answers, marks, and attempt status.
                         session.query(AnswerSheetPage).filter(
@@ -6923,11 +7049,15 @@ def process_single_student_answer_sheet(
                     if ai_failure_code == 403
                     else f"AI evaluation failed: {ai_failure_msg}. Please retry."
                 )
-                return {
+                err_resp = {
                     "status": False,
                     "statusMessage": user_msg,
                     "error": ai_failure_msg,
-                }, ai_failure_code
+                }
+                if ai_failure_code == 403:
+                    err_resp["code"] = "AI_CREDIT_EXHAUSTED"
+                    err_resp["partial_saved"] = partial_saved_count
+                return err_resp, ai_failure_code
 
             attempt = (
                 session.query(Exam_Attempt)
@@ -6948,7 +7078,9 @@ def process_single_student_answer_sheet(
             total_q_count = len(seen_qids_rubric) or len(eval_target_qids_set)
 
             for qid_str in seen_qids_rubric:
-                if qid_str in stream_saved_qids:
+                if qid_str in stream_saved_qids or qid_str in already_evaluated_qids:
+                    if qid_str in already_evaluated_qids:
+                        completed_q_count += 1
                     continue
                 ok, awarded, q_num, q_err = _persist_single_question(session, qid_str)
                 if ok:
@@ -7022,7 +7154,7 @@ def process_single_student_answer_sheet(
                         Answer.manual_review_required == 1,
                         (
                             Answer.ai_confidence.isnot(None)
-                            & (Answer.ai_confidence > 0)
+                            & (Answer.ai_confidence >= 0)
                             & (Answer.ai_confidence <= conf_threshold)
                         ),
                     ),

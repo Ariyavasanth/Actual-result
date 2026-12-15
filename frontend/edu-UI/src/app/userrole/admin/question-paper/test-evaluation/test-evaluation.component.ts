@@ -427,6 +427,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   evaluationCategoryFilter: 'all' | 'needs_attention' | 'reviewed' = 'all';
   aiConfidenceThreshold = 70;
   showNeedsAttentionHelp = false;
+  expandedConfidenceQids = new Set<string>();
 
   private authSubscription?: Subscription;
 
@@ -3264,7 +3265,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (!q || this.isStudentNotEvaluated) return false;
     return Boolean(
       q.manual_review_required ||
-      (q.ai_confidence != null && q.ai_confidence > 0 && q.ai_confidence <= this.aiConfidenceThreshold) ||
+      (q.ai_confidence != null && q.ai_confidence >= 0 && q.ai_confidence <= this.aiConfidenceThreshold) ||
       this.isObjectiveAnswerNotInOptions(q)
     );
   }
@@ -3284,7 +3285,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     );
 
     const isLowConfidence =
-      q.ai_confidence != null && q.ai_confidence > 0 && q.ai_confidence <= this.aiConfidenceThreshold;
+      q.ai_confidence != null && q.ai_confidence >= 0 && q.ai_confidence <= this.aiConfidenceThreshold;
 
     const items: Array<{ code: string; title: string; reason: string; action: string }> = [];
     const seenCodes = new Set<string>();
@@ -3418,6 +3419,70 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.isStudentNotEvaluated) return 0;
     const total = this.evaluationDetails?.questions?.length || 0;
     return Math.max(0, total - this.needsAttentionQuestionsCount);
+  }
+
+  hasConfidenceBreakdown(q: any): boolean {
+    return Boolean(q && q.confidence_breakdown && typeof q.confidence_breakdown === 'object');
+  }
+
+  private getConfidenceQuestionKey(q: any): string {
+    return String(q?.question_id || q?.answer_id || q?.question_number || '');
+  }
+
+  isConfidenceBreakdownExpanded(q: any): boolean {
+    const key = this.getConfidenceQuestionKey(q);
+    return key ? this.expandedConfidenceQids.has(key) : false;
+  }
+
+  toggleConfidenceBreakdown(q: any): void {
+    const key = this.getConfidenceQuestionKey(q);
+    if (!key) return;
+    if (this.expandedConfidenceQids.has(key)) {
+      this.expandedConfidenceQids.delete(key);
+    } else {
+      this.expandedConfidenceQids.add(key);
+    }
+  }
+
+  getConfidenceStatus(q: any): { label: string; isLow: boolean; isUnavailable: boolean } {
+    if (!q || q.ai_confidence == null) {
+      return { label: 'Verification Required', isLow: true, isUnavailable: true };
+    }
+    const isLow = Number(q.ai_confidence) <= this.aiConfidenceThreshold;
+    return {
+      label: isLow ? `Below Threshold (<= ${this.aiConfidenceThreshold}%)` : 'Meets Threshold',
+      isLow,
+      isUnavailable: false,
+    };
+  }
+
+  getConfidenceBreakdownRows(q: any): Array<{
+    key: string;
+    label: string;
+    weight: number;
+    score: number | null;
+    isApplicable: boolean;
+  }> {
+    const bd = q?.confidence_breakdown || {};
+    const defs = [
+      { key: 'handwriting_readability', label: 'Handwriting Readability', weight: 20 },
+      { key: 'crossed_out_answers', label: 'Crossed-Out Answers', weight: 15 },
+      { key: 'mcq_option_text_consistency', label: 'MCQ Option & Text Consistency', weight: 20 },
+      { key: 'mcq_option_matching', label: 'MCQ Answer Matching', weight: 10 },
+      { key: 'answer_page_continuity', label: 'Answer Page Identification & Continuity', weight: 15 },
+      { key: 'question_number_identification', label: 'Question Number Identification', weight: 20 },
+    ];
+    return defs.map((d) => {
+      const raw = bd[d.key];
+      const isApplicable = raw !== null && raw !== undefined && !Number.isNaN(Number(raw));
+      return {
+        key: d.key,
+        label: d.label,
+        weight: d.weight,
+        score: isApplicable ? Number(raw) : null,
+        isApplicable,
+      };
+    });
   }
 
   getReviewComments(q: any, category: string): any[] {

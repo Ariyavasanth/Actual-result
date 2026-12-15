@@ -154,15 +154,11 @@ def resolve_institute_id(request_obj=None, explicit_inst_id=None, user_id=None, 
         except Exception:
             pass
 
-    # Check g.current_user (if not super admin)
+    # Check g.current_user ONLY if not super admin and no exam/schedule context was given
     if hasattr(g, 'current_user') and g.current_user and getattr(g.current_user, 'institute_id', None):
         u_role = str(getattr(g.current_user, 'role', '') or getattr(g.current_user, 'user_role', '')).lower()
         if 'super' not in u_role:
             return str(g.current_user.institute_id).strip()
-
-    # Final fallback for super admin or unmapped operations
-    if hasattr(g, 'current_user') and g.current_user and getattr(g.current_user, 'institute_id', None):
-        return str(g.current_user.institute_id).strip()
 
     return None
 
@@ -188,6 +184,40 @@ class AICreditManager:
     """
     TOKENS_PER_EVAL_PAGE = TOKENS_PER_EVAL_PAGE
     EVAL_MINIMUM_TOKEN_RESERVE = EVAL_MINIMUM_TOKEN_RESERVE
+    _resv_lock = threading.Lock()
+    _active_reservations = {}  # {inst_id: {resv_id: estimated_tokens}}
+
+    @staticmethod
+    def _reserved_tokens_for(inst_id):
+        key = str(inst_id or "").strip()
+        if not key:
+            return 0
+        with AICreditManager._resv_lock:
+            return sum(AICreditManager._active_reservations.get(key, {}).values())
+
+    @staticmethod
+    def reserve_tokens(inst_id, tokens):
+        import uuid
+        key = str(inst_id or "").strip()
+        amt = max(0, int(tokens or 0))
+        if not key or amt <= 0:
+            return None
+        resv_id = str(uuid.uuid4())
+        with AICreditManager._resv_lock:
+            AICreditManager._active_reservations.setdefault(key, {})[resv_id] = amt
+        return resv_id
+
+    @staticmethod
+    def release_reservation(inst_id, resv_id):
+        if not inst_id or not resv_id:
+            return
+        key = str(inst_id).strip()
+        with AICreditManager._resv_lock:
+            inst_map = AICreditManager._active_reservations.get(key)
+            if inst_map:
+                inst_map.pop(resv_id, None)
+                if not inst_map:
+                    AICreditManager._active_reservations.pop(key, None)
 
     @staticmethod
     def is_evaluation_feature(feature_name):
@@ -255,11 +285,13 @@ class AICreditManager:
         """
         inst_id = resolve_institute_id(request_obj, institute_id, user_id, exam_id=exam_id, schedule_id=schedule_id)
         if not inst_id:
-            # Check if global super admin
-            if hasattr(g, 'current_user') and g.current_user:
+            # Only allow global super admin bypass when there is NO institute/exam/schedule context
+            if not exam_id and not schedule_id and hasattr(g, 'current_user') and g.current_user:
                 role = getattr(g.current_user, 'role', '') or getattr(g.current_user, 'user_role', '')
                 if 'super' in str(role).lower():
                     return True, None, 200, 999999999
+            if exam_id or schedule_id:
+                return False, "Unable to identify institute for this exam. Please ensure the exam belongs to an institute with allocated AI credits.", 403, 0
             return True, None, 200, 999999999
 
         # Handle mock/test environments
@@ -286,32 +318,36 @@ class AICreditManager:
             if not has_allocation:
                 return False, "AI access has not been granted by the Super Admin. Please contact your Super Admin to allocate AI credits.", 403, 0
 
+            # Account for concurrent in-flight reservations for this institute
+            in_flight = AICreditManager._reserved_tokens_for(inst_id)
+            effective_remaining = max(0, int(remaining) - int(in_flight))
+
             # Check reserve floor
-            if remaining <= 0:
+            if effective_remaining <= 0:
                 return False, f"AI credit quota exhausted ({int(used_tokens):,} / {int(allocated):,} credits used). Please contact your Super Admin to allocate more credits.", 403, 0
 
-            if remaining <= reserve_floor:
+            if effective_remaining <= reserve_floor:
                 if is_eval:
-                    return False, f"Evaluation paused: Institute balance has reached the mandatory {EVAL_MINIMUM_TOKEN_RESERVE:,} token reserve. Please contact your Super Admin to allocate credits.", 403, int(remaining)
+                    return False, f"Evaluation paused: Institute balance has reached the mandatory {EVAL_MINIMUM_TOKEN_RESERVE:,} token reserve. Please contact your Super Admin to allocate credits.", 403, int(effective_remaining)
                 else:
                     return False, f"AI credit quota exhausted ({int(used_tokens):,} / {int(allocated):,} credits used). Please contact your Super Admin to allocate more credits.", 403, 0
 
-            usable = max(0, remaining - reserve_floor)
+            usable = max(0, effective_remaining - reserve_floor)
             if estimated_tokens > 0 and usable < estimated_tokens:
                 if is_eval:
                     return False, (
                         f"Insufficient AI credits to perform {feature_name} "
-                        f"(Estimated required: {int(estimated_tokens):,}, Usable balance preserving {EVAL_MINIMUM_TOKEN_RESERVE:,} reserve: {int(usable):,}, Total balance: {int(remaining):,}). "
+                        f"(Estimated required: {int(estimated_tokens):,}, Usable balance preserving {EVAL_MINIMUM_TOKEN_RESERVE:,} reserve: {int(usable):,}, Total balance: {int(effective_remaining):,}). "
                         f"Please contact your Super Admin to allocate more credits."
-                    ), 403, int(remaining)
+                    ), 403, int(effective_remaining)
                 else:
                     return False, (
                         f"Insufficient AI credits to perform {feature_name} "
-                        f"(Estimated required: {int(estimated_tokens):,}, Available: {int(remaining):,}). "
+                        f"(Estimated required: {int(estimated_tokens):,}, Available: {int(effective_remaining):,}). "
                         f"Please contact your Super Admin to allocate more credits."
-                    ), 403, int(remaining)
+                    ), 403, int(effective_remaining)
 
-            return True, None, 200, int(remaining)
+            return True, None, 200, int(effective_remaining)
 
         except Exception as e:
             print(f"[AICreditManager] Error checking AI credits for institute {inst_id}: {e}")
@@ -579,7 +615,9 @@ def record_ai_usage(
                 session.close()
                 return
 
-        resolved_inst = resolve_institute_id(None, institute_id, user_id)
+        resolved_inst = resolve_institute_id(
+            None, institute_id, user_id, exam_id=exam_id, schedule_id=schedule_id
+        )
 
         # Standardize feature names
         feature_name = normalize_feature_name(feature_name, endpoint=endpoint)
