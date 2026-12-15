@@ -809,32 +809,19 @@ def get_paper_schedules(request, current_user=None):
                             except Exception:
                                 pass
 
-                            # 4. Answers needing check
-                            setting_row = session.query(Setting).first()
-                            conf_thresh = (
-                                float(setting_row.ai_confidence_threshold)
-                                if setting_row and setting_row.ai_confidence_threshold is not None
-                                else 70.0
-                            )
-                            nc_attempts = (
-                                session.query(Answer.attempt_id)
-                                .filter(
-                                    func.cast(Answer.attempt_id, String).in_(all_attempt_ids),
-                                    or_(
-                                        Answer.manual_review_required == 1,
-                                        (
-                                            Answer.ai_confidence.isnot(None)
-                                            & (Answer.ai_confidence > 0)
-                                            & (Answer.ai_confidence <= conf_thresh)
-                                        ),
-                                    ),
-                                )
-                                .distinct()
+                            # 4. Answers needing check (using 6-category thresholds & attention_cleared)
+                            from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
+                            from others.exams import _answer_needs_check
+                            conf_thresh = get_ai_confidence_threshold(session)
+                            cat_thresholds = get_confidence_category_thresholds(session)
+                            nc_answers = (
+                                session.query(Answer)
+                                .filter(func.cast(Answer.attempt_id, String).in_(all_attempt_ids))
                                 .all()
                             )
-                            for r in nc_attempts:
-                                if r[0]:
-                                    need_check_attempts.add(str(r[0]))
+                            for a in nc_answers:
+                                if a.attempt_id and _answer_needs_check(a, cat_thresholds, conf_thresh):
+                                    need_check_attempts.add(str(a.attempt_id))
                         except Exception as ex:
                             print(f"[get_paper_schedules] Error checking manual/need_to_check status: {ex}")
 
@@ -858,7 +845,7 @@ def get_paper_schedules(request, current_user=None):
                                 u_score = round(float(target_att.score), 1)
 
                             has_manual_edits = any(str(a.attempt_id) in manual_attempts for a in u_att_list)
-                            has_need_to_check = any(str(a.attempt_id) in need_check_attempts for a in u_att_list)
+                            has_need_to_check = tgt_attempt_id in need_check_attempts
 
                             att_status = (target_att.status or "").lower()
                             if has_manual_edits:

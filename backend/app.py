@@ -926,6 +926,14 @@ def update_descriptive_marks_route():
     response_data, status_code = update_descriptive_marks(request, current_user)
     return jsonify(response_data), status_code
 
+@edu_blueprint.route('/clear-question-attention', methods=['POST'])
+@admin_required
+def clear_question_attention_route():
+    current_user = get_current_user_from_request()
+    from others.exams import clear_question_attention
+    response_data, status_code = clear_question_attention(request, current_user)
+    return jsonify(response_data), status_code
+
 @edu_blueprint.route('/delete-exam', methods=['DELETE', 'OPTIONS'])
 @admin_required
 def delete_exam_route():

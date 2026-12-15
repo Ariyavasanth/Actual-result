@@ -134,6 +134,44 @@ def _merge_detected_pages(*page_lists):
     return sorted(merged)
 
 
+def _has_low_category_confidence(confidence_breakdown, category_thresholds):
+    """Return True if any non-null criterion score is at or below its configured threshold."""
+    if not isinstance(confidence_breakdown, dict) or not isinstance(category_thresholds, dict):
+        return False
+    for key, thresh in category_thresholds.items():
+        val = confidence_breakdown.get(key)
+        if val is not None:
+            try:
+                if 0 <= float(val) <= float(thresh):
+                    return True
+            except (TypeError, ValueError):
+                pass
+    return False
+
+
+def _answer_needs_check(ans, category_thresholds, conf_threshold):
+    """Return True if an Answer row requires manual check based on AI flag or category thresholds."""
+    if not ans:
+        return False
+    cb = None
+    raw_written = getattr(ans, "written_answer", None)
+    if isinstance(raw_written, str) and raw_written.startswith("{"):
+        try:
+            meta = json.loads(raw_written)
+            if meta.get("attention_cleared"):
+                return False
+            if isinstance(meta.get("confidence_breakdown"), dict):
+                cb = meta.get("confidence_breakdown")
+        except Exception:
+            cb = None
+    if getattr(ans, "manual_review_required", 0) == 1:
+        return True
+    if cb is not None:
+        return _has_low_category_confidence(cb, category_thresholds)
+    ai_conf = getattr(ans, "ai_confidence", None)
+    return ai_conf is not None and 0 <= ai_conf <= conf_threshold
+
+
 def _detect_page_continuation_mismatch(detected_pages):
     """Return (has_mismatch, sorted_pages) when an answer spans non-consecutive pages (e.g., [1, 4])."""
     sorted_pages = _merge_detected_pages(detected_pages)
@@ -2893,9 +2931,10 @@ def get_exam_details(request):
                         set([exam_id_str] + [s for s in sched_ids if s])
                     )
 
-                    from others.settings import get_ai_confidence_threshold
+                    from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
 
                     conf_threshold = get_ai_confidence_threshold(session)
+                    cat_thresholds = get_confidence_category_thresholds(session)
 
                     all_u_dept_ids = list(set([str(u.department_id) for _, u in assignment_rows if getattr(u, 'department_id', None)]))
                     all_u_team_ids = list(set([str(u.team_id) for _, u in assignment_rows if getattr(u, 'team_id', None)]))
@@ -2950,14 +2989,15 @@ def get_exam_details(request):
                             )
 
                             target_att = all_u_attempts[0]
+                            target_att_id = str(target_att.attempt_id)
                             has_manual_edits = False
 
-                            # Check if any answer has manual edits / teacher overrides
+                            # Check if any answer on the latest attempt has manual edits / teacher overrides
                             ans_ids = [
                                 str(r[0])
                                 for r in session.query(Answer.answer_id)
                                 .filter(
-                                    func.cast(Answer.attempt_id, String).in_(att_ids)
+                                    func.cast(Answer.attempt_id, String) == target_att_id
                                 )
                                 .all()
                             ]
@@ -2981,25 +3021,12 @@ def get_exam_details(request):
                                 if mh_count > 0 or ans_with_edit_reason > 0:
                                     has_manual_edits = True
 
-                                need_check_count = (
+                                ans_rows_for_check = (
                                     session.query(Answer)
-                                    .filter(
-                                        Answer.answer_id.in_(ans_ids),
-                                        or_(
-                                            Answer.manual_review_required == 1,
-                                            (
-                                                Answer.ai_confidence.isnot(None)
-                                                & (Answer.ai_confidence >= 0)
-                                                & (
-                                                    Answer.ai_confidence
-                                                    <= conf_threshold
-                                                )
-                                            ),
-                                        ),
-                                    )
-                                    .count()
+                                    .filter(Answer.answer_id.in_(ans_ids))
+                                    .all()
                                 )
-                                if need_check_count > 0:
+                                if any(_answer_needs_check(a, cat_thresholds, conf_threshold) for a in ans_rows_for_check):
                                     has_need_to_check = True
 
                             if has_manual_edits:
@@ -5165,6 +5192,7 @@ def get_student_evaluation_details(request, current_user=None):
             page_continuation_mismatch = False
             answer_not_detected = False
             attention_reasons = []
+            attention_cleared = False
             confidence_breakdown = None
             if ans and ans.written_answer:
                 try:
@@ -5182,6 +5210,7 @@ def get_student_evaluation_details(request, current_user=None):
                             meta.get("answer_not_detected", False)
                         )
                         attention_reasons = meta.get("attention_reasons") or []
+                        attention_cleared = bool(meta.get("attention_cleared", False))
                         raw_cb = meta.get("confidence_breakdown")
                         if isinstance(raw_cb, dict):
                             confidence_breakdown = raw_cb
@@ -5250,6 +5279,7 @@ def get_student_evaluation_details(request, current_user=None):
                     "page_continuation_mismatch": page_continuation_mismatch,
                     "answer_not_detected": answer_not_detected,
                     "attention_reasons": attention_reasons,
+                    "attention_cleared": attention_cleared,
                     "review_comments": review_comments,
                     "updated_by": current_updater_name,
                     "updated_date": current_updated_date,
@@ -5269,9 +5299,10 @@ def get_student_evaluation_details(request, current_user=None):
         )
         attempt_status = attempt.status if attempt else "not_started"
 
-        from others.settings import get_ai_confidence_threshold
+        from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
 
         conf_threshold = get_ai_confidence_threshold(session)
+        cat_thresholds = get_confidence_category_thresholds(session)
 
         has_manual_review = any(
             (q.get("marks_history") and len(q["marks_history"]) > 0)
@@ -5283,10 +5314,10 @@ def get_student_evaluation_details(request, current_user=None):
             for q in questions_data
         )
         has_need_to_check = any(
-            q.get("manual_review_required")
-            or (
-                q.get("ai_confidence") is not None
-                and 0 <= q.get("ai_confidence") <= conf_threshold
+            not q.get("attention_cleared")
+            and (
+                q.get("manual_review_required")
+                or _has_low_category_confidence(q.get("confidence_breakdown"), cat_thresholds)
             )
             for q in questions_data
         )
@@ -5317,6 +5348,7 @@ def get_student_evaluation_details(request, current_user=None):
         payload = {
             "status": True,
             "ai_confidence_threshold": conf_threshold,
+            "confidence_category_thresholds": cat_thresholds,
             "exam_id": str(exam.exam_id),
             "exam_title": (ps_rec.title if (ps_rec and ps_rec.title) else exam.title),
             "subject_name": exam.subject_name or "",
@@ -6244,56 +6276,6 @@ def process_single_student_answer_sheet(
                 if q.get("options")
             }
 
-            def _is_objective_answer_outside_options(qid_val, snippet_val):
-                """Return True when a readable MCQ answer text does not match the question's options."""
-                q_opts = options_by_qid.get(str(qid_val)) or []
-                raw = str(snippet_val or "").strip()
-                if not q_opts or not raw:
-                    return False
-                if raw.lower() in ("unattempted", "none", "not answered", "not attempted", "null", "undefined"):
-                    return False
-
-                clean = re.sub(r"\[(unclear|illegible|scratch|scribble)\]", "", raw, flags=re.I)
-                clean = re.sub(r"[*_#]", "", clean)
-                clean = re.sub(r"^OPTION\s+", "", clean, flags=re.I).strip()
-                if not clean:
-                    return True
-
-                def _strip_prefix(txt):
-                    return re.sub(r"^\s*(?:\([a-z]\)\s*|[a-z][\)\.\:]\s*|[a-z]-\s+)", "", str(txt or ""), flags=re.I).strip()
-
-                def _norm(txt):
-                    return re.sub(r"\s+", " ", _strip_prefix(txt)).strip().lower()
-
-                opts_by_letter = {str(o["letter"]).lower(): _norm(o.get("text")) for o in q_opts}
-                all_opt_texts = {t for t in opts_by_letter.values() if t}
-
-                # Case 1: Letter only (e.g., "a", "a)", "(a)", "a.")
-                m_letter_only = re.match(r"^\(?([a-z])\)?[\.\:\-]?$", clean, flags=re.I)
-                if m_letter_only:
-                    return m_letter_only.group(1).lower() not in opts_by_letter
-
-                # Case 2: Letter prefix + text (e.g., "a) Computer")
-                m_prefixed = re.match(r"^\(?([a-z])[\)\.\:\-]\s+(.+)$", clean, flags=re.I)
-                if m_prefixed:
-                    ltr = m_prefixed.group(1).lower()
-                    written_txt = _norm(m_prefixed.group(2))
-                    expected_txt = opts_by_letter.get(ltr)
-                    if expected_txt is None:
-                        return True
-                    if not expected_txt:
-                        return False
-                    return not (written_txt == expected_txt or written_txt in expected_txt or expected_txt in written_txt)
-
-                # Case 3: Text only (e.g., "Computer")
-                if not all_opt_texts:
-                    return False
-                written_norm = _norm(clean)
-                return not any(
-                    written_norm == ot or (len(written_norm) > 2 and (written_norm in ot or ot in written_norm))
-                    for ot in all_opt_texts
-                )
-
             # Direct GCS signed URLs for AI visual analysis (no Base64)
             # Combine all attempt pages (both existing and newly uploaded) for comprehensive AI evaluation
             all_attempt_pages = (
@@ -6437,10 +6419,7 @@ def process_single_student_answer_sheet(
                         is_detected = has_attempt or (
                             bool(ev) and bool(ev.get("detected_on_pages")) and str(ev.get("relevance_classification") or "").strip().lower() != "unattempted"
                         )
-                        is_uncertain = (
-                            (q_num_local in uncertain_q_nums_set) if uncertain_q_nums_set else False
-                        )
-                        manual_review = 1 if (is_uncertain and not ev) else 0
+                        manual_review = 0
 
                         is_ignored_flag = 1 if qid_str in ignored_qids_set else 0
                         matched_opt_id = None
@@ -6481,8 +6460,6 @@ def process_single_student_answer_sheet(
                                 is_corr = int(ev.get("is_correct", 0))
                                 fb = ev.get("feedback", "")
                                 manual_review = 1 if int(ev.get("manual_review_required", 0) or 0) == 1 else 0
-                                if not manual_review and _is_objective_answer_outside_options(qid_str, student_snippet):
-                                    manual_review = 1
                                 is_val = 1
 
                                 selected_letter = str(ev.get("selected_option_letter") or "").strip().lower()
@@ -6491,7 +6468,7 @@ def process_single_student_answer_sheet(
                                 detected_pages = []
                                 awarded = 0.0
                                 is_corr = 0
-                                manual_review = 1 if (is_uncertain and not ev) else 0
+                                manual_review = 0
                                 is_val = 1
                                 fb = (ev.get("feedback") if ev and ev.get("feedback") else None) or "Question was not attempted or not found on the uploaded answer sheet."
                         elif is_detected and ev:
@@ -6511,52 +6488,27 @@ def process_single_student_answer_sheet(
                             student_snippet = ev.get("student_answer_snippet", "") or ""
                         else:
                             awarded = min(max(0.0, float(ev.get("suggested_marks", 0.0) or 0.0)), q_marks) if ev else 0.0
-                            if is_uncertain and not ev:
-                                manual_review = 1
-                            elif not (detection_result and detection_result.get("status")):
-                                manual_review = 1
                             fb = (ev.get("feedback") if ev and ev.get("feedback") else None) or "Question was not attempted or not found on the uploaded answer sheet."
                             is_corr = int(ev.get("is_correct", 0)) if ev else 0
                             is_val = 1
                             detected_pages = []
-                            manual_review = 1 if (manual_review or (ev and int(ev.get("manual_review_required", 0) or 0) == 1)) else 0
+                            manual_review = 1 if (ev and int(ev.get("manual_review_required", 0) or 0) == 1) else 0
                             student_snippet = (ev.get("student_answer_snippet") if ev else "") or ""
 
                         page_mismatch = False
                         if not is_ignored_flag and (is_detected or bool(ev)):
-                            page_mismatch, detected_pages = _detect_page_continuation_mismatch(detected_pages)
-                            if page_mismatch:
-                                manual_review = 1
+                            detected_pages = _merge_detected_pages(detected_pages)
 
                         ai_attention_reasons = (
                             list(ev.get("attention_reasons"))
                             if (ev and isinstance(ev.get("attention_reasons"), list))
                             else []
                         )
-                        answer_not_detected_flag = bool(
-                            not is_ignored_flag
-                            and not is_detected
-                            and (is_uncertain or not (detection_result and detection_result.get("status")))
-                        )
+                        answer_not_detected_flag = False
 
                         if not is_ignored_flag and not conf_valid:
                             conf = None
                             conf_breakdown = None
-                            manual_review = 1
-                            existing_codes = {
-                                str(r.get("code"))
-                                for r in ai_attention_reasons
-                                if isinstance(r, dict) and r.get("code")
-                            }
-                            if not answer_not_detected_flag and "confidence_unavailable" not in existing_codes:
-                                ai_attention_reasons.append(
-                                    {
-                                        "code": "confidence_unavailable",
-                                        "title": "Confidence Verification Required",
-                                        "reason": "AI confidence breakdown was unavailable or incomplete.",
-                                        "action": "Please review the student's written answer and awarded marks.",
-                                    }
-                                )
 
                         meta_payload = json.dumps(
                             {
@@ -7144,22 +7096,16 @@ def process_single_student_answer_sheet(
             # Final commit for attempt score and status
             session.commit()
 
-            from others.settings import get_ai_confidence_threshold
+            from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
             conf_threshold = get_ai_confidence_threshold(session)
-            need_check_count = (
+            cat_thresholds = get_confidence_category_thresholds(session)
+            ans_rows_for_check = (
                 session.query(Answer)
-                .filter(
-                    func.cast(Answer.attempt_id, String) == str(attempt_id),
-                    or_(
-                        Answer.manual_review_required == 1,
-                        (
-                            Answer.ai_confidence.isnot(None)
-                            & (Answer.ai_confidence >= 0)
-                            & (Answer.ai_confidence <= conf_threshold)
-                        ),
-                    ),
-                )
-                .count()
+                .filter(func.cast(Answer.attempt_id, String) == str(attempt_id))
+                .all()
+            )
+            need_check_count = sum(
+                1 for a in ans_rows_for_check if _answer_needs_check(a, cat_thresholds, conf_threshold)
             )
             display_status = "Need to Check" if need_check_count > 0 else "AI Evaluated"
 
@@ -8967,3 +8913,98 @@ def confirm_and_enqueue_split_evaluations(request, current_user=None):
         "job_id": job_id,
         "total": len(student_tasks)
     }, 200
+
+
+def clear_question_attention(req, current_user=None):
+    """Clear Needs Attention for an evaluated Answer and recompute attempt display_status."""
+    data = req.get_json(silent=True) or {}
+    answer_id = data.get("answer_id")
+    attempt_id = data.get("attempt_id")
+    question_id = data.get("question_id")
+
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return {"status": False, "statusMessage": "Database connection failed"}, 500
+    try:
+        ans = None
+        if answer_id:
+            ans = session.query(Answer).filter(func.cast(Answer.answer_id, String) == str(answer_id)).first()
+        elif attempt_id and question_id:
+            ans = (
+                session.query(Answer)
+                .filter(
+                    func.cast(Answer.attempt_id, String) == str(attempt_id),
+                    func.cast(Answer.question_id, String) == str(question_id),
+                )
+                .first()
+            )
+
+        if not ans:
+            return {"status": False, "statusMessage": "Answer record not found"}, 404
+
+        ans.manual_review_required = 0
+        raw_written = ans.written_answer or ""
+        meta = {}
+        if isinstance(raw_written, str) and raw_written.strip().startswith("{"):
+            try:
+                meta = json.loads(raw_written)
+            except Exception:
+                meta = {"student_answer": raw_written}
+        elif raw_written:
+            meta = {"student_answer": raw_written}
+
+        meta["attention_cleared"] = True
+        ans.written_answer = json.dumps(meta)
+        session.add(ans)
+        session.commit()
+
+        att_id_str = str(ans.attempt_id)
+        from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
+        conf_threshold = get_ai_confidence_threshold(session)
+        cat_thresholds = get_confidence_category_thresholds(session)
+
+        attempt_answers = (
+            session.query(Answer)
+            .filter(func.cast(Answer.attempt_id, String) == att_id_str)
+            .all()
+        )
+        ans_ids = [str(a.answer_id) for a in attempt_answers]
+        has_manual_edits = False
+        if ans_ids:
+            mh_count = session.query(MarksHistory).filter(MarksHistory.answer_id.in_(ans_ids)).count()
+            edit_count = (
+                session.query(Answer)
+                .filter(
+                    Answer.answer_id.in_(ans_ids),
+                    Answer.edit_reason.isnot(None),
+                    Answer.edit_reason != "",
+                )
+                .count()
+            )
+            has_manual_edits = (mh_count > 0 or edit_count > 0)
+
+        has_need_to_check = any(
+            _answer_needs_check(a, cat_thresholds, conf_threshold) for a in attempt_answers
+        )
+        if has_manual_edits:
+            display_status = "Manual Reviewed"
+        elif has_need_to_check:
+            display_status = "Need to Check"
+        else:
+            display_status = "AI Evaluated"
+
+        return {
+            "status": True,
+            "statusMessage": "Attention cleared successfully",
+            "data": {
+                "answer_id": str(ans.answer_id),
+                "display_status": display_status,
+                "has_need_to_check": has_need_to_check,
+            },
+        }, 200
+    except Exception as exc:
+        session.rollback()
+        return {"status": False, "statusMessage": f"Failed to clear attention: {exc}"}, 500
+    finally:
+        session.close()

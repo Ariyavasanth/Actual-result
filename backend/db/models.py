@@ -477,7 +477,8 @@ class Answer(Base):
 class Setting(Base):
      __tablename__ = 'Settings'
      setting_id = Column(UNIQUEIDENTIFIER, primary_key=True, default=generate_uuid)
-     ai_confidence_threshold = Column(Float, nullable=False, default=70.0)
+     ai_confidence_threshold = Column(Float, nullable=False, default=80.0)
+     confidence_category_thresholds = Column(Text, nullable=True)
      updated_by = Column(String, ForeignKey('Users.user_id'))
      updated_at = Column(DateTime, default=datetime.datetime.utcnow)
 

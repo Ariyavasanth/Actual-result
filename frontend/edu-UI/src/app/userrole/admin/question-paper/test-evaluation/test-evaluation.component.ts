@@ -425,7 +425,15 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   private dragStartX = 0;
   private dragStartY = 0;
   evaluationCategoryFilter: 'all' | 'needs_attention' | 'reviewed' = 'all';
-  aiConfidenceThreshold = 70;
+  aiConfidenceThreshold = 80;
+  categoryThresholds: Record<string, number> = {
+    handwriting_readability: 80,
+    crossed_out_answers: 80,
+    mcq_option_text_consistency: 80,
+    mcq_option_matching: 80,
+    answer_page_continuity: 80,
+    question_number_identification: 80,
+  };
   showNeedsAttentionHelp = false;
   expandedConfidenceQids = new Set<string>();
 
@@ -732,8 +740,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   loadAIConfidenceThreshold(): void {
     this.http.get<any>(`${API_BASE}/settings/ai-confidence-threshold`).subscribe({
       next: (res) => {
-        if (res && res.data && res.data.ai_confidence_threshold != null) {
-          this.aiConfidenceThreshold = Number(res.data.ai_confidence_threshold);
+        if (res && res.data) {
+          if (res.data.ai_confidence_threshold != null) {
+            this.aiConfidenceThreshold = Number(res.data.ai_confidence_threshold);
+          }
+          if (res.data.confidence_category_thresholds && typeof res.data.confidence_category_thresholds === 'object') {
+            this.categoryThresholds = {
+              ...this.categoryThresholds,
+              ...res.data.confidence_category_thresholds,
+            };
+          }
         }
       },
       error: (err) => {
@@ -2965,6 +2981,12 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           if (res.ai_confidence_threshold != null) {
             this.aiConfidenceThreshold = Number(res.ai_confidence_threshold);
           }
+          if (res.confidence_category_thresholds && typeof res.confidence_category_thresholds === 'object') {
+            this.categoryThresholds = {
+              ...this.categoryThresholds,
+              ...res.confidence_category_thresholds,
+            };
+          }
           this.activeSheetPageIndex = 0;
           this.pdfDoc = null;
           this.currentLoadedPdfUrl = '';
@@ -3151,8 +3173,12 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   selectSheetPage(index: number): void {
     if (index >= 0 && index < this.evaluationPages.length) {
       this.activeSheetPageIndex = index;
-      this.panX = 0;
-      this.panY = 0;
+      this.resetImage();
+      const viewport = document.querySelector('.sheet-viewport-container') as HTMLElement | null;
+      if (viewport) {
+        viewport.scrollTop = 0;
+        viewport.scrollLeft = 0;
+      }
       const targetPage = this.evaluationPages[index];
       if (this.isPdfPage(targetPage)) {
         setTimeout(() => {
@@ -3250,23 +3276,33 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     return pct >= this.effectivePassMark;
   }
 
-  private isObjectiveAnswerNotInOptions(q: any): boolean {
-    return Boolean(
-      q &&
-      this.isObjective(q) &&
-      Array.isArray(q.options) &&
-      q.options.length > 0 &&
-      this.hasStudentAnswer(q) &&
-      !this.hasStudentSelectedAnyOption(q)
-    );
+  private getFailingConfidenceCategories(q: any): Array<{ key: string; label: string; score: number; threshold: number }> {
+    const bd = q?.confidence_breakdown;
+    if (!bd || typeof bd !== 'object') return [];
+    const labels: Record<string, string> = {
+      handwriting_readability: 'Handwriting Readability',
+      crossed_out_answers: 'Crossed-Out Answers',
+      mcq_option_text_consistency: 'MCQ Option & Text Consistency',
+      mcq_option_matching: 'MCQ Answer Matching',
+      answer_page_continuity: 'Answer Page Identification & Continuity',
+      question_number_identification: 'Question Number Identification',
+    };
+    const failing: Array<{ key: string; label: string; score: number; threshold: number }> = [];
+    for (const [key, label] of Object.entries(labels)) {
+      const score = bd[key];
+      const threshold = Number(this.categoryThresholds[key] ?? 80);
+      if (score != null && Number(score) >= 0 && Number(score) <= threshold) {
+        failing.push({ key, label, score: Number(score), threshold });
+      }
+    }
+    return failing;
   }
 
   isQuestionNeedsAttention(q: any): boolean {
-    if (!q || this.isStudentNotEvaluated) return false;
+    if (!q || this.isStudentNotEvaluated || q.attention_cleared) return false;
     return Boolean(
       q.manual_review_required ||
-      (q.ai_confidence != null && q.ai_confidence >= 0 && q.ai_confidence <= this.aiConfidenceThreshold) ||
-      this.isObjectiveAnswerNotInOptions(q)
+      this.getFailingConfidenceCategories(q).length > 0
     );
   }
 
@@ -3284,9 +3320,6 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       (q.manual_marks != null && q.manual_marks !== q.ai_marks)
     );
 
-    const isLowConfidence =
-      q.ai_confidence != null && q.ai_confidence >= 0 && q.ai_confidence <= this.aiConfidenceThreshold;
-
     const items: Array<{ code: string; title: string; reason: string; action: string }> = [];
     const seenCodes = new Set<string>();
 
@@ -3296,11 +3329,11 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       items.push({ code, title, reason, action });
     };
 
-    // 1. Use crisp reasons returned by AI (new evaluations)
+    // 1. Use reasons returned by AI
     if (Array.isArray(q.attention_reasons)) {
       for (const r of q.attention_reasons) {
         if (!r || !r.reason) continue;
-        // Skip AI's low_confidence so the current admin threshold setting is always respected below
+        // Skip AI's low_confidence so the current admin category thresholds are respected below
         if (r.code === 'low_confidence') continue;
         pushItem(
           String(r.code || r.title || r.reason),
@@ -3311,87 +3344,39 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       }
     }
 
-    // 2. Backend-detected issues (answer not detected / page continuation / MCQ not in options)
-    if (q.answer_not_detected) {
+    // 2. Per-category confidence thresholds
+    const failingCats = this.getFailingConfidenceCategories(q);
+    for (const f of failingCats) {
       pushItem(
-        'answer_not_detected',
-        'Answer Not Detected',
-        'Answer could not be detected.',
-        'Please verify the answer sheet and detected page.'
-      );
-    }
-
-    if (q.page_continuation_mismatch) {
-      pushItem(
-        'page_continuation_mismatch',
-        'Page Continuation Issue',
-        'Answer continues across non-consecutive pages.',
-        'Please verify the detected pages in the answer sheet.'
-      );
-    }
-
-    if (this.isObjectiveAnswerNotInOptions(q)) {
-      pushItem(
-        'mcq_not_in_options',
-        'Answer Not in Options',
-        'Written answer is not among the given options.',
-        'Please check the student\'s written answer.'
-      );
-    }
-
-    // 3. Fallback for older records evaluated before attention_reasons existed
-    if (items.length === 0 && q.manual_review_required) {
-      const fb = String(q.feedback || '');
-      if (/strike|struck|cross(ed)?\s*out|scribbl/i.test(fb)) {
-        pushItem(
-          'strike_out',
-          'Crossed-Out Answer',
-          'Answer has crossed-out or rewritten text.',
-          'Please check which answer the student intended.'
-        );
-      } else if (this.isObjective(q)) {
-        pushItem(
-          'mcq_conflict',
-          'Option & Text Mismatch',
-          'Option letter and written text do not match.',
-          'Please verify the student\'s selected option.'
-        );
-      } else if (/not attempted|not found/i.test(fb)) {
-        pushItem(
-          'answer_not_detected',
-          'Answer Not Detected',
-          'Answer could not be detected.',
-          'Please verify the answer sheet and detected page.'
-        );
-      } else {
-        pushItem(
-          'unclear_handwriting',
-          'Unclear Handwriting',
-          'Handwriting is unclear.',
-          'Please check the student\'s handwritten answer.'
-        );
-      }
-    }
-
-    // 4. Low AI confidence (always evaluated independently against current threshold)
-    if (isLowConfidence) {
-      pushItem(
-        'low_confidence',
-        `Low AI Confidence (${q.ai_confidence}%)`,
-        `AI confidence is low (${q.ai_confidence}%).`,
-        'The answer evaluation needs verification. Please check the awarded marks.'
+        `low_${f.key}`,
+        `${f.label} (${f.score}%)`,
+        `${f.label} (${f.score}%) is at or below the configured threshold (${f.threshold}%).`,
+        ''
       );
     }
 
     if (items.length === 0) return null;
 
+    const aiActions = items
+      .filter((i) => !i.code.startsWith('low_'))
+      .map((i) => i.action)
+      .filter(Boolean);
+
+    let checkText = '';
+    if (aiActions.length > 0) {
+      checkText = Array.from(new Set(aiActions)).join(' ');
+    } else if (failingCats.length === 1) {
+      const f = failingCats[0];
+      checkText = `${f.label} is at or below the configured ${f.threshold}% threshold in settings, so please check the student's answer and verify the awarded marks.`;
+    } else if (failingCats.length > 1) {
+      const names = failingCats.map((f) => f.label).join(', ');
+      checkText = `${names} are at or below their configured thresholds in settings, so please check the student's answer and verify the awarded marks.`;
+    }
+
     return {
       title: 'Answer Needs Verification',
       reasons: items.map((i) => i.reason),
-      checkText:
-        items.length === 1
-          ? items[0].action
-          : 'Please review the flagged issues on the answer sheet and verify the awarded marks.',
+      checkText,
       isReviewed,
     };
   }
@@ -3442,18 +3427,6 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     } else {
       this.expandedConfidenceQids.add(key);
     }
-  }
-
-  getConfidenceStatus(q: any): { label: string; isLow: boolean; isUnavailable: boolean } {
-    if (!q || q.ai_confidence == null) {
-      return { label: 'Verification Required', isLow: true, isUnavailable: true };
-    }
-    const isLow = Number(q.ai_confidence) <= this.aiConfidenceThreshold;
-    return {
-      label: isLow ? `Below Threshold (<= ${this.aiConfidenceThreshold}%)` : 'Meets Threshold',
-      isLow,
-      isUnavailable: false,
-    };
   }
 
   getConfidenceBreakdownRows(q: any): Array<{
@@ -3718,6 +3691,51 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   cancelEditMarks(q: any): void {
     q._editingMarks = false;
     q._marksReasonError = false;
+  }
+
+  clearQuestionAttention(q: any): void {
+    if (this.isStudentReadOnly || !q || q._clearingAttention) return;
+    q._clearingAttention = true;
+
+    const payload = {
+      answer_id: q.answer_id,
+      question_id: q.question_id,
+      attempt_id: this.evaluationDetails?.attempt_id,
+    };
+
+    this.http.post<any>(`${API_BASE}/clear-question-attention`, payload).subscribe({
+      next: (res) => {
+        q._clearingAttention = false;
+        if (res && res.status) {
+          q.manual_review_required = false;
+          q.attention_cleared = true;
+          const nextStatus = res?.data?.display_status || (this.needsAttentionQuestionsCount === 0 ? 'AI Evaluated' : 'Need to Check');
+
+          if (this.evaluatingStudent) {
+            this.evaluatingStudent.status = nextStatus;
+          }
+          const matchedStudent = this.students.find(
+            (s) => (this.evaluatingStudent?.user_id && s.user_id === this.evaluatingStudent.user_id) ||
+              (this.evaluationDetails?.user_id && s.user_id === this.evaluationDetails.user_id)
+          );
+          if (matchedStudent) {
+            matchedStudent.status = nextStatus;
+          }
+          if (this.evaluationDetails?.summary) {
+            this.evaluationDetails.summary.status = nextStatus;
+          }
+          this.recalculateKpiTotals();
+          this.filterStudents();
+          notify('Question marked as cleared.', 'success');
+        } else {
+          notify(res?.statusMessage || 'Failed to clear attention.', 'error');
+        }
+      },
+      error: (err) => {
+        q._clearingAttention = false;
+        notify(err?.error?.statusMessage || 'Failed to clear attention.', 'error');
+      }
+    });
   }
 
   saveMarks(q: any): void {
@@ -4756,26 +4774,27 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         this.isUploading = false;
         if (res && res.status) {
           notify(res.statusMessage || 'Scanned pages saved successfully.', 'success');
-          if (targetStudent) {
+          const liveStudent = this.students.find((s) => String(s.user_id) === String(userId)) || targetStudent;
+          if (liveStudent) {
             const finalStatus = this.resolveCompletedEvalStatus(res.data?.display_status);
             const pagesCount = res.data?.total_pages || validScanned.length;
-            targetStudent.scannedPagesData = [...validScanned];
-            targetStudent.pagesInfo = `${pagesCount} of ${pagesCount} pages`;
-            targetStudent.missingPagesWarning = undefined;
-            targetStudent.status = finalStatus;
+            liveStudent.scannedPagesData = [...validScanned];
+            liveStudent.pagesInfo = `${pagesCount} of ${pagesCount} pages`;
+            liveStudent.missingPagesWarning = undefined;
+            liveStudent.status = finalStatus;
             if (res.data?.marks) {
-              targetStudent.marks = res.data.marks;
+              liveStudent.marks = res.data.marks;
             }
             const totalMarksVal = parseFloat(String(this.testDetails?.totalMarks || '').replace(/[^\d.]/g, '')) || 0;
-            const scoreVal = parseFloat(String(targetStudent.marks).split('/')[0]);
+            const scoreVal = parseFloat(String(liveStudent.marks).split('/')[0]);
             if (!isNaN(scoreVal) && totalMarksVal > 0) {
               const studentPct = (scoreVal / totalMarksVal) * 100;
-              targetStudent.result = studentPct >= this.effectivePassMark ? 'Pass' : 'Fail';
+              liveStudent.result = studentPct >= this.effectivePassMark ? 'Pass' : 'Fail';
             }
-            targetStudent.matchedFile = undefined;
-            targetStudent.isUploaded = true;
-            targetStudent.actionText = 'Review';
-            targetStudent.actionClass = 'btn-solid-blue';
+            liveStudent.matchedFile = undefined;
+            liveStudent.isUploaded = true;
+            liveStudent.actionText = 'Review';
+            liveStudent.actionClass = 'btn-solid-blue';
             const currentExam = this.allPublishedExams.find(e => e.exam_id === examId);
             if (currentExam && Array.isArray(currentExam.assigned_users)) {
               const u = currentExam.assigned_users.find((au: any) => String(au.user_id) === String(userId));
@@ -4792,6 +4811,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             this.filterStudents();
           }
           this.closeScanModal();
+          this.refreshTableOnly();
           if (this.currentView === 'evaluate' && this.evaluatingStudent?.user_id === userId) {
             this.loadEvaluationDetails(examId, userId);
           }

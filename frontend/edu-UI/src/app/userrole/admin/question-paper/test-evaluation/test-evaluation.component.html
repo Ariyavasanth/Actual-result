@@ -1699,6 +1699,14 @@
                     <div class="attention-check-desc">{{ attn.checkText }}</div>
                   </ng-container>
                 </div>
+                <div class="attention-clear-footer" *ngIf="!isStudentReadOnly">
+                  <span class="attention-clear-label">When AI evaluation is correct click:</span>
+                  <button type="button" class="attention-clear-btn"
+                    [disabled]="q._clearingAttention"
+                    (click)="clearQuestionAttention(q)">
+                    {{ q._clearingAttention ? 'Clearing...' : 'Clear' }}
+                  </button>
+                </div>
               </div>
 
               <!-- Weighted AI Confidence Breakdown (Per Question) -->
@@ -1711,11 +1719,6 @@
                     <span class="cb-overall-badge" *ngIf="q.ai_confidence != null">
                       Overall AI Confidence: {{ q.ai_confidence }}%
                     </span>
-                    <ng-container *ngIf="getConfidenceStatus(q) as cStatus">
-                      <span class="cb-status-pill" [class.low]="cStatus.isLow" [class.good]="!cStatus.isLow">
-                        {{ cStatus.label }}
-                      </span>
-                    </ng-container>
                   </div>
                   <mat-icon class="cb-chevron">{{ isConfidenceBreakdownExpanded(q) ? 'expand_less' : 'expand_more' }}</mat-icon>
                 </button>
@@ -1732,7 +1735,7 @@
                         <ng-container *ngIf="row.isApplicable; else notApplicableTpl">
                           <div class="cb-bar-track">
                             <div class="cb-bar-fill" [style.width.%]="row.score"
-                              [class.low]="row.score != null && row.score <= aiConfidenceThreshold"></div>
+                              [class.low]="row.score != null && row.score <= (categoryThresholds[row.key] ?? 80)"></div>
                           </div>
                           <span class="cb-score-text">{{ row.score }}%</span>
                         </ng-container>

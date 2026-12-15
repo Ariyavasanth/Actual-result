@@ -69,6 +69,46 @@
 
   mat-card-actions {
     padding-top: 12px;
+    gap: 8px;
+  }
+
+  .threshold-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .threshold-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+
+    .threshold-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .threshold-label {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #1e293b;
+    }
+
+    .threshold-weight {
+      font-size: 0.8rem;
+      color: #64748b;
+    }
+
+    .threshold-input-field {
+      width: 140px;
+      margin-bottom: -1.25em;
+    }
   }
 }
 
