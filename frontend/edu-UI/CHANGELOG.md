@@ -1,4 +1,26 @@
 # Changelog
+## [2.6.14] - 2026-12-15
+
+### Features & Enhancements
+- **Weighted AI Confidence & Category Thresholds (`backend/app.py`, `backend/db/models.py`, `backend/others/ai_credits.py`, `backend/others/exams.py`, `backend/others/llm.py`, `backend/others/paper_schedules.py`, `backend/others/settings.py`, `settings.component.ts/.html/.scss`, `test-evaluation.component.ts/.html/.scss`)**:
+  - Added weighted AI confidence breakdown per question with a toggleable breakdown card in `TestEvaluationComponent` and unit tests (`backend/test_weighted_ai_confidence.py`).
+  - Updated default AI confidence threshold to `80.0`, added per-category confidence thresholds with database column migration, reset-to-default controls, and validation in `SettingsComponent`.
+- **Test Evaluation & Answer Detection (`backend/others/exams.py`, `test-evaluation.component.ts/.html/.scss`)**:
+  - Enhanced student evaluation details with attention reasons, answer detection flags, and a page locator button to jump to a question's detected page.
+- **Question Paper Image Cropping & Math Rendering (`backend/others/exam_review.py`, `backend/others/gcs_service.py`, `backend/others/questions.py`, `create-question-paper.component.ts/.html/.scss`, `math.service.ts`)**:
+  - Added an image cropping modal with canvas editing, zoom controls, fit-to-screen, and auto-crop margin detection in `CreateQuestionPaperComponent`.
+  - Enhanced math rendering in `MathService` and added department and team selection in paper scheduling (`backend/others/paper_schedules.py`).
+- **Unicode Support & Logging (`backend/app.py`, `backend/db/models.py`, `backend/others/exams.py`, `backend/others/institute.py`, `backend/others/questions.py`, `backend/others/tamil.json`)**:
+  - Enhanced exam management with Unicode support and detailed logging.
+
+### Bug Fixes & UI Polish
+- **Evaluation Media & Attention Display (`test-evaluation.component.ts/.html`)**:
+  - Improved media handling to prevent broken image links and refined single/multiple attention issue display.
+
+### Version Tracking
+- Bumped application patch version to `2.6.14` across `version.ts`, `package.json`, `package-lock.json`, and changelog.
+
+---
 ## [2.6.13] - 2026-12-12
 
 ### Features & Enhancements
