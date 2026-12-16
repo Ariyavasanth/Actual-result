@@ -3512,19 +3512,6 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         return false;
       }
 
-      // If student written answer has accompanying text that contradicts this option's text, do not select it
-      const sAns = (q.student_answer || '').trim();
-      if (sAns && opt.text) {
-        const stripPrefix = (s: string) =>
-          s.replace(/^\s*(?:\([a-z]\)\s*|[a-z][\)\.\:]\s*|[a-z]-\s+)/i, '').trim();
-        const optTxt = stripPrefix(opt.text).toLowerCase();
-        const letterPats = [letterLower, `${letterLower})`, `(${letterLower})`, `${letterLower}.`];
-        const hasLetter = letterPats.some(p => sAns.toLowerCase().startsWith(p));
-        const cleanAfter = stripPrefix(sAns).toLowerCase();
-        if (hasLetter && cleanAfter.length > 2 && !cleanAfter.includes(optTxt) && !optTxt.includes(cleanAfter)) {
-          return false;
-        }
-      }
       return true;
     }
 
@@ -3586,12 +3573,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       // Check if student wrote letter pattern followed by text e.g. "B) Under" or "(B) Under"
       for (const pat of letterPatterns) {
         if (cleanAnsUpper.startsWith(`${pat} `) || cleanAnsUpper.startsWith(`${pat}\t`)) {
-          const optText = stripOptPrefix(opt.text || '').toLowerCase();
-          const writtenAfterLetter = cleanAns.substring(pat.length).trim().toLowerCase();
-          if (optText && (writtenAfterLetter.includes(optText) || optText.includes(writtenAfterLetter))) {
-            return true;
-          }
-          return false;
+          return true;
         }
       }
 

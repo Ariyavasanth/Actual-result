@@ -1444,7 +1444,7 @@
                 (focus)="showNeedsAttentionHelp = true"
                 (blur)="showNeedsAttentionHelp = false"
                 (click)="evaluationCategoryFilter = 'needs_attention'; showNeedsAttentionHelp = false">
-                <span>Needs attention</span>
+                <span>Needs Attention</span>
                 <span class="count-badge count-warn">{{ needsAttentionQuestionsCount }}</span>
               </button>
 
@@ -1481,7 +1481,7 @@
               <button type="button" class="eval-filter-pill-btn"
                 [class.active]="evaluationCategoryFilter === 'reviewed'"
                 (click)="evaluationCategoryFilter = 'reviewed'">
-                <span>AI evaluated Question</span>
+                <span>AI Evaluated Question</span>
                 <span class="count-badge count-ok">{{ reviewedQuestionsCount }}</span>
               </button>
             </div>
@@ -1496,6 +1496,13 @@
                   <div class="q-index">{{ q.question_number || (qi + 1) }}</div>
                   <div class="q-body">
                     <div class="q-meta">
+                      <div class="detected-page-locator-row" *ngIf="q.detected_on_page && q.detected_on_page.length > 0">
+                        <button type="button" class="btn-page-jump-link" (click)="jumpToPage(q.detected_on_page[0])"
+                          title="Click to view this question in the Answer Sheet">
+                          <mat-icon class="locator-icon">visibility</mat-icon>
+                          <span>Located on Page {{ q.detected_on_page.join(', ') }} — Click to see</span>
+                        </button>
+                      </div>
                       <span class="q-badge" *ngIf="q.section_name && q.section_name !== 'General'">{{ q.section_name
                         }}</span>
                       <span class="q-badge">{{ q.question_type || 'DESCRIPTIVE' }}</span>
@@ -1510,13 +1517,6 @@
                           <mat-icon>info_outline</mat-icon>
                         </button>
                       </span>
-                      <div class="detected-page-locator-row" *ngIf="q.detected_on_page && q.detected_on_page.length > 0">
-                        <button type="button" class="btn-page-jump-link" (click)="jumpToPage(q.detected_on_page[0])"
-                          title="Click to view this question in the Answer Sheet">
-                          <mat-icon class="locator-icon">visibility</mat-icon>
-                          <span>Located on Page {{ q.detected_on_page.join(', ') }} — Click to see in the viewer</span>
-                        </button>
-                      </div>
                     </div>
                   </div>
                 </div>
