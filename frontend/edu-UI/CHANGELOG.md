@@ -1,4 +1,16 @@
 # Changelog
+## [2.6.15] - 2026-12-16
+
+### Features & Enhancements
+- **Question Evaluation Attention Indicator & Sheet Rendering (`test-evaluation.component.ts/.html/.scss`)**:
+  - Added a **Need to Check** status chip for questions requiring attention in `TestEvaluationComponent`.
+  - Enhanced sheet image rendering to better handle sideways-rotated answer sheets and improved sheet viewport alignment and responsiveness.
+  - Improved UI text consistency and question evaluation layout.
+
+### Version Tracking
+- Bumped application patch version to `2.6.15` across `version.ts`, `package.json`, `package-lock.json`, and changelog.
+
+---
 ## [2.6.14] - 2026-12-15
 
 ### Features & Enhancements
