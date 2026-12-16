@@ -1368,6 +1368,7 @@
             (mousemove)="onSheetPan($event)" (mouseup)="stopSheetPan()" (mouseleave)="stopSheetPan()"
             (dblclick)="resetImage()">
             <div class="sheet-viewport-content" *ngIf="currentSheetPage && !isLoadingEvaluation"
+              [class.is-rotated-sideways]="sheetRotation % 180 !== 0"
               [style.transform]="'translate(' + panX + 'px, ' + panY + 'px) scale(' + (zoomLevel / 100) + ') rotate(' + sheetRotation + 'deg)'">
               <!-- 1. Native Image element for JPG/PNG sheets -->
               <img *ngIf="!isPdfPage(currentSheetPage)" [src]="getPageImageUrl(currentSheetPage)"
@@ -1516,6 +1517,10 @@
                           aria-label="AI Confidence explanation">
                           <mat-icon>info_outline</mat-icon>
                         </button>
+                      </span>
+                      <span class="q-need-check-chip" *ngIf="isQuestionNeedsAttention(q)">
+                        <span class="status-dot">●</span>
+                        <span>Need to Check</span>
                       </span>
                     </div>
                   </div>

@@ -5015,6 +5015,7 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
     height: 680px;
     background: #475569;
     overflow: auto;
+    container-type: size;
     position: relative;
     display: flex;
     align-items: flex-start;
@@ -5086,10 +5087,11 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
 
     .sheet-viewport-content {
       display: inline-block;
+      margin: auto;
       box-shadow: 0 4px 15px rgba(0, 0, 0, 0.35);
       border-radius: 4px;
       transition: transform 0.15s ease-out;
-      transform-origin: top center;
+      transform-origin: center center;
       will-change: transform;
 
       .sheet-page-rendered-image {
@@ -5099,6 +5101,13 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
         user-select: none;
         -webkit-user-drag: none;
         pointer-events: none;
+      }
+
+      &.is-rotated-sideways .sheet-page-rendered-image {
+        width: auto;
+        height: auto;
+        max-width: 100cqh;
+        max-height: 100cqw;
       }
     }
 
@@ -5384,6 +5393,25 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
                 border-radius: 0.25rem;
                 letter-spacing: 0.04em;
                 text-transform: uppercase;
+              }
+
+              .q-need-check-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.3rem;
+                font-size: 0.75rem;
+                font-weight: 700;
+                padding: 0.2rem 0.55rem;
+                border-radius: 9999px;
+                background: #fefce8;
+                color: #ca8a04;
+                border: 1px solid #fef08a;
+                white-space: nowrap;
+
+                .status-dot {
+                  font-size: 0.5rem;
+                  line-height: 1;
+                }
               }
 
               .mark-badge {
