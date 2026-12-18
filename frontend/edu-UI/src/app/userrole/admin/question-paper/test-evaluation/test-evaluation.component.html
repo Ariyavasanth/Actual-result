@@ -1377,6 +1377,15 @@
 
               <!-- 2. High-DPI HTML5 Canvas for PDF sheets rendered via PDF.js -->
               <canvas *ngIf="isPdfPage(currentSheetPage)" #pdfCanvas class="sheet-page-rendered-image"></canvas>
+
+              <!-- 3. Answer Region Highlight Overlay -->
+              <div class="answer-region-highlight"
+                *ngIf="activeAnswerRegion && isSheetPageActive(activeAnswerRegion.page)"
+                [style.top.%]="activeAnswerRegion.box_2d[0] / 10"
+                [style.left.%]="activeAnswerRegion.box_2d[1] / 10"
+                [style.height.%]="(activeAnswerRegion.box_2d[2] - activeAnswerRegion.box_2d[0]) / 10"
+                [style.width.%]="(activeAnswerRegion.box_2d[3] - activeAnswerRegion.box_2d[1]) / 10">
+              </div>
             </div>
 
             <!-- Floating Reset Image Option (Visible when image is moved or zoomed) -->
@@ -1498,11 +1507,18 @@
                   <div class="q-body">
                     <div class="q-meta">
                       <div class="detected-page-locator-row" *ngIf="q.detected_on_page && q.detected_on_page.length > 0">
-                        <button type="button" class="btn-page-jump-link" (click)="jumpToPage(q.detected_on_page[0])"
-                          title="Click to view this question in the Answer Sheet">
+                        <span class="locator-label">
                           <mat-icon class="locator-icon">visibility</mat-icon>
-                          <span>Located on Page {{ q.detected_on_page.join(', ') }} — Click to see</span>
-                        </button>
+                          <span>Located on Page:</span>
+                        </span>
+                        <div class="page-chips-group">
+                          <button type="button" class="page-chip-btn" *ngFor="let p of q.detected_on_page"
+                            [class.is-active]="activeLocatorQuestionId === q.question_id && isSheetPageActive(p)"
+                            (click)="jumpToPage(p, q)"
+                            [title]="'Jump & zoom to Q' + (q.question_number || (qi + 1)) + ' on Page ' + p">
+                            {{ p }}
+                          </button>
+                        </div>
                       </div>
                       <span class="q-badge" *ngIf="q.section_name && q.section_name !== 'General'">{{ q.section_name
                         }}</span>

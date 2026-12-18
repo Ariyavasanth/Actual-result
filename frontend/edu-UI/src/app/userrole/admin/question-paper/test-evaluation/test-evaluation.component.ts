@@ -409,6 +409,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   filteredSheetPages: Array<{ page: any; index: number }> = [];
   zoomLevel = 100;
   sheetRotation = 0;
+  activeLocatorQuestionId: string | number | null = null;
+  activeAnswerRegion: { page: number; box_2d: [number, number, number, number] } | null = null;
   isOpenedFromReport = false;
 
   // ── PDF.js Canvas State ──
@@ -3188,13 +3190,48 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     }
   }
 
-  jumpToPage(pageNum: number): void {
-    const idx = this.evaluationPages.findIndex((p) => p.page_number === pageNum);
-    if (idx >= 0) {
-      this.selectSheetPage(idx);
-    } else if (pageNum > 0 && pageNum <= this.evaluationPages.length) {
-      this.selectSheetPage(pageNum - 1);
+  isSheetPageActive(pageNum: number): boolean {
+    const current = this.currentSheetPage;
+    if (!current) return false;
+    return Number(current.page_number ?? (this.activeSheetPageIndex + 1)) === Number(pageNum);
+  }
+
+  jumpToPage(pageNum: number, question?: any): void {
+    const idx = this.evaluationPages.findIndex((p) => Number(p.page_number) === Number(pageNum));
+    const targetIdx = idx >= 0 ? idx : (pageNum > 0 && pageNum <= this.evaluationPages.length ? pageNum - 1 : -1);
+    if (targetIdx < 0) return;
+
+    this.selectSheetPage(targetIdx);
+    this.activeLocatorQuestionId = question?.question_id ?? null;
+
+    const region = question?.answer_regions?.find((r: any) => Number(r.page) === Number(pageNum));
+    if (region?.box_2d?.length === 4) {
+      this.activeAnswerRegion = { page: Number(pageNum), box_2d: region.box_2d };
+      setTimeout(() => this.focusOnRegion(region.box_2d), 150);
+    } else {
+      this.activeAnswerRegion = null;
     }
+  }
+
+  private focusOnRegion(box: [number, number, number, number]): void {
+    const content = document.querySelector('.sheet-viewport-content') as HTMLElement | null;
+    if (!content) return;
+
+    const [ymin, xmin, ymax, xmax] = box;
+    const w = content.offsetWidth;
+    const h = content.offsetHeight;
+    if (!w || !h) return;
+
+    const boxWidthFrac = Math.max(0.15, (xmax - xmin) / 1000);
+    const targetZoom = Math.min(225, Math.max(125, Math.round((0.85 / boxWidthFrac) * 100)));
+    this.zoomLevel = targetZoom;
+
+    const centerXFrac = (xmin + xmax) / 2000 - 0.5;
+    const centerYFrac = (ymin + ymax) / 2000 - 0.5;
+    const scale = targetZoom / 100;
+
+    this.panX = Math.round(-centerXFrac * w * scale);
+    this.panY = Math.round(-centerYFrac * h * scale);
   }
 
   zoomIn(): void {
@@ -3210,6 +3247,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.panX = 0;
     this.panY = 0;
     this.sheetRotation = 0;
+    this.activeAnswerRegion = null;
+    this.activeLocatorQuestionId = null;
   }
 
   rotateSheetLeft(): void {

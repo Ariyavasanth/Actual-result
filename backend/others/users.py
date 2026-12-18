@@ -537,21 +537,21 @@ def user_bulk_upload(request):
             df.at[index, 'status'] = f"Failed: {err_msg}"
             continue
 
-        # Lookup department
+        # Lookup department (exact match only)
         department_id = None
         if department:
             dept_rec = session.query(InstituteDepartment).filter(
                 InstituteDepartment.institute_id == institute_id,
-                InstituteDepartment.name.ilike(f"%{department}%")
+                func.lower(func.trim(InstituteDepartment.name)) == department.strip().lower()
             ).first()
             department_id = dept_rec.department_id if dept_rec else None
 
-        # Lookup team within department
+        # Lookup team within department (exact match only)
         team_id = None
         if team:
             team_query = session.query(InstituteTeam).filter(
                 InstituteTeam.institute_id == institute_id,
-                InstituteTeam.name.ilike(f"%{team.strip()}%")
+                func.lower(func.trim(InstituteTeam.name)) == team.strip().lower()
             )
             if department_id:
                 team_query = team_query.filter(
@@ -567,12 +567,12 @@ def user_bulk_upload(request):
                 continue
             team_id = team_rec.team_id if team_rec else None
 
-        # Lookup campus
+        # Lookup campus (exact match only)
         campus_id, country_id, state_id, city_id = None, None, None, None
         if campus:
             campus_rec = session.query(InstituteCampus).filter(
                 InstituteCampus.institute_id == institute_id,
-                InstituteCampus.name.ilike(f"%{campus}%")
+                func.lower(func.trim(InstituteCampus.name)) == campus.strip().lower()
             ).first()
             if campus_rec:
                 campus_id = campus_rec.campus_id

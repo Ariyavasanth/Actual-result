@@ -1509,6 +1509,7 @@ EVALUATION RULES:
 
 5. FEEDBACK & CONFIDENCE:
    - "detected_on_pages": Include ONLY the page number(s) where the student's actual answer for this question is written on the primary page. Ignore question numbers peeking from an adjacent/facing notebook page in a two-page spread, and return [] if unattempted.
+   - "answer_regions": For each page in "detected_on_pages", include {"page": <int page number>, "box_2d": [ymin, xmin, ymax, xmax]} using normalized 0-1000 coordinates enclosing the student's answer for this question on that page (return [] if unattempted).
    - "feedback": 1-2 concise student-friendly sentences explaining what was correct and why the score was awarded.
    - "confidence_breakdown": Required object for EVERY question evaluating six independent visual/identification criteria. Judge each criterion independently from the actual answer-sheet images and whole-sheet context for that specific question (do NOT compute a weighted average yourself, do NOT let one question's handwriting or ambiguity affect another question, and do NOT confuse answer correctness with confidence—a clearly readable incorrect, incomplete, or cleanly unattempted answer can still have high confidence, whereas visual or identification uncertainty must reduce the relevant criterion's score):
      * "handwriting_readability" (integer 0-100): How clearly the student's handwritten text/selection for this question can be read.
@@ -1550,6 +1551,7 @@ OUTPUT JSON STRUCTURE:
       "question_number": <integer question number>,
       "student_answer_snippet": "<exact verbatim line-by-line transcription preserving physical \\n line breaks and original layout without correcting errors; use inline $...$ only for complex math symbols/fractions, never $$...$$ and never merge lines with semicolons>",
       "detected_on_pages": [<array of page numbers>],
+      "answer_regions": [{"page": <int>, "box_2d": [<ymin>, <xmin>, <ymax>, <xmax>]}],
       "relevance_classification": "<'Directly answers question' | 'Partially answers question' | 'Relevant topic but does not answer question' | 'Incorrect answer' | 'Unattempted'>",
       "suggested_marks": <float score between 0.0 and max_marks>,
       "max_marks": <float maximum marks for this question>,

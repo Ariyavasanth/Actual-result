@@ -5188,6 +5188,7 @@ def get_student_evaluation_details(request, current_user=None):
 
             # Extract real detected pages from ans.written_answer metadata
             detected_pages = []
+            answer_regions = []
             student_written_text = ""
             page_continuation_mismatch = False
             answer_not_detected = False
@@ -5202,6 +5203,9 @@ def get_student_evaluation_details(request, current_user=None):
                     ):
                         meta = json.loads(ans.written_answer)
                         detected_pages = meta.get("detected_pages", [])
+                        raw_regions = meta.get("answer_regions")
+                        if isinstance(raw_regions, list):
+                            answer_regions = raw_regions
                         student_written_text = meta.get("student_answer", "")
                         page_continuation_mismatch = bool(
                             meta.get("page_continuation_mismatch", False)
@@ -5276,6 +5280,7 @@ def get_student_evaluation_details(request, current_user=None):
                     "manual_marks": manual_marks,
                     "manual_review_required": manual_review_required,
                     "detected_on_page": detected_pages,
+                    "answer_regions": answer_regions,
                     "page_continuation_mismatch": page_continuation_mismatch,
                     "answer_not_detected": answer_not_detected,
                     "attention_reasons": attention_reasons,
@@ -6510,9 +6515,26 @@ def process_single_student_answer_sheet(
                             conf = None
                             conf_breakdown = None
 
+                        raw_regions = (ev.get("answer_regions") if ev else None) or []
+                        sanitized_regions = []
+                        if isinstance(raw_regions, list):
+                            for reg in raw_regions:
+                                if (
+                                    isinstance(reg, dict)
+                                    and reg.get("page") is not None
+                                    and isinstance(reg.get("box_2d"), list)
+                                    and len(reg.get("box_2d")) == 4
+                                ):
+                                    try:
+                                        coords = [max(0, min(1000, int(round(float(c))))) for c in reg["box_2d"]]
+                                        sanitized_regions.append({"page": int(reg["page"]), "box_2d": coords})
+                                    except (TypeError, ValueError):
+                                        pass
+
                         meta_payload = json.dumps(
                             {
                                 "detected_pages": detected_pages,
+                                "answer_regions": sanitized_regions,
                                 "student_answer": student_snippet,
                                 "page_continuation_mismatch": page_mismatch,
                                 "answer_not_detected": answer_not_detected_flag,
