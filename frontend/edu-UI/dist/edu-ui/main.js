@@ -3384,7 +3384,7 @@ class MathRenderComponent {
         }
       },
       dependencies: [_angular_common__WEBPACK_IMPORTED_MODULE_2__.CommonModule],
-      styles: ["[_nghost-%COMP%] {\n  display: inline;\n}\n\n.math-rendered-content[_ngcontent-%COMP%] {\n  display: inline;\n  word-break: break-word;\n}\n\n[_nghost-%COMP%]     .katex-display {\n  margin: 0.4rem 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  padding: 0.2rem 0;\n}\n\n[_nghost-%COMP%]     .katex {\n  font-size: 1.05em;\n  text-rendering: auto;\n}\n\n[_nghost-%COMP%]     .katex-error {\n  color: #ef4444;\n}\n/*# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJ2ZXJzaW9uIjozLCJzb3VyY2VzIjpbIndlYnBhY2s6Ly8uL3NyYy9hcHAvc2hhcmVkL2NvbXBvbmVudHMvbWF0aC1yZW5kZXIvbWF0aC1yZW5kZXIuY29tcG9uZW50LnRzIl0sIm5hbWVzIjpbXSwibWFwcGluZ3MiOiJBQUNNO0VBQ0UsZUFBQTtBQUFSOztBQUVNO0VBQ0UsZUFBQTtFQUNBLHNCQUFBO0FBQ1I7O0FBQ007RUFDRSxnQkFBQTtFQUNBLGdCQUFBO0VBQ0Esa0JBQUE7RUFDQSxpQkFBQTtBQUVSOztBQUFNO0VBQ0UsaUJBQUE7RUFDQSxvQkFBQTtBQUdSOztBQURNO0VBQ0UsY0FBQTtBQUlSIiwic291cmNlc0NvbnRlbnQiOlsiXG4gICAgICA6aG9zdCB7XG4gICAgICAgIGRpc3BsYXk6IGlubGluZTtcbiAgICAgIH1cbiAgICAgIC5tYXRoLXJlbmRlcmVkLWNvbnRlbnQge1xuICAgICAgICBkaXNwbGF5OiBpbmxpbmU7XG4gICAgICAgIHdvcmQtYnJlYWs6IGJyZWFrLXdvcmQ7XG4gICAgICB9XG4gICAgICA6aG9zdCA6Om5nLWRlZXAgLmthdGV4LWRpc3BsYXkge1xuICAgICAgICBtYXJnaW46IDAuNHJlbSAwO1xuICAgICAgICBvdmVyZmxvdy14OiBhdXRvO1xuICAgICAgICBvdmVyZmxvdy15OiBoaWRkZW47XG4gICAgICAgIHBhZGRpbmc6IDAuMnJlbSAwO1xuICAgICAgfVxuICAgICAgOmhvc3QgOjpuZy1kZWVwIC5rYXRleCB7XG4gICAgICAgIGZvbnQtc2l6ZTogMS4wNWVtO1xuICAgICAgICB0ZXh0LXJlbmRlcmluZzogYXV0bztcbiAgICAgIH1cbiAgICAgIDpob3N0IDo6bmctZGVlcCAua2F0ZXgtZXJyb3Ige1xuICAgICAgICBjb2xvcjogI2VmNDQ0NDtcbiAgICAgIH1cbiAgICAiXSwic291cmNlUm9vdCI6IiJ9 */"]
+      styles: ["[_nghost-%COMP%] {\n  display: inline;\n}\n\n.math-rendered-content[_ngcontent-%COMP%] {\n  display: inline;\n  word-break: break-word;\n}\n\n[_nghost-%COMP%]     .katex-display {\n  margin: 0.4rem 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  padding: 0.2rem 0;\n}\n\n[_nghost-%COMP%]     .katex {\n  font-size: 1.05em;\n  text-rendering: auto;\n}\n\n[_nghost-%COMP%]     .katex-error {\n  color: #ef4444;\n}\n\n[_nghost-%COMP%]     .paper-code-block {\n  display: block;\n  margin: 6px 0;\n  padding: 8px 11px;\n  background: #f8fafc;\n  border: 1px solid #cbd5e1;\n  border-left: 3px solid #6366f1;\n  border-radius: 6px;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n  font-size: 12px;\n  line-height: 1.45;\n  color: #0f172a;\n  white-space: pre-wrap;\n  word-break: break-word;\n}\n\n[_nghost-%COMP%]     .paper-inline-code {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n  font-size: 0.9em;\n  background: #f1f5f9;\n  border: 1px solid #e2e8f0;\n  border-radius: 4px;\n  padding: 1px 4px;\n  color: #0f172a;\n}\n/*# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJ2ZXJzaW9uIjozLCJzb3VyY2VzIjpbIndlYnBhY2s6Ly8uL3NyYy9hcHAvc2hhcmVkL2NvbXBvbmVudHMvbWF0aC1yZW5kZXIvbWF0aC1yZW5kZXIuY29tcG9uZW50LnRzIl0sIm5hbWVzIjpbXSwibWFwcGluZ3MiOiJBQUNNO0VBQ0UsZUFBQTtBQUFSOztBQUVNO0VBQ0UsZUFBQTtFQUNBLHNCQUFBO0FBQ1I7O0FBQ007RUFDRSxnQkFBQTtFQUNBLGdCQUFBO0VBQ0Esa0JBQUE7RUFDQSxpQkFBQTtBQUVSOztBQUFNO0VBQ0UsaUJBQUE7RUFDQSxvQkFBQTtBQUdSOztBQURNO0VBQ0UsY0FBQTtBQUlSOztBQUZNO0VBQ0UsY0FBQTtFQUNBLGFBQUE7RUFDQSxpQkFBQTtFQUNBLG1CQUFBO0VBQ0EseUJBQUE7RUFDQSw4QkFBQTtFQUNBLGtCQUFBO0VBQ0EsNkVBQUE7RUFDQSxlQUFBO0VBQ0EsaUJBQUE7RUFDQSxjQUFBO0VBQ0EscUJBQUE7RUFDQSxzQkFBQTtBQUtSOztBQUhNO0VBQ0UsNkVBQUE7RUFDQSxnQkFBQTtFQUNBLG1CQUFBO0VBQ0EseUJBQUE7RUFDQSxrQkFBQTtFQUNBLGdCQUFBO0VBQ0EsY0FBQTtBQU1SIiwic291cmNlc0NvbnRlbnQiOlsiXG4gICAgICA6aG9zdCB7XG4gICAgICAgIGRpc3BsYXk6IGlubGluZTtcbiAgICAgIH1cbiAgICAgIC5tYXRoLXJlbmRlcmVkLWNvbnRlbnQge1xuICAgICAgICBkaXNwbGF5OiBpbmxpbmU7XG4gICAgICAgIHdvcmQtYnJlYWs6IGJyZWFrLXdvcmQ7XG4gICAgICB9XG4gICAgICA6aG9zdCA6Om5nLWRlZXAgLmthdGV4LWRpc3BsYXkge1xuICAgICAgICBtYXJnaW46IDAuNHJlbSAwO1xuICAgICAgICBvdmVyZmxvdy14OiBhdXRvO1xuICAgICAgICBvdmVyZmxvdy15OiBoaWRkZW47XG4gICAgICAgIHBhZGRpbmc6IDAuMnJlbSAwO1xuICAgICAgfVxuICAgICAgOmhvc3QgOjpuZy1kZWVwIC5rYXRleCB7XG4gICAgICAgIGZvbnQtc2l6ZTogMS4wNWVtO1xuICAgICAgICB0ZXh0LXJlbmRlcmluZzogYXV0bztcbiAgICAgIH1cbiAgICAgIDpob3N0IDo6bmctZGVlcCAua2F0ZXgtZXJyb3Ige1xuICAgICAgICBjb2xvcjogI2VmNDQ0NDtcbiAgICAgIH1cbiAgICAgIDpob3N0IDo6bmctZGVlcCAucGFwZXItY29kZS1ibG9jayB7XG4gICAgICAgIGRpc3BsYXk6IGJsb2NrO1xuICAgICAgICBtYXJnaW46IDZweCAwO1xuICAgICAgICBwYWRkaW5nOiA4cHggMTFweDtcbiAgICAgICAgYmFja2dyb3VuZDogI2Y4ZmFmYztcbiAgICAgICAgYm9yZGVyOiAxcHggc29saWQgI2NiZDVlMTtcbiAgICAgICAgYm9yZGVyLWxlZnQ6IDNweCBzb2xpZCAjNjM2NmYxO1xuICAgICAgICBib3JkZXItcmFkaXVzOiA2cHg7XG4gICAgICAgIGZvbnQtZmFtaWx5OiB1aS1tb25vc3BhY2UsIFNGTW9uby1SZWd1bGFyLCBNZW5sbywgTW9uYWNvLCBDb25zb2xhcywgbW9ub3NwYWNlO1xuICAgICAgICBmb250LXNpemU6IDEycHg7XG4gICAgICAgIGxpbmUtaGVpZ2h0OiAxLjQ1O1xuICAgICAgICBjb2xvcjogIzBmMTcyYTtcbiAgICAgICAgd2hpdGUtc3BhY2U6IHByZS13cmFwO1xuICAgICAgICB3b3JkLWJyZWFrOiBicmVhay13b3JkO1xuICAgICAgfVxuICAgICAgOmhvc3QgOjpuZy1kZWVwIC5wYXBlci1pbmxpbmUtY29kZSB7XG4gICAgICAgIGZvbnQtZmFtaWx5OiB1aS1tb25vc3BhY2UsIFNGTW9uby1SZWd1bGFyLCBNZW5sbywgTW9uYWNvLCBDb25zb2xhcywgbW9ub3NwYWNlO1xuICAgICAgICBmb250LXNpemU6IDAuOWVtO1xuICAgICAgICBiYWNrZ3JvdW5kOiAjZjFmNWY5O1xuICAgICAgICBib3JkZXI6IDFweCBzb2xpZCAjZTJlOGYwO1xuICAgICAgICBib3JkZXItcmFkaXVzOiA0cHg7XG4gICAgICAgIHBhZGRpbmc6IDFweCA0cHg7XG4gICAgICAgIGNvbG9yOiAjMGYxNzJhO1xuICAgICAgfVxuICAgICJdLCJzb3VyY2VSb290IjoiIn0= */"]
     });
   }
 }
@@ -6889,9 +6889,9 @@ class MathService {
     if (!text) return '';
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
-  /** Escapes HTML and converts Markdown bold (**text**) with word boundaries to <strong>. */
+  /** Escapes HTML and converts Markdown bold (**text**) with word boundaries and inline `code` to HTML. */
   formatPlainTextHtml(text) {
-    return this.escapeHtml(text).replace(/(^|[\s(>])(\*\*([^\s*](?:[^*]*[^\s*])?)\*\*)(?=[\s.,;:!?)]|$)/g, '$1<strong>$3</strong>').replace(/\r?\n/g, '<br/>');
+    return this.escapeHtml(text).replace(/`([^`\r\n]+)`/g, '<code class="paper-inline-code">$1</code>').replace(/(^|[\s(>])(\*\*([^\s*](?:[^*]*[^\s*])?)\*\*)(?=[\s.,;:!?)]|$)/g, '$1<strong>$3</strong>').replace(/\r?\n/g, '<br/>');
   }
   isMathSubject(subject) {
     if (!subject) return false;
@@ -6909,8 +6909,27 @@ class MathService {
     if (input == null) return '';
     let str = String(input);
     if (!str.trim()) return '';
-    // Check for match the following two-column patterns or markdown tables
-    const matchTableHtml = this.formatMatchColumnsToHtml(str);
+    // Extract fenced code blocks (```lang\n...\n```) first so math/table/bold parsers don't mangle code
+    const codeBlocks = [];
+    str = str.replace(/```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g, (_m, lang, code) => {
+      const idx = codeBlocks.length;
+      const trimmedCode = String(code || '').replace(/\r?\n$/, '');
+      const langAttr = lang ? ` data-lang="${this.escapeHtml(lang)}"` : '';
+      codeBlocks.push(`<pre class="paper-code-block"${langAttr}><code>${this.escapeHtml(trimmedCode)}</code></pre>`);
+      return `\uE000CODEBLOCK_${idx}\uE000`;
+    });
+    let rendered = this.renderSegment(str, subject);
+    if (codeBlocks.length > 0) {
+      rendered = rendered.replace(/\uE000CODEBLOCK_(\d+)\uE000/g, (_m, i) => codeBlocks[Number(i)] || '');
+    }
+    return rendered;
+  }
+  renderSegment(str, subject) {
+    if (!str || !str.trim()) {
+      return str ? this.escapeHtml(str).replace(/\r?\n/g, '<br/>') : '';
+    }
+    // Check for match the following two-column patterns or markdown tables (recursively handles all tables)
+    const matchTableHtml = this.formatMatchColumnsToHtml(str, subject);
     if (matchTableHtml) {
       return matchTableHtml;
     }
@@ -6924,7 +6943,7 @@ class MathService {
     }
     return this.parseAndRenderMixed(str);
   }
-  formatMatchColumnsToHtml(text) {
+  formatMatchColumnsToHtml(text, subject) {
     if (!text) return '';
     // 1. Check if text has sequential Column-I ... Column-II or List-I ... List-II or Column A ... Column B
     const matchColRegex = /(Column\s*[-–—]?\s*(?:I|A|1)[^\r\n]*)\r?\n((?:(?:\([a-zA-Z0-9]+\)|[a-zA-Z0-9]+[\.\)])[^\r\n]+\r?\n?)+)\s*(Column\s*[-–—]?\s*(?:II|B|2)[^\r\n]*)\r?\n((?:(?:\([a-zA-Z0-9]+\)|[a-zA-Z0-9]+[\.\)])[^\r\n]+\r?\n?)+)/i;
@@ -6944,8 +6963,8 @@ class MathService {
       const tableHtml = `<table class="paper-match-table"><thead><tr><th>${this.escapeHtml(header1)}</th><th>${this.escapeHtml(header2)}</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
       const before = text.substring(0, m.index);
       const after = text.substring((m.index || 0) + m[0].length);
-      const renderedBefore = this.escapeHtml(before).replace(/\r?\n/g, '<br/>');
-      const renderedAfter = this.escapeHtml(after).replace(/\r?\n/g, '<br/>');
+      const renderedBefore = before.trim() ? this.renderSegment(before, subject) : '';
+      const renderedAfter = after.trim() ? this.renderSegment(after, subject) : '';
       return `${renderedBefore}${tableHtml}${renderedAfter}`;
     }
     // 2. Check if text has a Markdown table
@@ -6999,8 +7018,8 @@ class MathService {
             const afterLines = lines.slice(endIdx);
             const beforeText = beforeLines.join('\n');
             const afterText = afterLines.join('\n');
-            const renderedBefore = beforeText.trim() ? this.escapeHtml(beforeText).replace(/\r?\n/g, '<br/>') + '<br/>' : '';
-            const renderedAfter = afterText.trim() ? '<br/>' + this.escapeHtml(afterText).replace(/\r?\n/g, '<br/>') : '';
+            const renderedBefore = beforeText.trim() ? this.renderSegment(beforeText, subject) + '<br/>' : '';
+            const renderedAfter = afterText.trim() ? '<br/>' + this.renderSegment(afterText, subject) : '';
             return `${renderedBefore}${tableHtml}${renderedAfter}`;
           }
         }
@@ -8123,7 +8142,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   APP_VERSION: () => (/* binding */ APP_VERSION)
 /* harmony export */ });
-const APP_VERSION = '2.6.14';
+const APP_VERSION = '2.6.15';
 
 /***/ }),
 

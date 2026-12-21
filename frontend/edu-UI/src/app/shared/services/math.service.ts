@@ -18,9 +18,10 @@ export class MathService {
       .replace(/'/g, '&#39;');
   }
 
-  /** Escapes HTML and converts Markdown bold (**text**) with word boundaries to <strong>. */
+  /** Escapes HTML and converts Markdown bold (**text**) with word boundaries and inline `code` to HTML. */
   private formatPlainTextHtml(text: string): string {
     return this.escapeHtml(text)
+      .replace(/`([^`\r\n]+)`/g, '<code class="paper-inline-code">$1</code>')
       .replace(
         /(^|[\s(>])(\*\*([^\s*](?:[^*]*[^\s*])?)\*\*)(?=[\s.,;:!?)]|$)/g,
         '$1<strong>$3</strong>'
@@ -51,8 +52,31 @@ export class MathService {
     let str = String(input);
     if (!str.trim()) return '';
 
-    // Check for match the following two-column patterns or markdown tables
-    const matchTableHtml = this.formatMatchColumnsToHtml(str);
+    // Extract fenced code blocks (```lang\n...\n```) first so math/table/bold parsers don't mangle code
+    const codeBlocks: string[] = [];
+    str = str.replace(/```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g, (_m, lang, code) => {
+      const idx = codeBlocks.length;
+      const trimmedCode = String(code || '').replace(/\r?\n$/, '');
+      const langAttr = lang ? ` data-lang="${this.escapeHtml(lang)}"` : '';
+      codeBlocks.push(`<pre class="paper-code-block"${langAttr}><code>${this.escapeHtml(trimmedCode)}</code></pre>`);
+      return `\uE000CODEBLOCK_${idx}\uE000`;
+    });
+
+    let rendered = this.renderSegment(str, subject);
+
+    if (codeBlocks.length > 0) {
+      rendered = rendered.replace(/\uE000CODEBLOCK_(\d+)\uE000/g, (_m, i) => codeBlocks[Number(i)] || '');
+    }
+    return rendered;
+  }
+
+  private renderSegment(str: string, subject?: string): string {
+    if (!str || !str.trim()) {
+      return str ? this.escapeHtml(str).replace(/\r?\n/g, '<br/>') : '';
+    }
+
+    // Check for match the following two-column patterns or markdown tables (recursively handles all tables)
+    const matchTableHtml = this.formatMatchColumnsToHtml(str, subject);
     if (matchTableHtml) {
       return matchTableHtml;
     }
@@ -69,7 +93,7 @@ export class MathService {
     return this.parseAndRenderMixed(str);
   }
 
-  public formatMatchColumnsToHtml(text: string): string {
+  public formatMatchColumnsToHtml(text: string, subject?: string): string {
     if (!text) return '';
 
     // 1. Check if text has sequential Column-I ... Column-II or List-I ... List-II or Column A ... Column B
@@ -95,8 +119,8 @@ export class MathService {
       const before = text.substring(0, m.index);
       const after = text.substring((m.index || 0) + m[0].length);
 
-      const renderedBefore = this.escapeHtml(before).replace(/\r?\n/g, '<br/>');
-      const renderedAfter = this.escapeHtml(after).replace(/\r?\n/g, '<br/>');
+      const renderedBefore = before.trim() ? this.renderSegment(before, subject) : '';
+      const renderedAfter = after.trim() ? this.renderSegment(after, subject) : '';
 
       return `${renderedBefore}${tableHtml}${renderedAfter}`;
     }
@@ -158,8 +182,8 @@ export class MathService {
             const beforeText = beforeLines.join('\n');
             const afterText = afterLines.join('\n');
 
-            const renderedBefore = beforeText.trim() ? this.escapeHtml(beforeText).replace(/\r?\n/g, '<br/>') + '<br/>' : '';
-            const renderedAfter = afterText.trim() ? '<br/>' + this.escapeHtml(afterText).replace(/\r?\n/g, '<br/>') : '';
+            const renderedBefore = beforeText.trim() ? this.renderSegment(beforeText, subject) + '<br/>' : '';
+            const renderedAfter = afterText.trim() ? '<br/>' + this.renderSegment(afterText, subject) : '';
 
             return `${renderedBefore}${tableHtml}${renderedAfter}`;
           }

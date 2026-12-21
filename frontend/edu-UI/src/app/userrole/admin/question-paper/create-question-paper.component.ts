@@ -33,6 +33,7 @@ import { TemplatePortal } from '@angular/cdk/portal';
 import { OverlayModule } from '@angular/cdk/overlay';
 import { PortalModule } from '@angular/cdk/portal';
 import { DragDropModule, CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
+import { TextFieldModule } from '@angular/cdk/text-field';
 import { LoaderService } from 'src/app/shared/services/loader.service';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import {
@@ -82,6 +83,14 @@ export interface PaperPageItem {
   questionIndex?: number;
   globalQuestionIndex?: number;
   question?: PaperQuestion;
+  questionTextOverride?: string;
+  answerTextOverride?: string;
+  hideQuestionHeader?: boolean;
+  hideQuestionMedia?: boolean;
+  hideOptions?: boolean;
+  hideAnswer?: boolean;
+  isQuestionContinuation?: boolean;
+  isAnswerContinuation?: boolean;
 }
 
 export interface PaperPage {
@@ -125,6 +134,7 @@ import {
     OverlayModule,
     PortalModule,
     DragDropModule,
+    TextFieldModule,
     MathRenderComponent,
     PaperReviewAccessFormComponent,
   ],
@@ -192,6 +202,18 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   uploadPaperLoading = false;
   uploadPaperProgressStep = '';
   uploadPaperError = '';
+  uploadPaperTotalQuestions = 0;
+  uploadPaperCompletedQuestions = 0;
+  uploadPaperTotalBatches = 0;
+  uploadPaperCurrentBatch = 0;
+  uploadPaperPercent = 0;
+  uploadPaperTokensUsed = 0;
+  uploadPaperSectionProgress: Array<{
+    name: string;
+    total: number;
+    completed: number;
+    status: 'pending' | 'in_progress' | 'done';
+  }> = [];
 
   // ── Answer Key Modal State ──
   showAnswerKeyModal = false;
@@ -207,6 +229,17 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   generateAnswersLoading = false;
   generateAnswersProgressStep = '';
   generateAnswersError = '';
+  generateAnswersTotalQuestions = 0;
+  generateAnswersCompletedQuestions = 0;
+  generateAnswersTotalBatches = 0;
+  generateAnswersCurrentBatch = 0;
+  generateAnswersPercent = 0;
+  generateAnswersSectionProgress: Array<{
+    name: string;
+    total: number;
+    completed: number;
+    status: 'pending' | 'in_progress' | 'done';
+  }> = [];
   hasUploadedOrGeneratedAnswerKey = false;
   generateAnsTopic = '';
   generateAnsIndustry = '';
@@ -224,6 +257,19 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     { value: 'hard', label: 'Hard' },
   ];
 
+  private questionHasAnswer(q: any): boolean {
+    const ans = typeof q?.answer === 'string' ? q.answer.trim() : '';
+    if (ans.length > 0 && ans.toLowerCase() !== 'refer to model answer rubric') {
+      return true;
+    }
+    if (Array.isArray(q?.options)) {
+      return q.options.some((o: any) =>
+        o.is_correct === true || o.is_correct === 1 || o.is_correct === '1' || o.isCorrect === true || o.isCorrect === 1
+      );
+    }
+    return false;
+  }
+
   get hasAnswerKey(): boolean {
     if (this.hasUploadedOrGeneratedAnswerKey) {
       return true;
@@ -232,19 +278,26 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     if (!this.sections || !this.sections.length) return false;
     for (const sec of this.sections) {
       for (const q of (sec.questions || [])) {
-        const ans = typeof q.answer === 'string' ? q.answer.trim() : '';
-        if (ans && ans.length > 0 && ans.toLowerCase() !== 'refer to model answer rubric') {
+        if (this.questionHasAnswer(q)) {
           return true;
-        }
-        if (q.options && Array.isArray(q.options)) {
-          const hasCorrect = q.options.some((o: any) =>
-            o.is_correct === true || o.is_correct === 1 || o.is_correct === '1' || o.isCorrect === true || o.isCorrect === 1
-          );
-          if (hasCorrect) return true;
         }
       }
     }
     return false;
+  }
+
+  get allQuestionsHaveAnswers(): boolean {
+    if (!this.sections || !this.sections.length || this.totalPaperQuestionsCount === 0) {
+      return false;
+    }
+    for (const sec of this.sections) {
+      for (const q of (sec.questions || [])) {
+        if (!this.questionHasAnswer(q)) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   // ── Add Questions Modal State ──
@@ -3012,51 +3065,62 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     return false;
   }
 
-  estimateQuestionHeight(q: PaperQuestion, sec: PaperSection, isAnswerKey: boolean): number {
-    const qText = q?.question || (q as any)?.question_text || (q as any)?.text || '';
-    
-    // Check if question has matching columns or markdown data tables
+  private estimateRichTextHeight(rawText: string): number {
+    if (!rawText) return 18;
     const matchColRegex = /(Column\s*[-–—]?\s*(?:I|A|1)[^\r\n]*)\r?\n((?:(?:\([a-zA-Z0-9]+\)|[a-zA-Z0-9]+[\.\)])[^\r\n]+\r?\n?)+)\s*(Column\s*[-–—]?\s*(?:II|B|2)[^\r\n]*)\r?\n((?:(?:\([a-zA-Z0-9]+\)|[a-zA-Z0-9]+[\.\)])[^\r\n]+\r?\n?)+)/i;
-    const matchMatch = qText.match(matchColRegex);
-    const mdTableRegex = /(\|[^\r\n]+\|\r?\n\|[-:\s|]+\|\r?\n(?:\|[^\r\n]+\|\r?\n?)+)/;
-    const mdTableMatch = qText.match(mdTableRegex);
+    const matchMatch = rawText.match(matchColRegex);
+    const mdTableRegex = /(\|[^\r\n]+\|\r?\n\|[-:\s|]+\|\r?\n(?:\|[^\r\n]+\|\r?\n?)+)/g;
+    const mdTableMatches = [...rawText.matchAll(mdTableRegex)];
 
-    let textHeight = 0;
     if (matchMatch) {
       const items1 = matchMatch[2].trim().split(/\r?\n/).filter((l: string) => l.trim().length > 0);
       const items2 = matchMatch[4].trim().split(/\r?\n/).filter((l: string) => l.trim().length > 0);
-      const rows = Math.max(items1.length, items2.length) + 1; // +1 for header
+      const rows = Math.max(items1.length, items2.length) + 1;
       const tableHeight = rows * 22;
-      const otherText = (qText.substring(0, matchMatch.index) + qText.substring((matchMatch.index || 0) + matchMatch[0].length)).trim();
+      const otherText = (rawText.substring(0, matchMatch.index) + rawText.substring((matchMatch.index || 0) + matchMatch[0].length)).trim();
       const otherLines = otherText ? Math.max(1, Math.ceil(otherText.length / 85)) : 0;
-      textHeight = otherLines * 18 + tableHeight;
-    } else if (mdTableMatch) {
-      const tableLines = mdTableMatch[1].trim().split(/\r?\n/).filter((l: string) => l.trim().length > 0);
-      const rows = Math.max(1, tableLines.length - 1);
-      const tableHeight = rows * 26 + 12;
-      const otherText = (qText.substring(0, mdTableMatch.index) + qText.substring((mdTableMatch.index || 0) + mdTableMatch[0].length)).trim();
-      const otherLines = otherText ? Math.max(1, Math.ceil(otherText.length / 85)) : 0;
-      textHeight = otherLines * 18 + tableHeight;
-    } else {
-      // Normalize consecutive blank lines to match CSS white-space: pre-line rendering
-      const rawLines = qText.split(/\r?\n/);
-      let totalLines = 0;
-      let prevBlank = false;
-      for (const rawLine of rawLines) {
-        const line = rawLine.trim();
-        if (!line) {
-          if (!prevBlank) {
-            totalLines += 0.4;
-            prevBlank = true;
-          }
-        } else {
-          // In Times New Roman 13.5px across ~590px usable column width, ~85 characters fit on a single line
-          totalLines += Math.max(1, Math.ceil(line.length / 85));
-          prevBlank = false;
-        }
-      }
-      textHeight = Math.ceil(Math.max(1, totalLines) * 18);
+      return otherLines * 18 + tableHeight;
     }
+
+    let extraHeight = 0;
+    let remaining = rawText;
+
+    if (mdTableMatches.length > 0) {
+      for (const m of mdTableMatches) {
+        const tableLines = m[1].trim().split(/\r?\n/).filter((l: string) => l.trim().length > 0);
+        const rows = Math.max(1, tableLines.length - 1);
+        extraHeight += rows * 27 + 16;
+      }
+      remaining = remaining.replace(mdTableRegex, '\n');
+    }
+
+    // Account for fenced code block padding/borders
+    const codeMatches = [...remaining.matchAll(/```[a-zA-Z0-9_-]*[ \t]*\r?\n([\s\S]*?)```/g)];
+    if (codeMatches.length > 0) {
+      extraHeight += codeMatches.length * 18;
+    }
+
+    const rawLines = remaining.split(/\r?\n/);
+    let totalLines = 0;
+    let prevBlank = false;
+    for (const rawLine of rawLines) {
+      const line = rawLine.trim();
+      if (!line) {
+        if (!prevBlank) {
+          totalLines += 0.4;
+          prevBlank = true;
+        }
+      } else {
+        totalLines += Math.max(1, Math.ceil(line.length / 85));
+        prevBlank = false;
+      }
+    }
+    return Math.ceil(Math.max(1, totalLines) * 18) + extraHeight;
+  }
+
+  estimateQuestionHeight(q: PaperQuestion, sec: PaperSection, isAnswerKey: boolean): number {
+    const qText = q?.question || (q as any)?.question_text || (q as any)?.text || '';
+    let textHeight = this.estimateRichTextHeight(qText);
 
     // Account for image height if question has media or markdown image
     const hasImage = !!(
@@ -3092,25 +3156,126 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       }
     } else {
       const ansText = this.getCorrectAnswerText(q, this.sections?.indexOf(sec)) || 'Answer not set yet';
-      const ansRawLines = ansText.split(/\r?\n/);
-      let ansTotalLines = 0;
-      let ansPrevBlank = false;
-      for (const rawLine of ansRawLines) {
-        const line = rawLine.trim();
-        if (!line) {
-          if (!ansPrevBlank) {
-            ansTotalLines += 0.4;
-            ansPrevBlank = true;
-          }
-        } else {
-          ansTotalLines += Math.max(1, Math.ceil(line.length / 85));
-          ansPrevBlank = false;
-        }
-      }
-      optionsOrAnsHeight = Math.ceil(Math.max(1, ansTotalLines) * 18) + 4;
+      optionsOrAnsHeight = this.estimateRichTextHeight(ansText) + 6;
     }
 
     return textHeight + optionsOrAnsHeight + 6;
+  }
+
+  /**
+   * Splits rich Markdown text (questions or answers) into logical blocks so long items
+   * can continue cleanly across A4 page boundaries without slicing tables or code blocks.
+   */
+  private splitMarkdownIntoBlocks(rawText: string): string[] {
+    if (!rawText || !rawText.trim()) return [];
+    const lines = rawText.split(/\r?\n/);
+    const blocks: string[] = [];
+    let currentBuf: string[] = [];
+
+    const flushBuf = () => {
+      const joined = currentBuf.join('\n').trim();
+      if (joined) blocks.push(joined);
+      currentBuf = [];
+    };
+
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+
+      // 1. Fenced code block: keep intact, or split by lines only if huge (> 24 lines)
+      const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_-]*)/);
+      if (fenceMatch) {
+        flushBuf();
+        const lang = fenceMatch[1] || '';
+        const codeLines: string[] = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length && lines[i].trim().startsWith('```')) i++;
+
+        const MAX_CODE_LINES = 24;
+        if (codeLines.length <= MAX_CODE_LINES) {
+          blocks.push('```' + lang + '\n' + codeLines.join('\n') + '\n```');
+        } else {
+          for (let c = 0; c < codeLines.length; c += MAX_CODE_LINES) {
+            const slice = codeLines.slice(c, c + MAX_CODE_LINES);
+            blocks.push('```' + lang + '\n' + slice.join('\n') + '\n```');
+          }
+        }
+        continue;
+      }
+
+      // 2. Markdown table: keep intact as an atomic block
+      const nextTrimmed = i + 1 < lines.length ? lines[i + 1].trim() : '';
+      const isHeader = trimmed.includes('|') && trimmed.length > 2;
+      const isDivider = /^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(nextTrimmed) && nextTrimmed.includes('-');
+      if (isHeader && isDivider) {
+        flushBuf();
+        const tableLines = [line, lines[i + 1]];
+        i += 2;
+        while (i < lines.length) {
+          const rowT = lines[i].trim();
+          if (!rowT || !rowT.includes('|')) break;
+          tableLines.push(lines[i]);
+          i++;
+        }
+        blocks.push(tableLines.join('\n'));
+        continue;
+      }
+
+      // 3. Blank line separates paragraph blocks
+      if (!trimmed) {
+        flushBuf();
+        i++;
+        continue;
+      }
+
+      // 4. Sub-question / OR / bold sub-heading boundary starts a new block
+      if (
+        currentBuf.length > 0 &&
+        /^(?:\*\*)?(?:\([ivxIVX0-9a-zA-Z]+\)|[ivxIVX]+[\.\)]|--\s*OR\s*--|OR$)/.test(trimmed)
+      ) {
+        flushBuf();
+      }
+
+      currentBuf.push(line);
+      i++;
+    }
+    flushBuf();
+    return blocks;
+  }
+
+  private packBlocksAcrossPages(
+    blocks: string[],
+    currentUsed: number,
+    currentCap: number,
+    fullPageCap: number
+  ): string[] {
+    if (!blocks.length) return [];
+    const chunks: string[] = [];
+    let buf: string[] = [];
+    let used = currentUsed;
+    let cap = currentCap;
+
+    for (const blk of blocks) {
+      const h = this.estimateRichTextHeight(blk) + 6;
+      if (buf.length > 0 && used + h > cap) {
+        chunks.push(buf.join('\n\n'));
+        buf = [blk];
+        used = h;
+        cap = fullPageCap;
+      } else {
+        buf.push(blk);
+        used += h;
+      }
+    }
+    if (buf.length > 0) {
+      chunks.push(buf.join('\n\n'));
+    }
+    return chunks;
   }
 
   buildPaginatedPages(isAnswerKey: boolean): PaperPage[] {
@@ -3212,25 +3377,149 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         const q = questions[qIdx];
         const globalNum = this.getGlobalQuestionIndex(secIdx, qIdx);
         const qHeight = this.estimateQuestionHeight(q, sec, isAnswerKey);
+        const fullPageCap = USABLE_PAGE_HEIGHT - runningHeaderHeight;
 
         const onlySectionHeaderOnPage =
           currentPageItems.length === 1 && currentPageItems[0].type === 'section-header';
-        if (
-          currentPageItems.length > 0 &&
-          !onlySectionHeaderOnPage &&
-          currentUsedHeight + qHeight > currentCapacity
-        ) {
-          commitPage();
-        }
 
-        currentPageItems.push({
-          type: 'question',
-          sectionIndex: secIdx,
-          questionIndex: qIdx,
-          globalQuestionIndex: globalNum,
-          question: q,
-        });
-        currentUsedHeight += qHeight;
+        const fitsCurrent = currentUsedHeight + qHeight <= currentCapacity;
+        const fitsFreshPage = qHeight <= fullPageCap;
+
+        if (fitsCurrent) {
+          currentPageItems.push({
+            type: 'question',
+            sectionIndex: secIdx,
+            questionIndex: qIdx,
+            globalQuestionIndex: globalNum,
+            question: q,
+          });
+          currentUsedHeight += qHeight;
+        } else if (fitsFreshPage && currentPageItems.length > 0 && !onlySectionHeaderOnPage) {
+          commitPage();
+          currentPageItems.push({
+            type: 'question',
+            sectionIndex: secIdx,
+            questionIndex: qIdx,
+            globalQuestionIndex: globalNum,
+            question: q,
+          });
+          currentUsedHeight += qHeight;
+        } else {
+          // Question + answer is taller than a single page (or > remaining space when it can't fit on 1 page):
+          // Split cleanly across pages by logical blocks without mutating q.
+          const qText = q?.question || (q as any)?.question_text || (q as any)?.text || '';
+          const qBlocks = this.splitMarkdownIntoBlocks(qText);
+          const ansText = isAnswerKey
+            ? this.getCorrectAnswerText(q, secIdx) || 'Answer not set yet'
+            : '';
+          const ansBlocks = isAnswerKey ? this.splitMarkdownIntoBlocks(ansText) : [];
+
+          const firstQBlockH = qBlocks.length ? this.estimateRichTextHeight(qBlocks[0]) + 14 : 24;
+          if (
+            currentPageItems.length > 0 &&
+            !onlySectionHeaderOnPage &&
+            currentUsedHeight + firstQBlockH > currentCapacity
+          ) {
+            commitPage();
+          }
+
+          // 1. Pack question text blocks across pages
+          const qChunks = qBlocks.length
+            ? this.packBlocksAcrossPages(qBlocks, currentUsedHeight, currentCapacity, fullPageCap)
+            : [qText];
+
+          for (let ci = 0; ci < qChunks.length; ci++) {
+            const chunk = qChunks[ci];
+            const chunkH = this.estimateRichTextHeight(chunk) + 10;
+            const isLastQChunk = ci === qChunks.length - 1;
+            const isCont = ci > 0;
+
+            if (isCont) {
+              commitPage();
+            }
+
+            currentPageItems.push({
+              type: 'question',
+              sectionIndex: secIdx,
+              questionIndex: qIdx,
+              globalQuestionIndex: globalNum,
+              question: q,
+              questionTextOverride: chunk,
+              isQuestionContinuation: isCont,
+              hideQuestionMedia: !isLastQChunk,
+              hideOptions: !isLastQChunk,
+              hideAnswer: true,
+            });
+            currentUsedHeight += chunkH;
+          }
+
+          // Account for image/options on the last question chunk
+          const hasImage = !!(
+            (q as any)?.image_url ||
+            (q as any)?.raw?.image_url ||
+            ((q as any)?.media && (q as any).media.length > 0) ||
+            /!\[([^\]]*)\]\(([^)]+)\)/.test(qText)
+          );
+          if (hasImage) currentUsedHeight += 195;
+
+          if (!isAnswerKey) {
+            const isDesc = this.isDescriptiveQuestion(q, secIdx);
+            const opts = !isDesc && q?.options?.length ? q.options : null;
+            if (opts?.length) {
+              currentUsedHeight += Math.ceil(opts.length / 2) * 19 + 8;
+            }
+          }
+
+          // 2. Pack answer blocks across pages (Answer Key mode)
+          if (isAnswerKey) {
+            const firstAnsH = ansBlocks.length ? this.estimateRichTextHeight(ansBlocks[0]) + 16 : 24;
+            if (currentUsedHeight + firstAnsH > currentCapacity) {
+              commitPage();
+            }
+
+            const ansChunks = ansBlocks.length
+              ? this.packBlocksAcrossPages(ansBlocks, currentUsedHeight, currentCapacity, fullPageCap)
+              : [ansText];
+
+            for (let ai = 0; ai < ansChunks.length; ai++) {
+              const aChunk = ansChunks[ai];
+              const aChunkH = this.estimateRichTextHeight(aChunk) + 12;
+
+              if (ai > 0) {
+                commitPage();
+              }
+
+              // Attach first answer chunk to the last question chunk if on the same page
+              const lastItem = currentPageItems[currentPageItems.length - 1];
+              if (
+                ai === 0 &&
+                lastItem &&
+                lastItem.type === 'question' &&
+                lastItem.globalQuestionIndex === globalNum &&
+                lastItem.hideAnswer
+              ) {
+                lastItem.hideAnswer = false;
+                lastItem.answerTextOverride = aChunk;
+                lastItem.isAnswerContinuation = false;
+              } else {
+                currentPageItems.push({
+                  type: 'question',
+                  sectionIndex: secIdx,
+                  questionIndex: qIdx,
+                  globalQuestionIndex: globalNum,
+                  question: q,
+                  hideQuestionHeader: true,
+                  hideQuestionMedia: true,
+                  hideOptions: true,
+                  hideAnswer: false,
+                  answerTextOverride: aChunk,
+                  isAnswerContinuation: ai > 0,
+                });
+              }
+              currentUsedHeight += aChunkH;
+            }
+          }
+        }
       }
     }
 
@@ -3442,14 +3731,20 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           } else if (item.type === 'question' && item.question) {
             const q = item.question;
             const qNum = item.globalQuestionIndex;
-            const rawQText = q.question || (q as any).question_text || (q as any).text || 'Question text';
+            const rawQText =
+              item.questionTextOverride !== undefined
+                ? item.questionTextOverride
+                : (q.question || (q as any).question_text || (q as any).text || 'Question text');
             const qText = this.mathService.render(rawQText);
-            const marks = q.marks ? `[${q.marks}]` : '[1]';
+            const marks = !item.isQuestionContinuation ? (q.marks ? `[${q.marks}]` : '[1]') : '';
+            const contdPrefix = item.isQuestionContinuation
+              ? '<em class="paper-q-contd">(continued) </em>'
+              : '';
 
             let optionsOrAnswerHtml = '';
             if (!isAnswerKey) {
               const isDescriptive = this.isDescriptiveQuestion(q, item.sectionIndex);
-              if (!isDescriptive && q.options && q.options.length > 0) {
+              if (!item.hideOptions && !isDescriptive && q.options && q.options.length > 0) {
                 const optionsItems = q.options
                   .map((opt: any, optIdx: number) => {
                     const optFormatted = this.formatOptionText(opt, optIdx);
@@ -3458,30 +3753,39 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
                   .join('');
                 optionsOrAnswerHtml = `<div class="paper-q-options-grid">${optionsItems}</div>`;
               }
-            } else {
-              const ansText = this.getCorrectAnswerText(q, item.sectionIndex);
+            } else if (!item.hideAnswer) {
+              const ansText =
+                item.answerTextOverride !== undefined
+                  ? item.answerTextOverride
+                  : this.getCorrectAnswerText(q, item.sectionIndex);
+              const ansBadge = item.isAnswerContinuation ? `Q${qNum} Ans (contd.):` : 'Ans:';
               const ansDisplay = ansText
                 ? `<span class="ans-value">${this.mathService.render(ansText)}</span>`
                 : `<em class="no-answer">Answer not set yet</em>`;
               optionsOrAnswerHtml = `
                 <div class="paper-q-answer">
-                  <span class="ans-badge">Ans:</span>
+                  <span class="ans-badge">${ansBadge}</span>
                   ${ansDisplay}
                 </div>
               `;
             }
 
             const qImgUrl = this.getQuestionImageUrl(q);
-            const qImgHtml = (qImgUrl && !this.hasEmbeddedImage(qText)) ?
+            const fullQRaw = q.question || (q as any).question_text || (q as any).text || '';
+            const qImgHtml = (!item.hideQuestionMedia && qImgUrl && !this.hasEmbeddedImage(fullQRaw)) ?
               `<div class="paper-q-media" style="margin: 6px 0 8px 28px; text-align: center;"><img src="${qImgUrl}" alt="Question Image" class="paper-question-image" style="max-width: 100%; max-height: 260px; object-fit: contain; display: inline-block;" /></div>` : '';
+
+            const qHeaderHtml = !item.hideQuestionHeader
+              ? `<div class="paper-q-header">
+                  <span class="paper-q-num">${qNum}.</span>
+                  <span class="paper-q-text">${contdPrefix}${qText}</span>
+                  ${marks ? `<span class="paper-q-marks">${marks}</span>` : ''}
+                </div>`
+              : '';
 
             itemsHtml += `
               <div class="paper-question-item">
-                <div class="paper-q-header">
-                  <span class="paper-q-num">${qNum}.</span>
-                  <span class="paper-q-text">${qText}</span>
-                  <span class="paper-q-marks">${marks}</span>
-                </div>
+                ${qHeaderHtml}
                 ${qImgHtml}
                 ${optionsOrAnswerHtml}
               </div>
@@ -3805,6 +4109,36 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               color: #888;
               font-style: italic;
             }
+            .paper-q-contd {
+              font-size: 12px;
+              color: #64748b;
+              font-style: italic;
+              margin-right: 4px;
+            }
+            .paper-code-block {
+              display: block;
+              margin: 6px 0;
+              padding: 8px 11px;
+              background: #f8fafc;
+              border: 1px solid #cbd5e1;
+              border-left: 3px solid #6366f1;
+              border-radius: 6px;
+              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+              font-size: 12px;
+              line-height: 1.45;
+              color: #0f172a;
+              white-space: pre-wrap;
+              word-break: break-word;
+            }
+            .paper-inline-code {
+              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+              font-size: 0.9em;
+              background: #f1f5f9;
+              border: 1px solid #e2e8f0;
+              border-radius: 4px;
+              padding: 1px 4px;
+              color: #0f172a;
+            }
             @media print {
               body {
                 background: #fff !important;
@@ -3816,6 +4150,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
                 width: 210mm !important;
                 height: 297mm !important;
                 min-height: 297mm !important;
+                overflow: hidden !important;
                 max-height: 297mm !important;
                 page-break-after: always !important;
                 break-after: page !important;
@@ -4557,7 +4892,18 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.uploadPaperLoading = false;
     this.uploadPaperProgressStep = '';
     this.uploadPaperError = '';
+    this.resetUploadPaperProgress();
     this.showUploadPaperModal = true;
+  }
+
+  private resetUploadPaperProgress() {
+    this.uploadPaperTotalQuestions = 0;
+    this.uploadPaperCompletedQuestions = 0;
+    this.uploadPaperTotalBatches = 0;
+    this.uploadPaperCurrentBatch = 0;
+    this.uploadPaperPercent = 0;
+    this.uploadPaperTokensUsed = 0;
+    this.uploadPaperSectionProgress = [];
   }
 
   closeUploadPaperModal() {
@@ -4569,6 +4915,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.uploadPaperDragging = false;
     this.uploadPaperProgressStep = '';
     this.uploadPaperError = '';
+    this.resetUploadPaperProgress();
   }
 
   onPaperFileSelected(event: any) {
@@ -4628,7 +4975,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.uploadPaperError = '';
   }
 
-  startAIPaperExtraction() {
+  async startAIPaperExtraction() {
     if (!this.uploadPaperFile) {
       notify('Please select a question paper file to upload', 'error');
       return;
@@ -4640,113 +4987,243 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
     this.uploadPaperLoading = true;
     this.uploadPaperError = '';
-    this.uploadPaperProgressStep = 'Analyzing question paper and extracting questions with AI...';
+    this.resetUploadPaperProgress();
+    this.uploadPaperProgressStep = 'Detecting sections and counting total questions...';
 
-    const formData = new FormData();
-    formData.append('file', this.uploadPaperFile);
-    formData.append('institute_id', this.institute);
-    formData.append('user_id', this.getCurrentUserId() || '');
-    if (this.subject_id) formData.append('subject_id', this.subject_id);
-    if (this.subject_name) formData.append('subject_name', this.subject_name);
+    try {
+      // ── Phase 1: Scan Paper Structure ──
+      const scanForm = new FormData();
+      scanForm.append('file', this.uploadPaperFile);
+      scanForm.append('institute_id', this.institute);
+      scanForm.append('user_id', this.getCurrentUserId() || '');
 
-    const url = `${API_BASE}/extract-questions-from-paper`;
-    this.http.post<any>(url, formData).subscribe({
-      next: (res) => {
-        this.uploadPaperLoading = false;
-        if (res && res.status && res.data) {
-          console.log('[Vision AI Question Paper JSON Response]:', res.data);
-          this.isUploadedPaper = true;
-          this.hasUploadedOrGeneratedAnswerKey = false;
-          const data = res.data;
-          const extractedSections = data.sections || [];
-          if (!extractedSections.length) {
-            notify('No questions detected in the uploaded file.', 'error');
-            return;
-          }
-
-          // Automatically generate template with extracted sections & questions
-          this.sections = extractedSections.map((sec: any, idx: number) => {
-            const rawSecType = String(sec.question_type || '').toLowerCase();
-            const secQuestions = (sec.questions || []).map((q: any) => {
-              const rawQType = String(q.type || q.question_type || rawSecType || 'descriptive').toLowerCase();
-              const isExplicitDescriptive =
-                rawQType.includes('descriptive') ||
-                rawQType.includes('subjective') ||
-                ['long_answer', 'short_answer', 'essay', 'paragraph', 'description', 'fill'].includes(rawQType);
-              const hasOpts = Array.isArray(q.options) && q.options.length > 0;
-              return {
-                id: q.id,
-                question: q.question,
-                type: isExplicitDescriptive ? rawQType : (hasOpts ? 'choose' : (q.type || sec.question_type || 'descriptive')),
-                marks: Number(q.marks) || 1,
-                category_id: q.category_id,
-                category_name: q.category_name,
-                options: isExplicitDescriptive ? [] : (q.options || []),
-                answer: q.answer || '',
-                image_url: q.image_url || (q.media && q.media[0] ? (q.media[0].file_url || q.media[0].url) : ''),
-                media: q.media || (q.image_url ? [{ media_type: 'image', file_url: q.image_url, url: q.image_url }] : [])
-              };
-            });
-            const hasObjectiveOptions = secQuestions.some((q: any) => q.options && q.options.length > 0);
-            const resolvedSecType = rawSecType === 'descriptive'
-              ? 'descriptive'
-              : (hasObjectiveOptions ? 'objective' : (sec.question_type || 'descriptive'));
-
-            const rawMaxQ = Number(sec.max_questions_to_answer ?? sec.maxQuestionsToAnswer) || null;
-            const maxQuestionsToAnswer =
-              rawMaxQ && rawMaxQ > 0 && rawMaxQ < secQuestions.length ? rawMaxQ : null;
-
-            return {
-              name: sec.name || `Section ${String.fromCharCode(65 + idx)}`,
-              sub_heading: sec.sub_heading || sec.instructions || 'Answer all questions.',
-              instructions: sec.instructions || sec.sub_heading || 'Answer all questions.',
-              question_type: resolvedSecType,
-              order_number: idx + 1,
-              targetCount: sec.targetCount || secQuestions.length || null,
-              maxQuestionsToAnswer,
-              marksPerQ: sec.marksPerQ || null,
-              questions: secQuestions
-            };
-          });
-
-          // Set test name/title if not already filled
-          if ((!this.title || !this.title.trim()) && data.title) {
-            this.title = data.title;
-          }
-
-          // Set total marks override
-          if (data.total_marks) {
-            this.totalMarksOverride = Number(data.total_marks);
-          } else {
-            this.totalMarksOverride = this.totalPaperMarks;
-          }
-
-          this.syncModelCategoriesFromSections();
-          this.markDirty();
-          this.paginatedPaperPages = this.buildPaginatedPages(false);
-          this.paginatedGuidePages = this.buildPaginatedPages(true);
-          this.closeUploadPaperModal();
-
-          const totalQs = data.total_questions || this.totalPaperQuestionsCount;
-          notify(
-            `Question paper template created successfully! Detected ${totalQs} questions across ${this.sections.length} sections.`,
-            'success'
-          );
-        } else {
-          const msg = res?.statusMessage || 'Failed to extract questions from paper';
-          this.uploadPaperError = msg;
-        }
-      },
-      error: (err) => {
-        this.uploadPaperLoading = false;
-        const msg =
-          err?.error?.statusMessage ||
-          err?.error?.error ||
-          err?.error?.message ||
-          'Failed to extract questions using AI. Please verify the file and try again.';
-        this.uploadPaperError = msg;
+      const scanRes = await firstValueFrom(
+        this.http.post<any>(`${API_BASE}/scan-paper-structure`, scanForm)
+      );
+      if (!scanRes?.status || !scanRes?.data?.sections?.length) {
+        throw new Error(scanRes?.statusMessage || 'No sections detected in the uploaded file.');
       }
-    });
+
+      this.uploadPaperTokensUsed += Number(scanRes.data?.usage?.total_tokens || 0);
+      const scannedSections = scanRes.data.sections;
+      const flatTargets: Array<{ sectionIdx: number; section: string; q_num: string }> = [];
+
+      scannedSections.forEach((sec: any, sIdx: number) => {
+        const qNums: string[] = sec.question_numbers || [];
+        this.uploadPaperSectionProgress.push({
+          name: sec.name || `Section ${String.fromCharCode(65 + sIdx)}`,
+          total: qNums.length,
+          completed: 0,
+          status: 'pending',
+        });
+        qNums.forEach((qNum) => {
+          flatTargets.push({
+            sectionIdx: sIdx,
+            section: sec.name || `Section ${String.fromCharCode(65 + sIdx)}`,
+            q_num: String(qNum),
+          });
+        });
+      });
+
+      if (!flatTargets.length) {
+        throw new Error('No questions detected in the uploaded file.');
+      }
+
+      // ── Phase 2: Extract 10 Questions per Batch ──
+      const BATCH_SIZE = 10;
+      const batches: typeof flatTargets[] = [];
+      for (let i = 0; i < flatTargets.length; i += BATCH_SIZE) {
+        batches.push(flatTargets.slice(i, i + BATCH_SIZE));
+      }
+
+      this.uploadPaperTotalQuestions = flatTargets.length;
+      this.uploadPaperTotalBatches = batches.length;
+
+      const mergedSectionsMap = new Map<string, any>();
+
+      for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+        const batch = batches[bIdx];
+        const startQ = bIdx * BATCH_SIZE + 1;
+        const endQ = startQ + batch.length - 1;
+        this.uploadPaperCurrentBatch = bIdx + 1;
+        this.uploadPaperProgressStep =
+          batches.length > 1
+            ? `Batch ${bIdx + 1} of ${batches.length} · Extracting Questions ${startQ}–${endQ}...`
+            : `Extracting ${flatTargets.length} question${flatTargets.length === 1 ? '' : 's'}...`;
+
+        batch.forEach((t) => {
+          const secProg = this.uploadPaperSectionProgress[t.sectionIdx];
+          if (secProg && secProg.status === 'pending') {
+            secProg.status = 'in_progress';
+          }
+        });
+
+        const batchForm = new FormData();
+        batchForm.append('file', this.uploadPaperFile);
+        batchForm.append('institute_id', this.institute);
+        batchForm.append('user_id', this.getCurrentUserId() || '');
+        if (this.subject_id) batchForm.append('subject_id', this.subject_id);
+        if (this.subject_name) batchForm.append('subject_name', this.subject_name);
+        batchForm.append(
+          'target_questions',
+          JSON.stringify(batch.map((t) => ({ section: t.section, q_num: t.q_num })))
+        );
+
+        const batchRes = await firstValueFrom(
+          this.http.post<any>(`${API_BASE}/extract-questions-from-paper`, batchForm)
+        );
+        if (!batchRes?.status || !batchRes?.data?.sections) {
+          throw new Error(batchRes?.statusMessage || `Failed extracting Questions ${startQ}–${endQ}.`);
+        }
+
+        this.uploadPaperTokensUsed += Number(batchRes.data?.usage?.total_tokens || 0);
+
+        for (const sec of batchRes.data.sections) {
+          const key = sec.name || 'Section';
+          const existing = mergedSectionsMap.get(key);
+          if (!existing) {
+            mergedSectionsMap.set(key, { ...sec, questions: [...(sec.questions || [])] });
+          } else {
+            existing.questions.push(...(sec.questions || []));
+            existing.targetCount = existing.questions.length;
+          }
+        }
+
+        batch.forEach((t) => {
+          const secProg = this.uploadPaperSectionProgress[t.sectionIdx];
+          if (secProg) {
+            secProg.completed = Math.min(secProg.total, secProg.completed + 1);
+            secProg.status = secProg.completed >= secProg.total ? 'done' : 'in_progress';
+          }
+        });
+
+        this.uploadPaperCompletedQuestions = Math.min(
+          this.uploadPaperTotalQuestions,
+          this.uploadPaperCompletedQuestions + batch.length
+        );
+        this.uploadPaperPercent = this.uploadPaperTotalQuestions
+          ? Math.round((this.uploadPaperCompletedQuestions / this.uploadPaperTotalQuestions) * 100)
+          : 100;
+      }
+
+      const extractedSections = Array.from(mergedSectionsMap.values());
+      if (!extractedSections.length) {
+        this.uploadPaperLoading = false;
+        notify('No questions detected in the uploaded file.', 'error');
+        return;
+      }
+
+      this.isUploadedPaper = true;
+      this.hasUploadedOrGeneratedAnswerKey = false;
+
+      // Automatically generate template with extracted sections & questions
+      this.sections = extractedSections.map((sec: any, idx: number) => {
+        const rawSecType = String(sec.question_type || '').toLowerCase();
+        const secQuestions = (sec.questions || []).map((q: any) => {
+          const rawQType = String(q.type || q.question_type || rawSecType || 'descriptive').toLowerCase();
+          const isExplicitDescriptive =
+            rawQType.includes('descriptive') ||
+            rawQType.includes('subjective') ||
+            ['long_answer', 'short_answer', 'essay', 'paragraph', 'description', 'fill'].includes(rawQType);
+          const hasOpts = Array.isArray(q.options) && q.options.length > 0;
+          return {
+            id: q.id,
+            question: q.question,
+            type: isExplicitDescriptive ? rawQType : (hasOpts ? 'choose' : (q.type || sec.question_type || 'descriptive')),
+            marks: Number(q.marks) || 1,
+            category_id: q.category_id,
+            category_name: q.category_name,
+            options: isExplicitDescriptive ? [] : (q.options || []),
+            answer: q.answer || '',
+            image_url: q.image_url || (q.media && q.media[0] ? (q.media[0].file_url || q.media[0].url) : ''),
+            media: q.media || (q.image_url ? [{ media_type: 'image', file_url: q.image_url, url: q.image_url }] : [])
+          };
+        });
+        const hasObjectiveOptions = secQuestions.some((q: any) => q.options && q.options.length > 0);
+        const resolvedSecType = rawSecType === 'descriptive'
+          ? 'descriptive'
+          : (hasObjectiveOptions ? 'objective' : (sec.question_type || 'descriptive'));
+
+        const rawMaxQ = Number(sec.max_questions_to_answer ?? sec.maxQuestionsToAnswer) || null;
+        const maxQuestionsToAnswer =
+          rawMaxQ && rawMaxQ > 0 && rawMaxQ < secQuestions.length ? rawMaxQ : null;
+
+        return {
+          name: sec.name || `Section ${String.fromCharCode(65 + idx)}`,
+          sub_heading: sec.sub_heading || sec.instructions || 'Answer all questions.',
+          instructions: sec.instructions || sec.sub_heading || 'Answer all questions.',
+          question_type: resolvedSecType,
+          order_number: idx + 1,
+          targetCount: sec.targetCount || secQuestions.length || null,
+          maxQuestionsToAnswer,
+          marksPerQ: sec.marksPerQ || null,
+          questions: secQuestions
+        };
+      });
+
+      // Set test name/title if not already filled
+      if ((!this.title || !this.title.trim()) && scanRes.data.title) {
+        this.title = scanRes.data.title;
+      }
+
+      // Set total marks override
+      if (scanRes.data.total_marks) {
+        this.totalMarksOverride = Number(scanRes.data.total_marks);
+      } else {
+        this.totalMarksOverride = this.totalPaperMarks;
+      }
+
+      this.syncModelCategoriesFromSections();
+      this.markDirty();
+      this.paginatedPaperPages = this.buildPaginatedPages(false);
+      this.paginatedGuidePages = this.buildPaginatedPages(true);
+
+      const totalQs = this.uploadPaperCompletedQuestions || this.totalPaperQuestionsCount;
+      this.uploadPaperLoading = false;
+      this.closeUploadPaperModal();
+
+      notify(
+        `Question paper template created successfully! Detected ${totalQs} questions across ${this.sections.length} sections.`,
+        'success'
+      );
+    } catch (err: any) {
+      this.uploadPaperLoading = false;
+      this.uploadPaperError =
+        err?.error?.statusMessage ||
+        err?.error?.error ||
+        err?.error?.message ||
+        err?.message ||
+        'Failed to extract questions using AI. Please verify the file and try again.';
+    }
+  }
+
+  private prefillAnswerGenerationContext() {
+    this.generateAnsTopic = this.subject_name || '';
+
+    const inst = (this.institutes || []).find(
+      (i: any) => String(i.id) === String(this.institute)
+    );
+    const rawIndustry = String(
+      inst?.industry_type || inst?.industry_sector || (inst as any)?.industry || ''
+    ).trim();
+
+    this.generateAnsIndustry = rawIndustry;
+
+    const lowerInd = rawIndustry.toLowerCase();
+    const isEducation =
+      lowerInd.includes('school') ||
+      lowerInd.includes('college') ||
+      lowerInd.includes('education') ||
+      lowerInd.includes('university') ||
+      lowerInd.includes('academy');
+
+    if (isEducation) {
+      this.generateAnsTargetUsers = 'Students';
+    } else if (rawIndustry) {
+      this.generateAnsTargetUsers = 'Employees or Trainee';
+    } else {
+      this.generateAnsTargetUsers = '';
+    }
   }
 
   // ── Answer Key Management Methods ──
@@ -4755,6 +5232,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       notify('Please add or upload questions before managing the answer key', 'info');
       return;
     }
+    this.prefillAnswerGenerationContext();
     this.answerKeyModalStep = 'choose';
     this.uploadAnswerKeyFile = null;
     this.uploadAnswerKeyFileName = '';
@@ -4766,7 +5244,17 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.generateAnswersLoading = false;
     this.generateAnswersProgressStep = '';
     this.generateAnswersError = '';
+    this.resetGenerateAnswersProgress();
     this.showAnswerKeyModal = true;
+  }
+
+  private resetGenerateAnswersProgress() {
+    this.generateAnswersTotalQuestions = 0;
+    this.generateAnswersCompletedQuestions = 0;
+    this.generateAnswersTotalBatches = 0;
+    this.generateAnswersCurrentBatch = 0;
+    this.generateAnswersPercent = 0;
+    this.generateAnswersSectionProgress = [];
   }
 
   closeAnswerKeyModal() {
@@ -4780,6 +5268,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.uploadAnswerKeyError = '';
     this.generateAnswersProgressStep = '';
     this.generateAnswersError = '';
+    this.resetGenerateAnswersProgress();
   }
 
   setAnswerKeyStep(step: 'choose' | 'upload' | 'generate' | 'review') {
@@ -4996,6 +5485,14 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       notify('Please select an Institute first', 'error');
       return;
     }
+    if (!this.generateAnsComplexity) {
+      notify('Please select Complexity before generating answers', 'error');
+      return;
+    }
+    if (!this.generateAnsAdditionalContext?.trim()) {
+      notify('Please enter Additional Context before generating answers', 'error');
+      return;
+    }
     const flattenedQuestions = this.getFlattenedQuestionsForAI();
     if (!flattenedQuestions.length) {
       notify('No questions available in the question paper to generate answers for', 'error');
@@ -5005,11 +5502,37 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.generateAnswersLoading = true;
     this.generateAnswersError = '';
 
+    // Build section-level progress tracker mapped by global question index
+    const sectionIndexByGlobalIdx: number[] = [];
+    this.generateAnswersSectionProgress = [];
+    let qCursor = 0;
+    this.sections.forEach((sec, sIdx) => {
+      const count = (sec.questions || []).length;
+      if (count > 0) {
+        const trackerIdx = this.generateAnswersSectionProgress.length;
+        this.generateAnswersSectionProgress.push({
+          name: sec.name?.trim() || `Section ${sIdx + 1}`,
+          total: count,
+          completed: 0,
+          status: 'pending',
+        });
+        for (let i = 0; i < count; i++) {
+          sectionIndexByGlobalIdx[qCursor++] = trackerIdx;
+        }
+      }
+    });
+
     const BATCH_SIZE = 10;
     const batches: any[][] = [];
     for (let i = 0; i < flattenedQuestions.length; i += BATCH_SIZE) {
       batches.push(flattenedQuestions.slice(i, i + BATCH_SIZE));
     }
+
+    this.generateAnswersTotalQuestions = flattenedQuestions.length;
+    this.generateAnswersCompletedQuestions = 0;
+    this.generateAnswersTotalBatches = batches.length;
+    this.generateAnswersCurrentBatch = 0;
+    this.generateAnswersPercent = 0;
 
     const url = `${API_BASE}/generate-paper-answers`;
     const allAnswers: any[] = [];
@@ -5019,10 +5542,20 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         const batch = batches[bIdx];
         const startQ = bIdx * BATCH_SIZE + 1;
         const endQ = startQ + batch.length - 1;
+        this.generateAnswersCurrentBatch = bIdx + 1;
         this.generateAnswersProgressStep =
           batches.length > 1
-            ? `Generating answers: Batch ${bIdx + 1} of ${batches.length} (Questions ${startQ}–${endQ})...`
-            : 'Generating accurate solutions and answers with AI...';
+            ? `Batch ${bIdx + 1} of ${batches.length} · Generating Questions ${startQ}–${endQ}...`
+            : `Generating answers for ${flattenedQuestions.length} question${flattenedQuestions.length === 1 ? '' : 's'}...`;
+
+        // Mark sections touched by this batch as in_progress (unless already done)
+        for (const q of batch) {
+          const trackerIdx = sectionIndexByGlobalIdx[q.question_index];
+          const secItem = trackerIdx !== undefined ? this.generateAnswersSectionProgress[trackerIdx] : null;
+          if (secItem && secItem.status === 'pending') {
+            secItem.status = 'in_progress';
+          }
+        }
 
         const formData = new FormData();
         formData.append('institute_id', String(this.institute));
@@ -5064,6 +5597,23 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
 
         allAnswers.push(...batchAnswers);
+
+        // Update completed question count, percentage, and section progress
+        for (const q of batch) {
+          const trackerIdx = sectionIndexByGlobalIdx[q.question_index];
+          const secItem = trackerIdx !== undefined ? this.generateAnswersSectionProgress[trackerIdx] : null;
+          if (secItem) {
+            secItem.completed = Math.min(secItem.total, secItem.completed + 1);
+            secItem.status = secItem.completed >= secItem.total ? 'done' : 'in_progress';
+          }
+        }
+        this.generateAnswersCompletedQuestions = Math.min(
+          this.generateAnswersTotalQuestions,
+          this.generateAnswersCompletedQuestions + batch.length
+        );
+        this.generateAnswersPercent = this.generateAnswersTotalQuestions
+          ? Math.round((this.generateAnswersCompletedQuestions / this.generateAnswersTotalQuestions) * 100)
+          : 100;
       }
 
       this.generateAnswersLoading = false;
@@ -7612,6 +8162,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       return false;
     }
 
+    if (!this.allQuestionsHaveAnswers) {
+      return false;
+    }
+
     return true;
   }
 
@@ -7635,6 +8189,11 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     if (this.totalPaperMarks !== targetMarks) {
       return `Section marks (${this.totalPaperMarks}) do not tally with Total Marks (${targetMarks})`;
     }
+
+    if (!this.allQuestionsHaveAnswers) {
+      return 'All questions must have an answer or answer key before creating the question paper';
+    }
+
     return '';
   }
 
@@ -7674,6 +8233,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       return false;
     }
 
+    if (!this.allQuestionsHaveAnswers) {
+      return false;
+    }
+
     return true;
   }
 
@@ -7710,6 +8273,11 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     if (this.totalPaperMarks !== targetMarks) {
       return `Section marks (${this.totalPaperMarks}) do not tally with Total Marks (${targetMarks})`;
     }
+
+    if (!this.allQuestionsHaveAnswers) {
+      return 'All questions must have an answer or answer key before creating the question paper';
+    }
+
     return '';
   }
 

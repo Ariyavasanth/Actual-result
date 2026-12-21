@@ -18,7 +18,7 @@ from others.exams import add_exam, autosave_exam_answers, get_active_exam_status
 from others.examschedule import add_exam_schedule, get_exam_schedule_details, delete_exam_schedule
 from others.examschedule import update_exam_schedule
 from others.category import add_categories, get_categories_list, get_category_details
-from others.questions import add_question, get_questions_details, bulk_upload_questions, create_question_using_llm, fine_tune_questions_using_llm, upload_question_media, delete_question_media, extract_questions_from_paper, extract_and_map_answer_key, generate_paper_answers, fine_tune_paper_answer
+from others.questions import add_question, get_questions_details, bulk_upload_questions, create_question_using_llm, fine_tune_questions_using_llm, upload_question_media, delete_question_media, scan_paper_structure, extract_questions_from_paper, extract_and_map_answer_key, generate_paper_answers, fine_tune_paper_answer
 from others.exam_review import review_user_exam, validate_answers, update_review_comments, update_manual_review_status, get_attempt_evaluation_progress
 from others.exam_reports import get_user_wise_report, get_exam_analytics
 from others.exam_reports import get_question_wrong_answers
@@ -786,6 +786,18 @@ def fine_tune_question_route():
         if not check_admin_page_permission(current_user, 'Question', 'edit'):
             return jsonify({"status": False, "statusMessage": "Permission denied: Cannot edit questions"}), 403
     response_data, status_code = fine_tune_questions_using_llm(request)
+    return jsonify(response_data), status_code
+
+@edu_blueprint.route('/scan-paper-structure', methods=['POST'])
+@admin_required
+def scan_paper_structure_route():
+    current_user = get_current_user_from_request()
+    if not is_super_admin(current_user):
+        if not check_institute_toggle(current_user, 'paper'):
+            return jsonify({"status": False, "statusMessage": "Paper Test is disabled for this institute"}), 403
+        if not check_admin_page_permission(current_user, 'Question', 'add'):
+            return jsonify({"status": False, "statusMessage": "Permission denied: Cannot add questions"}), 403
+    response_data, status_code = scan_paper_structure(request)
     return jsonify(response_data), status_code
 
 @edu_blueprint.route('/extract-questions-from-paper', methods=['POST'])

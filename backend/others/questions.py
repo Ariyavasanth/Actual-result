@@ -2261,6 +2261,171 @@ def _extract_vector_drawing_rects(page, min_size=35, table_rects=None):
         return []
 
 
+def scan_paper_structure(request):
+    """
+    Phase 1: Quickly scans the uploaded question paper to detect sections
+    and question numbers so the UI can show total sections & 10-by-10 progress.
+    """
+    doc = None
+    source_pil_img = None
+    try:
+        file_obj = None
+        if request.files and ("file" in request.files or "paper" in request.files):
+            file_obj = request.files.get("file") or request.files.get("paper")
+
+        if not file_obj:
+            return {
+                "status": False,
+                "statusMessage": "Please upload a question paper file (PDF, PNG, JPG, or JPEG).",
+            }, 400
+
+        file_bytes = file_obj.read()
+        if not file_bytes:
+            return {
+                "status": False,
+                "statusMessage": "Uploaded file is empty.",
+            }, 400
+
+        filename = (getattr(file_obj, "filename", "") or "").lower()
+        form = request.form or {}
+        institute_id = form.get("institute_id")
+        user_id = form.get("user_id") or "System"
+
+        # Existing pre-flight AI credit check
+        from others.ai_credits import check_institute_ai_access
+        has_access, err_msg, err_code = check_institute_ai_access(
+            institute_id=institute_id,
+            user_id=user_id,
+            request_obj=request
+        )
+        if not has_access:
+            return {
+                "status": False,
+                "error": err_msg,
+                "statusMessage": err_msg,
+                "message": err_msg,
+            }, err_code
+
+        image_data_uris = []
+        is_pdf = filename.endswith(".pdf") or "pdf" in (file_obj.content_type or "").lower()
+
+        if is_pdf:
+            import fitz
+            doc = fitz.open(stream=file_bytes, filetype="pdf")
+            for p_idx in range(len(doc)):
+                try:
+                    pix = doc[p_idx].get_pixmap(dpi=150)
+                    b64 = base64.b64encode(pix.tobytes("jpeg")).decode("utf-8")
+                    image_data_uris.append(f"data:image/jpeg;base64,{b64}")
+                except Exception as img_err:
+                    print(f"[scan_paper_structure] Page {p_idx + 1} render warning: {img_err}")
+        else:
+            from PIL import Image
+            import io
+            source_pil_img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+            buf = io.BytesIO()
+            source_pil_img.save(buf, format="JPEG", quality=85)
+            b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+            image_data_uris.append(f"data:image/jpeg;base64,{b64}")
+
+        if not image_data_uris:
+            return {
+                "status": False,
+                "statusMessage": "Could not read pages from the uploaded file.",
+            }, 400
+
+        system_prompt = (
+            "You are an exam paper structure analyzer. "
+            "Do NOT extract full question text or options. "
+            "Inspect all pages and return ONLY valid JSON in this exact shape:\n"
+            "{\n"
+            '  "title": "",\n'
+            '  "total_marks": 0,\n'
+            '  "sections": [\n'
+            "    {\n"
+            '      "name": "Section A",\n'
+            '      "sub_heading": "Answer all questions",\n'
+            '      "question_type": "objective",\n'
+            '      "marks_per_q": 1,\n'
+            '      "question_numbers": ["1", "2", "3"]\n'
+            "    }\n"
+            "  ]\n"
+            "}"
+        )
+
+        user_content = [
+            {"type": "text", "text": "List all sections and every question number in each section."}
+        ]
+        for uri in image_data_uris:
+            user_content.append({"type": "image_url", "image_url": {"url": uri}})
+
+        client = openai_client()
+        response = client.chat_completion(
+            system_message=system_prompt,
+            InputData=user_content,
+            aimodel=1,
+            max_tokens=None,
+            temperature=0.1,
+            timeout=90.0,
+            response_format={"type": "json_object"},
+            user_name=user_id,
+            institute_id=institute_id,
+            feature_name="AI Paper Structure Scan",
+            endpoint="/scan-paper-structure"
+        )
+
+        if response.status_code != 200:
+            err_msg = "Failed to scan question paper structure."
+            try:
+                err_msg = response.json().get("statusMessage") or response.json().get("error") or err_msg
+            except Exception:
+                pass
+            return {"status": False, "statusMessage": err_msg}, response.status_code
+
+        resp_json = response.json()
+        raw_text = resp_json.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+        parsed_data = _parse_llm_json(raw_text)
+        if not parsed_data or not isinstance(parsed_data, dict):
+            return {
+                "status": False,
+                "statusMessage": "Could not detect sections from the uploaded question paper.",
+            }, 500
+
+        usage = resp_json.get("usage") or {}
+        sections = parsed_data.get("sections") or []
+        total_questions = sum(len(s.get("question_numbers") or []) for s in sections)
+
+        return {
+            "status": True,
+            "data": {
+                "title": parsed_data.get("title") or "",
+                "total_marks": parsed_data.get("total_marks") or 0,
+                "sections": sections,
+                "total_questions": total_questions,
+                "usage": {
+                    "prompt_tokens": usage.get("prompt_tokens", 0),
+                    "completion_tokens": usage.get("completion_tokens", 0),
+                    "total_tokens": usage.get("total_tokens", 0),
+                },
+            },
+        }, 200
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {
+            "status": False,
+            "statusMessage": f"Error scanning paper structure: {str(e)}",
+            "error": str(e),
+        }, 500
+    finally:
+        if doc is not None:
+            try:
+                doc.close()
+            except Exception:
+                pass
+
+
 def extract_questions_from_paper(request):
     """
     AI-Based Question Paper Extraction & Automatic Template Generator:
@@ -2541,6 +2706,14 @@ def extract_questions_from_paper(request):
                 + "\n\n".join(pdf_page_texts)[:12000]
             )
 
+        target_questions_raw = form.get("target_questions")
+        if target_questions_raw:
+            user_prompt_text += (
+                "\n\nIMPORTANT BATCH INSTRUCTION: Extract ONLY these specific questions for this batch "
+                "(keeping their exact section name, sub_heading, and question_type), and ignore all other questions:\n"
+                f"{target_questions_raw}"
+            )
+
         user_content.append({
             "type": "text",
             "text": user_prompt_text
@@ -2562,7 +2735,7 @@ def extract_questions_from_paper(request):
             system_message=system_prompt,
             InputData=user_content,
             aimodel=1,
-            max_tokens=8192,
+            max_tokens=None,
             temperature=0.1,
             timeout=120.0,
             response_format={"type": "json_object"},
@@ -2581,8 +2754,10 @@ def extract_questions_from_paper(request):
             return {"status": False, "statusMessage": err_msg}, response.status_code
 
         parsed_data = {}
+        usage_info = {}
         try:
             resp_json = response.json()
+            usage_info = resp_json.get("usage") or {}
             raw_text = resp_json.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
             print("\n" + "=" * 60)
             print("[VISION AI EXTRACTION JSON RESPONSE]:")
@@ -2997,6 +3172,11 @@ def extract_questions_from_paper(request):
                 "total_marks": detected_total,
                 "sections": formatted_sections,
                 "total_questions": total_questions_count,
+                "usage": {
+                    "prompt_tokens": usage_info.get("prompt_tokens", 0),
+                    "completion_tokens": usage_info.get("completion_tokens", 0),
+                    "total_tokens": usage_info.get("total_tokens", 0),
+                },
             }
         }, 200
 

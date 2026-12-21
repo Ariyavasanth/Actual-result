@@ -30,6 +30,30 @@ import { MathService } from '../../services/math.service';
       :host ::ng-deep .katex-error {
         color: #ef4444;
       }
+      :host ::ng-deep .paper-code-block {
+        display: block;
+        margin: 6px 0;
+        padding: 8px 11px;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-left: 3px solid #6366f1;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.45;
+        color: #0f172a;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      :host ::ng-deep .paper-inline-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.9em;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 1px 4px;
+        color: #0f172a;
+      }
     `,
   ],
 })

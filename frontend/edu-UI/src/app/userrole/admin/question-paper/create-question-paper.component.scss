@@ -1066,6 +1066,34 @@
     display: flex;
     flex-direction: column;
     gap: 20px;
+    max-height: calc(100vh - 104px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    &::-webkit-scrollbar {
+        width: 6px;
+    }
+    &::-webkit-scrollbar-button {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    &::-webkit-scrollbar-track {
+        background: transparent;
+        margin: 10px 0;
+    }
+    &::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 3px;
+        &:hover {
+            background: #94a3b8;
+        }
+    }
+
+    @media (max-width: 1100px) {
+        max-height: none;
+        overflow-y: visible;
+    }
 
     .sidebar-title {
         margin: 0;
@@ -1833,6 +1861,13 @@
                 line-height: 1.35;
                 white-space: pre-line;
                 word-break: break-word;
+
+                .paper-q-contd {
+                    font-size: 12px;
+                    color: #64748b;
+                    font-style: italic;
+                    margin-right: 4px;
+                }
 
                 ::ng-deep .paper-data-table,
                 .paper-data-table {
@@ -3703,14 +3738,58 @@
                 line-height: 1.4;
             }
 
+            .progress-stats-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                width: 100%;
+                max-width: 420px;
+                margin-bottom: 8px;
+
+                .progress-count-label {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 7px;
+                    font-size: 12.5px;
+                    color: #4c1d95;
+                    font-weight: 500;
+
+                    strong {
+                        font-weight: 700;
+                        color: #1e1b4b;
+                    }
+
+                    .live-dot {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 50%;
+                        background: #7c3aed;
+                        box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.55);
+                        animation: liveDotPulse 1.5s infinite;
+                    }
+                }
+
+                .progress-percent-badge {
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: #6d28d9;
+                    background: #ede9fe;
+                    border: 1px solid #ddd6fe;
+                    padding: 2px 9px;
+                    border-radius: 999px;
+                    transition: transform 0.25s ease;
+                }
+            }
+
             .loading-progress-track {
                 width: 100%;
-                max-width: 380px;
-                height: 4px;
+                max-width: 420px;
+                height: 8px;
                 background: #e9d5ff;
                 border-radius: 999px;
                 overflow: hidden;
                 margin-bottom: 18px;
+                position: relative;
 
                 .loading-progress-bar {
                     height: 100%;
@@ -3718,28 +3797,58 @@
                     background: linear-gradient(90deg, #9333ea, #6366f1);
                     border-radius: 999px;
                     animation: indeterminateProgressBar 1.8s infinite ease-in-out;
+
+                    &.determinate {
+                        width: 0%;
+                        animation: none;
+                        position: relative;
+                        overflow: hidden;
+                        background: linear-gradient(90deg, #7c3aed 0%, #6366f1 55%, #8b5cf6 100%);
+                        transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+
+                        &::after {
+                            content: '';
+                            position: absolute;
+                            inset: 0;
+                            background: linear-gradient(
+                                90deg,
+                                rgba(255, 255, 255, 0) 0%,
+                                rgba(255, 255, 255, 0.42) 50%,
+                                rgba(255, 255, 255, 0) 100%
+                            );
+                            animation: progressShimmer 1.5s infinite linear;
+                        }
+
+                        &.initial-pulse {
+                            animation: initialBarBreath 1.6s ease-in-out infinite;
+                        }
+                    }
                 }
             }
 
-            .generation-steps-box {
+            .generation-sections-box {
                 display: flex;
                 flex-direction: column;
                 gap: 8px;
                 width: 100%;
                 max-width: 420px;
+                max-height: 195px;
+                overflow-y: auto;
+                padding-right: 2px;
 
-                .gen-step-item {
+                .gen-section-item {
                     display: flex;
                     align-items: center;
-                    gap: 12px;
+                    gap: 11px;
                     background: #ffffff;
                     border: 1px solid #e9d5ff;
                     border-radius: 10px;
-                    padding: 10px 14px;
+                    padding: 9px 12px;
                     text-align: left;
-                    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+                    transition: all 0.3s ease;
 
-                    .step-icon-badge {
+                    .sec-status-badge {
                         width: 28px;
                         height: 28px;
                         border-radius: 50%;
@@ -3748,30 +3857,106 @@
                         align-items: center;
                         justify-content: center;
                         flex-shrink: 0;
+                        transition: background 0.3s ease;
 
-                        .rotating-icon {
+                        mat-icon {
                             font-size: 16px;
                             width: 16px;
                             height: 16px;
+                        }
+
+                        .rotating-icon {
                             color: #7c3aed;
-                            animation: spin 1.5s infinite linear;
+                            animation: spin 1.4s infinite linear;
+                        }
+
+                        .done-icon {
+                            color: #16a34a;
+                            animation: popInCheck 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+                        }
+
+                        .pending-icon {
+                            color: #94a3b8;
                         }
                     }
 
-                    .step-text-wrap {
+                    .sec-info-wrap {
                         display: flex;
                         flex-direction: column;
-                        gap: 2px;
+                        gap: 1px;
+                        flex: 1;
+                        min-width: 0;
 
-                        .step-primary {
+                        .sec-name {
                             font-size: 13px;
                             font-weight: 600;
                             color: #1e293b;
+                            white-space: nowrap;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
                         }
 
-                        .step-secondary {
-                            font-size: 11.5px;
+                        .sec-subtext {
+                            font-size: 11px;
                             color: #64748b;
+
+                            &.active-text {
+                                color: #7c3aed;
+                                font-weight: 500;
+                            }
+                        }
+                    }
+
+                    .sec-count-pill {
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        color: #475569;
+                        background: #f1f5f9;
+                        padding: 3px 9px;
+                        border-radius: 999px;
+                        flex-shrink: 0;
+                        transition: all 0.3s ease;
+                    }
+
+                    &.is-active {
+                        border-color: #a855f7;
+                        background: #fdfaff;
+                        box-shadow: 0 4px 12px rgba(124, 58, 237, 0.12);
+
+                        .sec-count-pill {
+                            background: #ede9fe;
+                            color: #6d28d9;
+                        }
+                    }
+
+                    &.is-done {
+                        border-color: #bbf7d0;
+                        background: #f0fdf4;
+
+                        .sec-status-badge {
+                            background: #dcfce7;
+                        }
+
+                        .sec-name {
+                            color: #14532d;
+                        }
+
+                        .sec-subtext {
+                            color: #16a34a;
+                            font-weight: 500;
+                        }
+
+                        .sec-count-pill {
+                            background: #dcfce7;
+                            color: #15803d;
+                        }
+                    }
+
+                    &.is-pending {
+                        opacity: 0.72;
+
+                        .sec-status-badge {
+                            background: #f1f5f9;
                         }
                     }
                 }
@@ -3932,6 +4117,27 @@
     0% { transform: translateX(-100%); }
     50% { transform: translateX(120%); }
     100% { transform: translateX(250%); }
+}
+
+@keyframes liveDotPulse {
+    0% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.55); }
+    70% { box-shadow: 0 0 0 6px rgba(124, 58, 237, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0); }
+}
+
+@keyframes progressShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+}
+
+@keyframes initialBarBreath {
+    0%, 100% { opacity: 0.75; }
+    50% { opacity: 1; }
+}
+
+@keyframes popInCheck {
+    0% { transform: scale(0.4); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
 }
 
 .answer-key-dialog {
@@ -4496,14 +4702,58 @@
                 line-height: 1.4;
             }
 
+            .progress-stats-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                width: 100%;
+                max-width: 420px;
+                margin-bottom: 8px;
+
+                .progress-count-label {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 7px;
+                    font-size: 12.5px;
+                    color: #4c1d95;
+                    font-weight: 500;
+
+                    strong {
+                        font-weight: 700;
+                        color: #1e1b4b;
+                    }
+
+                    .live-dot {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 50%;
+                        background: #7c3aed;
+                        box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.55);
+                        animation: liveDotPulse 1.5s infinite;
+                    }
+                }
+
+                .progress-percent-badge {
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: #6d28d9;
+                    background: #ede9fe;
+                    border: 1px solid #ddd6fe;
+                    padding: 2px 9px;
+                    border-radius: 999px;
+                    transition: transform 0.25s ease;
+                }
+            }
+
             .loading-progress-track {
                 width: 100%;
-                max-width: 380px;
-                height: 4px;
+                max-width: 420px;
+                height: 8px;
                 background: #e9d5ff;
                 border-radius: 999px;
                 overflow: hidden;
                 margin-bottom: 18px;
+                position: relative;
 
                 .loading-progress-bar {
                     height: 100%;
@@ -4511,28 +4761,58 @@
                     background: linear-gradient(90deg, #9333ea, #6366f1);
                     border-radius: 999px;
                     animation: indeterminateProgressBar 1.8s infinite ease-in-out;
+
+                    &.determinate {
+                        width: 0%;
+                        animation: none;
+                        position: relative;
+                        overflow: hidden;
+                        background: linear-gradient(90deg, #7c3aed 0%, #6366f1 55%, #8b5cf6 100%);
+                        transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+
+                        &::after {
+                            content: '';
+                            position: absolute;
+                            inset: 0;
+                            background: linear-gradient(
+                                90deg,
+                                rgba(255, 255, 255, 0) 0%,
+                                rgba(255, 255, 255, 0.42) 50%,
+                                rgba(255, 255, 255, 0) 100%
+                            );
+                            animation: progressShimmer 1.5s infinite linear;
+                        }
+
+                        &.initial-pulse {
+                            animation: initialBarBreath 1.6s ease-in-out infinite;
+                        }
+                    }
                 }
             }
 
-            .generation-steps-box {
+            .generation-sections-box {
                 display: flex;
                 flex-direction: column;
                 gap: 8px;
                 width: 100%;
                 max-width: 420px;
+                max-height: 195px;
+                overflow-y: auto;
+                padding-right: 2px;
 
-                .gen-step-item {
+                .gen-section-item {
                     display: flex;
                     align-items: center;
-                    gap: 12px;
+                    gap: 11px;
                     background: #ffffff;
                     border: 1px solid #e9d5ff;
                     border-radius: 10px;
-                    padding: 10px 14px;
+                    padding: 9px 12px;
                     text-align: left;
-                    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+                    transition: all 0.3s ease;
 
-                    .step-icon-badge {
+                    .sec-status-badge {
                         width: 28px;
                         height: 28px;
                         border-radius: 50%;
@@ -4541,30 +4821,106 @@
                         align-items: center;
                         justify-content: center;
                         flex-shrink: 0;
+                        transition: background 0.3s ease;
 
-                        .rotating-icon {
+                        mat-icon {
                             font-size: 16px;
                             width: 16px;
                             height: 16px;
+                        }
+
+                        .rotating-icon {
                             color: #7c3aed;
-                            animation: spin 1.5s infinite linear;
+                            animation: spin 1.4s infinite linear;
+                        }
+
+                        .done-icon {
+                            color: #16a34a;
+                            animation: popInCheck 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+                        }
+
+                        .pending-icon {
+                            color: #94a3b8;
                         }
                     }
 
-                    .step-text-wrap {
+                    .sec-info-wrap {
                         display: flex;
                         flex-direction: column;
-                        gap: 2px;
+                        gap: 1px;
+                        flex: 1;
+                        min-width: 0;
 
-                        .step-primary {
+                        .sec-name {
                             font-size: 13px;
                             font-weight: 600;
                             color: #1e293b;
+                            white-space: nowrap;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
                         }
 
-                        .step-secondary {
-                            font-size: 11.5px;
+                        .sec-subtext {
+                            font-size: 11px;
                             color: #64748b;
+
+                            &.active-text {
+                                color: #7c3aed;
+                                font-weight: 500;
+                            }
+                        }
+                    }
+
+                    .sec-count-pill {
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        color: #475569;
+                        background: #f1f5f9;
+                        padding: 3px 9px;
+                        border-radius: 999px;
+                        flex-shrink: 0;
+                        transition: all 0.3s ease;
+                    }
+
+                    &.is-active {
+                        border-color: #a855f7;
+                        background: #fdfaff;
+                        box-shadow: 0 4px 12px rgba(124, 58, 237, 0.12);
+
+                        .sec-count-pill {
+                            background: #ede9fe;
+                            color: #6d28d9;
+                        }
+                    }
+
+                    &.is-done {
+                        border-color: #bbf7d0;
+                        background: #f0fdf4;
+
+                        .sec-status-badge {
+                            background: #dcfce7;
+                        }
+
+                        .sec-name {
+                            color: #14532d;
+                        }
+
+                        .sec-subtext {
+                            color: #16a34a;
+                            font-weight: 500;
+                        }
+
+                        .sec-count-pill {
+                            background: #dcfce7;
+                            color: #15803d;
+                        }
+                    }
+
+                    &.is-pending {
+                        opacity: 0.72;
+
+                        .sec-status-badge {
+                            background: #f1f5f9;
                         }
                     }
                 }
@@ -4878,14 +5234,58 @@
                 line-height: 1.4;
             }
 
+            .progress-stats-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                width: 100%;
+                max-width: 420px;
+                margin-bottom: 8px;
+
+                .progress-count-label {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 7px;
+                    font-size: 12.5px;
+                    color: #4c1d95;
+                    font-weight: 500;
+
+                    strong {
+                        font-weight: 700;
+                        color: #1e1b4b;
+                    }
+
+                    .live-dot {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 50%;
+                        background: #7c3aed;
+                        box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.55);
+                        animation: liveDotPulse 1.5s infinite;
+                    }
+                }
+
+                .progress-percent-badge {
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: #6d28d9;
+                    background: #ede9fe;
+                    border: 1px solid #ddd6fe;
+                    padding: 2px 9px;
+                    border-radius: 999px;
+                    transition: transform 0.25s ease;
+                }
+            }
+
             .loading-progress-track {
                 width: 100%;
-                max-width: 380px;
-                height: 4px;
+                max-width: 420px;
+                height: 8px;
                 background: #e9d5ff;
                 border-radius: 999px;
                 overflow: hidden;
                 margin-bottom: 18px;
+                position: relative;
 
                 .loading-progress-bar {
                     height: 100%;
@@ -4893,28 +5293,58 @@
                     background: linear-gradient(90deg, #9333ea, #6366f1);
                     border-radius: 999px;
                     animation: indeterminateProgressBar 1.8s infinite ease-in-out;
+
+                    &.determinate {
+                        width: 0%;
+                        animation: none;
+                        position: relative;
+                        overflow: hidden;
+                        background: linear-gradient(90deg, #7c3aed 0%, #6366f1 55%, #8b5cf6 100%);
+                        transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+
+                        &::after {
+                            content: '';
+                            position: absolute;
+                            inset: 0;
+                            background: linear-gradient(
+                                90deg,
+                                rgba(255, 255, 255, 0) 0%,
+                                rgba(255, 255, 255, 0.42) 50%,
+                                rgba(255, 255, 255, 0) 100%
+                            );
+                            animation: progressShimmer 1.5s infinite linear;
+                        }
+
+                        &.initial-pulse {
+                            animation: initialBarBreath 1.6s ease-in-out infinite;
+                        }
+                    }
                 }
             }
 
-            .generation-steps-box {
+            .generation-sections-box {
                 display: flex;
                 flex-direction: column;
                 gap: 8px;
                 width: 100%;
                 max-width: 420px;
+                max-height: 195px;
+                overflow-y: auto;
+                padding-right: 2px;
 
-                .gen-step-item {
+                .gen-section-item {
                     display: flex;
                     align-items: center;
-                    gap: 12px;
+                    gap: 11px;
                     background: #ffffff;
                     border: 1px solid #e9d5ff;
                     border-radius: 10px;
-                    padding: 10px 14px;
+                    padding: 9px 12px;
                     text-align: left;
-                    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+                    transition: all 0.3s ease;
 
-                    .step-icon-badge {
+                    .sec-status-badge {
                         width: 28px;
                         height: 28px;
                         border-radius: 50%;
@@ -4923,30 +5353,106 @@
                         align-items: center;
                         justify-content: center;
                         flex-shrink: 0;
+                        transition: background 0.3s ease;
 
-                        .rotating-icon {
+                        mat-icon {
                             font-size: 16px;
                             width: 16px;
                             height: 16px;
+                        }
+
+                        .rotating-icon {
                             color: #7c3aed;
-                            animation: spin 1.5s infinite linear;
+                            animation: spin 1.4s infinite linear;
+                        }
+
+                        .done-icon {
+                            color: #16a34a;
+                            animation: popInCheck 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+                        }
+
+                        .pending-icon {
+                            color: #94a3b8;
                         }
                     }
 
-                    .step-text-wrap {
+                    .sec-info-wrap {
                         display: flex;
                         flex-direction: column;
-                        gap: 2px;
+                        gap: 1px;
+                        flex: 1;
+                        min-width: 0;
 
-                        .step-primary {
+                        .sec-name {
                             font-size: 13px;
                             font-weight: 600;
                             color: #1e293b;
+                            white-space: nowrap;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
                         }
 
-                        .step-secondary {
-                            font-size: 11.5px;
+                        .sec-subtext {
+                            font-size: 11px;
                             color: #64748b;
+
+                            &.active-text {
+                                color: #7c3aed;
+                                font-weight: 500;
+                            }
+                        }
+                    }
+
+                    .sec-count-pill {
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        color: #475569;
+                        background: #f1f5f9;
+                        padding: 3px 9px;
+                        border-radius: 999px;
+                        flex-shrink: 0;
+                        transition: all 0.3s ease;
+                    }
+
+                    &.is-active {
+                        border-color: #a855f7;
+                        background: #fdfaff;
+                        box-shadow: 0 4px 12px rgba(124, 58, 237, 0.12);
+
+                        .sec-count-pill {
+                            background: #ede9fe;
+                            color: #6d28d9;
+                        }
+                    }
+
+                    &.is-done {
+                        border-color: #bbf7d0;
+                        background: #f0fdf4;
+
+                        .sec-status-badge {
+                            background: #dcfce7;
+                        }
+
+                        .sec-name {
+                            color: #14532d;
+                        }
+
+                        .sec-subtext {
+                            color: #16a34a;
+                            font-weight: 500;
+                        }
+
+                        .sec-count-pill {
+                            background: #dcfce7;
+                            color: #15803d;
+                        }
+                    }
+
+                    &.is-pending {
+                        opacity: 0.72;
+
+                        .sec-status-badge {
+                            background: #f1f5f9;
                         }
                     }
                 }

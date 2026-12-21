@@ -995,15 +995,18 @@
 
                                 <!-- Question Item -->
                                 <div class="paper-question-item" *ngIf="item.type === 'question' && item.question">
-                                    <div class="paper-q-header">
+                                    <div class="paper-q-header" *ngIf="!item.hideQuestionHeader">
                                         <span class="paper-q-num">{{ item.globalQuestionIndex }}.</span>
-                                        <span class="paper-q-text"><app-math-render [text]="item.question.question"></app-math-render></span>
-                                        <span class="paper-q-marks">[{{ item.question.marks || 1 }}]</span>
+                                        <span class="paper-q-text">
+                                            <em class="paper-q-contd" *ngIf="item.isQuestionContinuation">(continued) </em>
+                                            <app-math-render [text]="item.questionTextOverride !== undefined ? item.questionTextOverride : item.question.question"></app-math-render>
+                                        </span>
+                                        <span class="paper-q-marks" *ngIf="!item.isQuestionContinuation">[{{ item.question.marks || 1 }}]</span>
                                     </div>
-                                    <div class="paper-q-media" *ngIf="getQuestionImageUrl(item.question) && !hasEmbeddedImage(item.question.question)">
+                                    <div class="paper-q-media" *ngIf="!item.hideQuestionMedia && getQuestionImageUrl(item.question) && !hasEmbeddedImage(item.question.question)">
                                         <img [src]="getQuestionImageUrl(item.question)" alt="Question Image" class="paper-question-image" />
                                     </div>
-                                    <div class="paper-q-options-grid" *ngIf="item.question.options && item.question.options.length > 0 && !isDescriptiveQuestion(item.question, item.sectionIndex)">
+                                    <div class="paper-q-options-grid" *ngIf="!item.hideOptions && item.question.options && item.question.options.length > 0 && !isDescriptiveQuestion(item.question, item.sectionIndex)">
                                         <div class="paper-q-option" *ngFor="let opt of item.question.options; let optIdx = index">
                                             <app-math-render [text]="formatOptionText(opt, optIdx)"></app-math-render>
                                         </div>
@@ -1101,18 +1104,21 @@
 
                                 <!-- Question Item with Answer -->
                                 <div class="paper-question-item" *ngIf="item.type === 'question' && item.question">
-                                    <div class="paper-q-header">
+                                    <div class="paper-q-header" *ngIf="!item.hideQuestionHeader">
                                         <span class="paper-q-num">{{ item.globalQuestionIndex }}.</span>
-                                        <span class="paper-q-text"><app-math-render [text]="item.question.question"></app-math-render></span>
-                                        <span class="paper-q-marks">[{{ item.question.marks || 1 }}]</span>
+                                        <span class="paper-q-text">
+                                            <em class="paper-q-contd" *ngIf="item.isQuestionContinuation">(continued) </em>
+                                            <app-math-render [text]="item.questionTextOverride !== undefined ? item.questionTextOverride : item.question.question"></app-math-render>
+                                        </span>
+                                        <span class="paper-q-marks" *ngIf="!item.isQuestionContinuation">[{{ item.question.marks || 1 }}]</span>
                                     </div>
-                                    <div class="paper-q-media" *ngIf="getQuestionImageUrl(item.question) && !hasEmbeddedImage(item.question.question)">
+                                    <div class="paper-q-media" *ngIf="!item.hideQuestionMedia && getQuestionImageUrl(item.question) && !hasEmbeddedImage(item.question.question)">
                                         <img [src]="getQuestionImageUrl(item.question)" alt="Question Image" class="paper-question-image" />
                                     </div>
-                                    <div class="paper-q-answer">
-                                        <span class="ans-badge">Ans:</span>
-                                        <span class="ans-value" *ngIf="getCorrectAnswerText(item.question, item.sectionIndex)"><app-math-render [text]="getCorrectAnswerText(item.question, item.sectionIndex)"></app-math-render></span>
-                                        <em class="no-answer" *ngIf="!getCorrectAnswerText(item.question, item.sectionIndex)">Answer not set yet</em>
+                                    <div class="paper-q-answer" *ngIf="!item.hideAnswer">
+                                        <span class="ans-badge">{{ item.isAnswerContinuation ? ('Q' + item.globalQuestionIndex + ' Ans (contd.):') : 'Ans:' }}</span>
+                                        <span class="ans-value" *ngIf="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"><app-math-render [text]="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"></app-math-render></span>
+                                        <em class="no-answer" *ngIf="!(item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex))">Answer not set yet</em>
                                     </div>
                                 </div>
                             </ng-container>
@@ -1216,7 +1222,7 @@
                 <!-- Question Statement -->
                 <div class="form-group">
                     <label class="field-label">Question Text / Statement <span class="req">*</span></label>
-                    <textarea class="qp-textarea" [(ngModel)]="editQText" rows="4" placeholder="Enter question statement, table markdown, or formula..."></textarea>
+                    <textarea class="qp-textarea" [(ngModel)]="editQText" cdkTextareaAutosize cdkAutosizeMinRows="4" cdkAutosizeMaxRows="15" placeholder="Enter question statement, table markdown, or formula..."></textarea>
                 </div>
 
                 <!-- Marks & Type Row -->
@@ -1288,7 +1294,7 @@
                         <mat-icon style="font-size: 16px; width: 16px; height: 16px; vertical-align: middle; margin-right: 4px; color: #16a34a;">check_circle</mat-icon>
                         <span>{{ (editQType === 'choose' || (editQOptions && editQOptions.length > 0)) ? 'Correct Answer / Selected Option' : 'Answer / Model Solution' }}</span>
                     </label>
-                    <textarea class="qp-textarea" [(ngModel)]="editQAnswer" rows="3" placeholder="Enter the correct answer, selected option text, or model solution..."></textarea>
+                    <textarea class="qp-textarea" [(ngModel)]="editQAnswer" cdkTextareaAutosize cdkAutosizeMinRows="3" cdkAutosizeMaxRows="18" placeholder="Enter the correct answer, selected option text, or model solution..."></textarea>
                     <span class="upload-hint" *ngIf="editQType === 'choose' || (editQOptions && editQOptions.length > 0)">
                         Tip: You can paste the option text or write the model answer explanation here.
                     </span>
@@ -1620,11 +1626,12 @@
                     </div>
                 </div>
 
-                <!-- Dropzone / File Picker -->
+                <!-- Dropzone / File Picker / Loading Card -->
                 <div class="upload-dropzone"
                     [class.dragging]="uploadPaperDragging"
                     [class.has-file]="uploadPaperFile"
                     [class.loading]="uploadPaperLoading"
+                    [ngStyle]="uploadPaperLoading ? {'border': 'none', 'background': 'transparent', 'padding': '0', 'min-height': '0'} : null"
                     (dragover)="onPaperFileDragOver($event)"
                     (dragleave)="onPaperFileDragLeave($event)"
                     (drop)="onPaperFileDrop($event)">
@@ -1654,25 +1661,59 @@
                         </button>
                     </div>
 
-                    <!-- Loading / AI extraction progress view -->
-                    <div class="upload-loading-view" *ngIf="uploadPaperLoading">
-                        <div class="ai-processing-spinner">
-                            <mat-icon class="spin-icon">auto_awesome</mat-icon>
+                    <!-- Loading / AI extraction progress view (inside upload-dropzone so SCSS applies, with outer dropzone border/padding cleared) -->
+                    <div class="ai-generate-loading-card" style="width: 100%; box-sizing: border-box;" *ngIf="uploadPaperLoading">
+                        <div class="ai-pulse-spinner-wrap">
+                            <div class="pulse-ring ring-1"></div>
+                            <div class="pulse-ring ring-2"></div>
+                            <div class="spinner-core">
+                                <mat-icon class="core-icon">auto_awesome</mat-icon>
+                            </div>
                         </div>
-                        <h4>AI is analyzing question paper...</h4>
-                        <p class="loading-step-msg">{{ uploadPaperProgressStep }}</p>
-                        <div class="progress-steps-list">
-                            <div class="step-line active">
-                                <mat-icon>sync</mat-icon>
-                                <span>Scanning pages &amp; recognizing document questions</span>
+                        <h4 class="loading-title">
+                            {{ uploadPaperTotalQuestions === 0 ? 'AI is scanning question paper...' : 'AI is extracting questions...' }}
+                        </h4>
+                        <p class="loading-subtitle">
+                            {{ uploadPaperTotalQuestions === 0 ? 'Detecting sections & structure of the question paper...' : uploadPaperProgressStep }}
+                        </p>
+
+                        <!-- Live Question Count & Percentage -->
+                        <div class="progress-stats-row" *ngIf="uploadPaperTotalQuestions > 0">
+                            <span class="progress-count-label">
+                                <span class="live-dot"></span>
+                                <strong>{{ uploadPaperCompletedQuestions }}</strong> of <strong>{{ uploadPaperTotalQuestions }}</strong> questions extracted
+                            </span>
+                            <span class="progress-percent-badge">{{ uploadPaperPercent }}%</span>
+                        </div>
+
+                        <div class="loading-progress-track determinate" *ngIf="uploadPaperTotalQuestions > 0">
+                            <div class="loading-progress-bar determinate"
+                                 [class.initial-pulse]="uploadPaperPercent === 0"
+                                 [style.width.%]="uploadPaperPercent">
                             </div>
-                            <div class="step-line active">
-                                <mat-icon>sync</mat-icon>
-                                <span>Detecting question numbers, sub-questions &amp; mark allocations</span>
-                            </div>
-                            <div class="step-line active">
-                                <mat-icon>sync</mat-icon>
-                                <span>Structuring into 1M, 2M, 5M &amp; descriptive sections</span>
+                        </div>
+
+                        <!-- Section-by-Section Live Progress -->
+                        <div class="generation-sections-box" *ngIf="uploadPaperSectionProgress.length">
+                            <div class="gen-section-item"
+                                 *ngFor="let sec of uploadPaperSectionProgress"
+                                 [class.is-done]="sec.status === 'done'"
+                                 [class.is-active]="sec.status === 'in_progress'"
+                                 [class.is-pending]="sec.status === 'pending'">
+                                <div class="sec-status-badge">
+                                    <mat-icon *ngIf="sec.status === 'done'" class="done-icon">check_circle</mat-icon>
+                                    <mat-icon *ngIf="sec.status === 'in_progress'" class="rotating-icon">sync</mat-icon>
+                                    <mat-icon *ngIf="sec.status === 'pending'" class="pending-icon">schedule</mat-icon>
+                                </div>
+                                <div class="sec-info-wrap">
+                                    <span class="sec-name">{{ sec.name }}</span>
+                                    <span class="sec-subtext" *ngIf="sec.status === 'done'">Completed</span>
+                                    <span class="sec-subtext active-text" *ngIf="sec.status === 'in_progress'">Extracting questions...</span>
+                                    <span class="sec-subtext" *ngIf="sec.status === 'pending'">Waiting in queue</span>
+                                </div>
+                                <div class="sec-count-pill">
+                                    <span>{{ sec.completed }} / {{ sec.total }}</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1874,13 +1915,13 @@
                     <!-- Optional AI Answer Parameters -->
                     <div class="generate-params-card" *ngIf="!generateAnswersLoading">
                         <div class="ak-params-header">
-                            <span class="ak-params-title">Optional Answer Generation Context</span>
+                            <span class="ak-params-title">Answer Generation Context</span>
                             <span class="ak-params-hint">Guide answer depth, audience, or attach reference material</span>
                         </div>
 
                         <mat-form-field appearance="outline" class="ak-field-full">
                             <mat-label>Subject or Chapter title</mat-label>
-                            <input matInput type="text" [(ngModel)]="generateAnsTopic" placeholder="e.g. Data Structures - Trees & Graphs" />
+                            <input matInput type="text" [(ngModel)]="generateAnsTopic" [readonly]="true" placeholder="Selected from Subject dropdown" />
                         </mat-form-field>
 
                         <div class="ak-context-grid">
@@ -1901,7 +1942,7 @@
 
                             <mat-form-field appearance="outline">
                                 <mat-label>Complexity</mat-label>
-                                <mat-select [(ngModel)]="generateAnsComplexity">
+                                <mat-select [(ngModel)]="generateAnsComplexity" required>
                                     <mat-option value="">Select complexity</mat-option>
                                     <mat-option *ngFor="let c of generateAnsComplexityLevels" [value]="c.value">{{ c.label }}</mat-option>
                                 </mat-select>
@@ -1910,7 +1951,7 @@
 
                         <mat-form-field appearance="outline" class="ak-field-full">
                             <mat-label>Additional Context</mat-label>
-                            <textarea matInput rows="2" [(ngModel)]="generateAnsAdditionalContext" placeholder="Any specific rubric, marking style, or instructions the AI should follow?"></textarea>
+                            <textarea matInput rows="2" [(ngModel)]="generateAnsAdditionalContext" required placeholder="Any specific rubric, marking style, or instructions the AI should follow?"></textarea>
                         </mat-form-field>
 
                         <!-- Source Material -->
@@ -1971,28 +2012,43 @@
                         </div>
                         <h4 class="loading-title">AI is generating answers...</h4>
                         <p class="loading-subtitle">{{ generateAnswersProgressStep || 'Analyzing test paper questions and drafting model solutions...' }}</p>
-                        
-                        <div class="loading-progress-track">
-                            <div class="loading-progress-bar"></div>
+
+                        <!-- Live Question Count & Percentage -->
+                        <div class="progress-stats-row">
+                            <span class="progress-count-label">
+                                <span class="live-dot"></span>
+                                <strong>{{ generateAnswersCompletedQuestions }}</strong> of <strong>{{ generateAnswersTotalQuestions }}</strong> questions ready
+                            </span>
+                            <span class="progress-percent-badge">{{ generateAnswersPercent }}%</span>
                         </div>
 
-                        <div class="generation-steps-box">
-                            <div class="gen-step-item in-progress">
-                                <div class="step-icon-badge">
-                                    <mat-icon class="rotating-icon">sync</mat-icon>
-                                </div>
-                                <div class="step-text-wrap">
-                                    <span class="step-primary">Evaluating Questions</span>
-                                    <span class="step-secondary">Analyzing multiple-choice and descriptive questions</span>
-                                </div>
+                        <div class="loading-progress-track determinate">
+                            <div class="loading-progress-bar determinate"
+                                 [class.initial-pulse]="generateAnswersPercent === 0"
+                                 [style.width.%]="generateAnswersPercent === 0 ? 12 : generateAnswersPercent">
                             </div>
-                            <div class="gen-step-item in-progress">
-                                <div class="step-icon-badge">
-                                    <mat-icon class="rotating-icon">sync</mat-icon>
+                        </div>
+
+                        <!-- Section-by-Section Live Progress -->
+                        <div class="generation-sections-box" *ngIf="generateAnswersSectionProgress.length">
+                            <div class="gen-section-item"
+                                 *ngFor="let sec of generateAnswersSectionProgress"
+                                 [class.is-done]="sec.status === 'done'"
+                                 [class.is-active]="sec.status === 'in_progress'"
+                                 [class.is-pending]="sec.status === 'pending'">
+                                <div class="sec-status-badge">
+                                    <mat-icon *ngIf="sec.status === 'done'" class="done-icon">check_circle</mat-icon>
+                                    <mat-icon *ngIf="sec.status === 'in_progress'" class="rotating-icon">sync</mat-icon>
+                                    <mat-icon *ngIf="sec.status === 'pending'" class="pending-icon">schedule</mat-icon>
                                 </div>
-                                <div class="step-text-wrap">
-                                    <span class="step-primary">Formulating Solutions</span>
-                                    <span class="step-secondary">Drafting model answers and solutions</span>
+                                <div class="sec-info-wrap">
+                                    <span class="sec-name">{{ sec.name }}</span>
+                                    <span class="sec-subtext" *ngIf="sec.status === 'done'">Completed</span>
+                                    <span class="sec-subtext active-text" *ngIf="sec.status === 'in_progress'">Generating solutions...</span>
+                                    <span class="sec-subtext" *ngIf="sec.status === 'pending'">Waiting in queue</span>
+                                </div>
+                                <div class="sec-count-pill">
+                                    <span>{{ sec.completed }} / {{ sec.total }}</span>
                                 </div>
                             </div>
                         </div>
@@ -2057,7 +2113,7 @@
                             <!-- Answer Text / Model Solution (Visible ONLY for Descriptive Questions) -->
                             <div class="ak-review-answer-section" *ngIf="!item.options || item.options.length === 0">
                                 <span class="ak-field-tag">Model Answer / Solution:</span>
-                                <textarea class="qp-textarea ak-ans-textarea" [(ngModel)]="item.answer" rows="3"
+                                <textarea class="qp-textarea ak-ans-textarea" [(ngModel)]="item.answer" cdkTextareaAutosize cdkAutosizeMinRows="3" cdkAutosizeMaxRows="18"
                                     placeholder="Enter or refine the model solution..."></textarea>
                             </div>
 
@@ -2097,7 +2153,7 @@
                     </button>
                 </ng-container>
                 <ng-container *ngIf="answerKeyModalStep === 'generate'">
-                    <button class="btn-modal-confirm btn-generate-confirm" type="button" (click)="startAIGenerateAnswers()" [disabled]="generateAnswersLoading">
+                    <button class="btn-modal-confirm btn-generate-confirm" type="button" (click)="startAIGenerateAnswers()" [disabled]="generateAnswersLoading || !generateAnsComplexity || !generateAnsAdditionalContext?.trim()">
                         <mat-icon>auto_awesome</mat-icon>
                         <span>{{ generateAnswersLoading ? 'Generating Answers...' : 'Generate Answers' }}</span>
                     </button>
