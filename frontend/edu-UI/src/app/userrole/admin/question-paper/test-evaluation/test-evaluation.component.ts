@@ -1854,8 +1854,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       const matchedBy = (isDbEvaluated || status !== 'Not Evaluated') ? undefined : (matchedBulk?.matchedBy || undefined);
       const isMatched = !!matchedBulk;
       const pagesInfo = pCount > 0
-        ? `${pCount} of ${pCount} pages`
-        : (matchedBulk?.pagesInfo || '0 of 0 pages');
+        ? this.formatPagesInfo(pCount)
+        : (matchedBulk?.pagesInfo || this.formatPagesInfo(0));
 
 
       const isEvaluated = isDbEvaluated;
@@ -2037,7 +2037,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
                   matchedBy: seg.matched_by || (foundStudent ? 'Restored from cloud' : 'No student matched'),
                   isMatched: isMatched,
                   isScanning: false,
-                  pagesInfo: `${seg.total_pages} of ${seg.total_pages} pages`,
+                  pagesInfo: this.formatPagesInfo(seg.total_pages),
                   isPageWarning: false,
                   aiStatus: 'Waiting',
                   evaluation: 'Ready for evaluation',
@@ -2328,7 +2328,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.isSplittingPdf || this.isScanningBulkFiles) {
       return true;
     }
-    const hasPages = !!student.pagesInfo && student.pagesInfo !== '0 of 0 pages';
+    const hasPages = this.hasPagesInfo(student.pagesInfo);
     return !(student.isUploaded || student.rawFile || student.splitSegment || hasPages);
   }
 
@@ -2647,7 +2647,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           student.isQueued = false;
           student.isUploaded = true;
           const pagesCount = data.data?.total_pages || data.data?.pages?.length || 1;
-          student.pagesInfo = `${pagesCount} of ${pagesCount} pages`;
+          student.pagesInfo = this.formatPagesInfo(pagesCount);
           student.status = finalStatus;
           student.matchedFile = undefined;
           student.splitSegment = undefined;
@@ -2783,7 +2783,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       }
       const pCount = (this.evaluationDetails.pages || []).length;
       if (pCount > 0) {
-        this.evaluatingStudent.pagesInfo = `${pCount} of ${pCount} pages`;
+        this.evaluatingStudent.pagesInfo = this.formatPagesInfo(pCount);
         this.evaluatingStudent.isUploaded = true;
       }
       // Sync to allPublishedExams in-memory cache so table filters preserve the new score
@@ -2920,7 +2920,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             targetInList.matchedFile = undefined;
             targetInList.matchedBy = undefined;
             targetInList.isMatched = false;
-            targetInList.pagesInfo = '0 of 0 pages';
+            targetInList.pagesInfo = this.formatPagesInfo(0);
             targetInList.missingPagesWarning = undefined;
             targetInList.status = 'Not Evaluated';
             targetInList.marks = 'Not marked';
@@ -3996,10 +3996,25 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.splitMode = mode;
   }
 
+  formatPagesInfo(count: number): string {
+    if (!count || count <= 0) return 'Not uploaded';
+    return count === 1 ? '1 page' : `${count} pages`;
+  }
+
+  hasPagesInfo(pagesInfo?: string): boolean {
+    return !!pagesInfo && pagesInfo !== 'Not uploaded';
+  }
+
+  getPagesCountOnly(pagesInfo?: string): string {
+    if (!pagesInfo || pagesInfo === 'Not uploaded') return '0';
+    const match = pagesInfo.match(/\d+/);
+    return match ? match[0] : pagesInfo;
+  }
+
   // ─── Attach Answer Sheet Modal Handlers ───
   hasAttachedSheet(student?: StudentEvaluation | null): boolean {
     if (!student) return false;
-    if (student.pagesInfo && !student.pagesInfo.startsWith('0 of 0')) return true;
+    if (this.hasPagesInfo(student.pagesInfo)) return true;
     if (student.isUploaded) return true;
     if (student.status && student.status !== 'Not Evaluated') return true;
     if (student.matchedFile || student.rawFile || (student.scannedPagesData && student.scannedPagesData.length > 0)) return true;
@@ -4252,7 +4267,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         if (targetStudent) {
           const finalStatus = this.resolveCompletedEvalStatus(res.data?.display_status);
           const pagesCount = res.data?.total_pages || res.data?.pages?.length || 1;
-          targetStudent.pagesInfo = `${pagesCount} of ${pagesCount} pages`;
+          targetStudent.pagesInfo = this.formatPagesInfo(pagesCount);
           targetStudent.missingPagesWarning = undefined;
           targetStudent.isEvaluating = false;
           targetStudent.isQueued = false;
@@ -4800,7 +4815,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             const finalStatus = this.resolveCompletedEvalStatus(res.data?.display_status);
             const pagesCount = res.data?.total_pages || validScanned.length;
             liveStudent.scannedPagesData = [...validScanned];
-            liveStudent.pagesInfo = `${pagesCount} of ${pagesCount} pages`;
+            liveStudent.pagesInfo = this.formatPagesInfo(pagesCount);
             liveStudent.missingPagesWarning = undefined;
             liveStudent.status = finalStatus;
             if (res.data?.marks) {
@@ -4920,7 +4935,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         matchedBy: 'AI scanning paper pages...',
         isMatched: false,
         isScanning: true,
-        pagesInfo: f.name.toLowerCase().endsWith('.pdf') ? '2 of 2 pages' : '1 of 1 pages',
+        pagesInfo: this.formatPagesInfo(f.name.toLowerCase().endsWith('.pdf') ? 2 : 1),
         isPageWarning: false,
         aiStatus: 'Waiting',
         evaluation: 'Ready for evaluation',
@@ -5156,7 +5171,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         matchedBy: seg.matched_by || (foundStudent ? 'Identified from test paper' : 'No student matched'),
         isMatched: isMatched,
         isScanning: false,
-        pagesInfo: `${seg.total_pages} of ${seg.total_pages} pages`,
+        pagesInfo: this.formatPagesInfo(seg.total_pages),
         isPageWarning: false,
         aiStatus: isMatched ? (isAlreadyEvaluated ? 'Completed' : 'Waiting') : 'Waiting',
         evaluation:
@@ -5555,7 +5570,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       }
     }
     const studentsToEval = this.students.filter(
-      (s) => !this.isStudentAlreadyEvaluated(s) && (s.isMatched || s.matchedFile || s.rawFile || s.pagesInfo !== '0 of 0 pages') && s.user_id
+      (s) => !this.isStudentAlreadyEvaluated(s) && (s.isMatched || s.matchedFile || s.rawFile || this.hasPagesInfo(s.pagesInfo)) && s.user_id
     );
 
     if (studentsToEval.length === 0 && this.bulkFiles.length === 0) {
@@ -5631,7 +5646,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     }
 
     const pendingUploads = this.students.filter(
-      (s) => (s.matchedFile || s.rawFile) && !s.isUploaded && s.user_id && !s.splitSegment && s.pagesInfo && s.pagesInfo !== '0 of 0 pages'
+      (s) => (s.matchedFile || s.rawFile) && !s.isUploaded && s.user_id && !s.splitSegment && this.hasPagesInfo(s.pagesInfo)
     );
 
     if (pendingUploads.length > 0) {
@@ -6168,7 +6183,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           }
 
           student.isUploaded = true;
-          student.pagesInfo = `${data.total_pages || 1} of ${data.total_pages || 1} pages`;
+          student.pagesInfo = this.formatPagesInfo(data.total_pages || 1);
           student.actionText = 'Review';
           student.actionClass = 'btn-solid-blue';
 
@@ -6915,7 +6930,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     student.splitBatchId = undefined;
     student.missingPagesWarning = undefined;
     if (!student.isUploaded) {
-      student.pagesInfo = '0 of 0 pages';
+      student.pagesInfo = this.formatPagesInfo(0);
       student.status = 'Not Evaluated';
       student.marks = 'Not marked';
       student.actionText = 'Evaluate';
@@ -6969,7 +6984,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       }
 
       // Exclude if pagesInfo indicates attached pages
-      if (st.pagesInfo && !st.pagesInfo.startsWith('0 of 0')) {
+      if (this.hasPagesInfo(st.pagesInfo)) {
         return false;
       }
 

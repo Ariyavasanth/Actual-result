@@ -904,7 +904,7 @@
               <tr>
                 <th>S.NO</th>
                 <th>STUDENT NAME</th>
-                <th>ANSWER SHEET</th>
+                <th class="text-center">ANSWER SHEET PAGES</th>
                 <th>EVALUATION STATUS</th>
                 <th class="text-center">MARKS</th>
                 <th class="text-center">PERCENTAGE</th>
@@ -937,8 +937,8 @@
                 </td>
 
                 <!-- Answer Sheet Column -->
-                <td class="col-pages">
-                  <div>{{ s.pagesInfo }}</div>
+                <td class="col-pages text-center">
+                  <div>{{ getPagesCountOnly(s.pagesInfo) }}</div>
                   <div *ngIf="s.isRemoving" class="row-remove-progress-bar">
                     <div class="remove-progress-fill"></div>
                   </div>

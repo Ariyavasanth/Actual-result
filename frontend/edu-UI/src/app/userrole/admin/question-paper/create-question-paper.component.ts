@@ -589,6 +589,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   editQOptions: string[] = [];
   editQSubQuestions: SubQuestionItem[] = [];
   editQAnswer = '';
+  editQMarkingScheme: MarkingScheme | null = null;
   editQImageUrl = '';
   editQUploadingImage = false;
   @ViewChild('cropCanvas') cropCanvasRef?: ElementRef<HTMLCanvasElement>;
@@ -4596,6 +4597,13 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       ? q.options.map((o: any) => typeof o === 'string' ? o : (o.option_text || o.text || ''))
       : [];
     this.editQAnswer = q.answer || '';
+    this.editQMarkingScheme = q.marking_scheme
+      ? this.normalizeMarkingScheme(
+          JSON.parse(JSON.stringify(q.marking_scheme)),
+          this.editQMarks,
+          this.editQType === 'choose'
+        )
+      : null;
     this.editQImageUrl = this.getQuestionImageUrl(q) || '';
     this.cropImageMode = false;
     this.showEditQuestionModal = true;
@@ -4610,6 +4618,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.editQOptions = [];
     this.editQSubQuestions = [];
     this.editQAnswer = '';
+    this.editQMarkingScheme = null;
     this.editQImageUrl = '';
     this.cropImageMode = false;
     this.cropImageObj = null;
@@ -4642,6 +4651,31 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   removeEditOption(optIdx: number) {
     if (optIdx >= 0 && optIdx < this.editQOptions.length) {
       this.editQOptions.splice(optIdx, 1);
+    }
+  }
+
+  initEditMarkingScheme() {
+    this.editQMarkingScheme = {
+      total_marks: Number(this.editQMarks) || 1,
+      note: '',
+      steps: [{ criterion: '', marks: '1 mark' }]
+    };
+  }
+
+  addEditMarkingSchemeStep() {
+    if (!this.editQMarkingScheme) {
+      this.initEditMarkingScheme();
+      return;
+    }
+    if (!Array.isArray(this.editQMarkingScheme.steps)) {
+      this.editQMarkingScheme.steps = [];
+    }
+    this.editQMarkingScheme.steps.push({ criterion: '', marks: '½ mark' });
+  }
+
+  removeEditMarkingSchemeStep(stepIdx: number) {
+    if (this.editQMarkingScheme?.steps && Array.isArray(this.editQMarkingScheme.steps)) {
+      this.editQMarkingScheme.steps.splice(stepIdx, 1);
     }
   }
 
@@ -5137,6 +5171,23 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       }
     } else if (this.editQImageUrl) {
       (q as any).media = [{ media_type: 'image', file_url: this.editQImageUrl, url: this.editQImageUrl }];
+    }
+
+    if (this.editQMarkingScheme) {
+      const cleanedSteps = (this.editQMarkingScheme.steps || [])
+        .map((s) => ({
+          criterion: String(s.criterion || '').trim(),
+          marks: String(s.marks || '').trim()
+        }))
+        .filter((s) => s.criterion.length > 0);
+      const cleanedNote = String(this.editQMarkingScheme.note || '').trim();
+      q.marking_scheme = (cleanedSteps.length > 0 || cleanedNote.length > 0)
+        ? {
+            total_marks: q.marks,
+            note: cleanedNote,
+            steps: cleanedSteps
+          }
+        : null;
     }
 
     this.markDirty();

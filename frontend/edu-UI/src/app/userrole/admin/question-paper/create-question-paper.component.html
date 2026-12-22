@@ -791,6 +791,14 @@
                                             <strong style="color: #15803d; font-size: 11.5px; text-transform: uppercase;">Ans:</strong>
                                             <span style="font-weight: 500; line-height: 1.35;">{{ q.answer }}</span>
                                         </div>
+                                        <!-- Inline Marking Scheme Preview -->
+                                        <div class="q-inline-marking-scheme" *ngIf="getMarkingSchemeSummary(q)"
+                                            style="margin-top: 6px; display: flex; align-items: flex-start; gap: 6px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 4px 8px; font-size: 12px; color: #1e40af;">
+                                            <strong style="color: #1d4ed8; font-size: 11px; text-transform: uppercase; white-space: nowrap;">
+                                                Marking Scheme ({{ q.marking_scheme?.total_marks || q.marks || 1 }} {{ (q.marking_scheme?.total_marks || q.marks || 1) === 1 ? 'Mark' : 'Marks' }}):
+                                            </strong>
+                                            <span style="font-weight: 500; line-height: 1.35;">{{ getMarkingSchemeSummary(q) }}</span>
+                                        </div>
                                     </div>
                                     <div class="q-marks-wrap">
                                         <input class="q-marks-input" type="number" [(ngModel)]="q.marks" (ngModelChange)="markDirty()" min="0"
@@ -1366,6 +1374,44 @@
                     <span class="upload-hint" *ngIf="editQType === 'choose' || (editQOptions && editQOptions.length > 0)">
                         Tip: You can paste the option text or write the model answer explanation here.
                     </span>
+                </div>
+
+                <!-- Marking Scheme Editor -->
+                <div class="form-group" style="margin-top: 14px;">
+                    <div class="ak-marking-scheme-box" *ngIf="editQMarkingScheme; else noEditMarkingScheme">
+                        <div class="ms-header">
+                            <div class="ms-title-wrap">
+                                <mat-icon class="ms-icon">fact_check</mat-icon>
+                                <span class="ms-title">Marking Scheme</span>
+                                <span class="ms-total-badge">{{ editQMarks || 1 }} {{ (editQMarks || 1) === 1 ? 'Mark' : 'Marks' }}</span>
+                            </div>
+                            <button type="button" class="btn-ms-add-step" (click)="addEditMarkingSchemeStep()">
+                                <mat-icon>add</mat-icon>
+                                <span>Add Step</span>
+                            </button>
+                        </div>
+
+                        <div class="ms-steps-list" *ngIf="editQMarkingScheme.steps?.length">
+                            <div class="ms-step-row" *ngFor="let step of editQMarkingScheme.steps; let sIdx = index">
+                                <input type="text" class="qp-input ms-marks-input" [(ngModel)]="step.marks" placeholder="e.g. ½ mark" />
+                                <input type="text" class="qp-input ms-criterion-input" [(ngModel)]="step.criterion" placeholder="Evaluation criterion / step..." />
+                                <button type="button" class="btn-ms-remove" (click)="removeEditMarkingSchemeStep(sIdx)" title="Remove step">
+                                    <mat-icon>close</mat-icon>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="ms-note-row">
+                            <input type="text" class="qp-input ms-note-input" [(ngModel)]="editQMarkingScheme.note"
+                                placeholder="Optional evaluation note (e.g. OR alternative, full mark rule)..." />
+                        </div>
+                    </div>
+
+                    <ng-template #noEditMarkingScheme>
+                        <button type="button" class="btn-add-opt" (click)="initEditMarkingScheme()">
+                            <mat-icon>add</mat-icon> Add Marking Scheme
+                        </button>
+                    </ng-template>
                 </div>
             </div>
             <div class="modal-footer">
