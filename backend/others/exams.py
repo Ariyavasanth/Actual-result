@@ -1106,6 +1106,10 @@ def ensure_exam_columns(session):
                 BEGIN
                     ALTER TABLE Questions ADD marking_scheme NVARCHAR(MAX) NULL;
                 END;
+                IF COL_LENGTH('Questions', 'sub_questions') IS NULL
+                BEGIN
+                    ALTER TABLE Questions ADD sub_questions NVARCHAR(MAX) NULL;
+                END;
             """))
             session.commit()
         except Exception as section_schema_err:
@@ -1235,6 +1239,28 @@ def _serialize_marking_scheme(raw):
     return json.dumps(parsed, ensure_ascii=False)
 
 
+def _parse_sub_questions(raw):
+    """Parse stored sub_questions JSON string or list into a normalized list or None."""
+    if not raw:
+        return None
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return None
+    if isinstance(raw, list) and len(raw) > 0:
+        return raw
+    return None
+
+
+def _serialize_sub_questions(raw):
+    """Serialize sub_questions list or JSON string for DB storage, or None if empty."""
+    parsed = _parse_sub_questions(raw)
+    if not parsed:
+        return None
+    return json.dumps(parsed, ensure_ascii=False)
+
+
 def _sync_question_answer_options(session, qid, q_item, created_by=None):
     if not qid:
         return
@@ -1243,7 +1269,7 @@ def _sync_question_answer_options(session, qid, q_item, created_by=None):
         answer_str = str(q_item.get("answer") or "").strip()
         raw_options = q_item.get("options") or []
 
-        if "marking_scheme" in q_item:
+        if "marking_scheme" in q_item or "sub_questions" in q_item:
             q_row = (
                 session.query(Question)
                 .filter(
@@ -1255,7 +1281,10 @@ def _sync_question_answer_options(session, qid, q_item, created_by=None):
                 .first()
             )
             if q_row is not None:
-                q_row.marking_scheme = _serialize_marking_scheme(q_item.get("marking_scheme"))
+                if "marking_scheme" in q_item:
+                    q_row.marking_scheme = _serialize_marking_scheme(q_item.get("marking_scheme"))
+                if "sub_questions" in q_item:
+                    q_row.sub_questions = _serialize_sub_questions(q_item.get("sub_questions"))
 
         existing_opts = _sort_options_deterministically(
             session.query(Option).filter_by(question_id=str(qid), active_status=1).all()
@@ -3245,9 +3274,11 @@ def get_exam_details(request):
 
                         # Descriptive/text-based questions store their model answer in Option;
                         # do not expose it as an MCQ choice in `options` (keep `answer` intact).
+                        parsed_sq = _parse_sub_questions(getattr(q_obj, "sub_questions", None))
                         q_type_lower = str(q_obj.question_type or "").strip().lower()
-                        is_text_based_q = q_type_lower in (
+                        is_text_based_q = bool(parsed_sq) or q_type_lower in (
                             "descriptive",
+                            "case_study",
                             "paragraph",
                             "subjective",
                             "long_answer",
@@ -3263,10 +3294,11 @@ def get_exam_details(request):
                                 "id": str(q_obj.question_id),
                                 "question_text": q_obj.question_text,
                                 "question": q_obj.question_text,
-                                "question_type": q_obj.question_type,
+                                "question_type": "case_study" if parsed_sq else q_obj.question_type,
                                 "marks": q_obj.marks,
                                 "answer": ans_text,
                                 "marking_scheme": _parse_marking_scheme(getattr(q_obj, "marking_scheme", None)),
+                                "sub_questions": parsed_sq,
                                 "media": media_list,
                                 "image_url": media_list[0]["file_url"] if (media_list and media_list[0].get("file_url")) else "",
                                 "options": [] if is_text_based_q else opt_list,
@@ -6251,6 +6283,9 @@ def process_single_student_answer_sheet(
                             q_ms = _parse_marking_scheme(getattr(q, "marking_scheme", None))
                             if q_ms:
                                 q_entry["marking_scheme"] = q_ms
+                            q_sq = _parse_sub_questions(getattr(q, "sub_questions", None))
+                            if q_sq:
+                                q_entry["sub_questions"] = q_sq
                             if (
                                 q.question_type in ("choose", "multi", "scq", "mcq")
                                 and options
@@ -6329,6 +6364,9 @@ def process_single_student_answer_sheet(
                     q_ms = _parse_marking_scheme(getattr(q, "marking_scheme", None))
                     if q_ms:
                         q_entry["marking_scheme"] = q_ms
+                    q_sq = _parse_sub_questions(getattr(q, "sub_questions", None))
+                    if q_sq:
+                        q_entry["sub_questions"] = q_sq
                     if q.question_type in ("choose", "multi", "scq", "mcq") and options:
                         formatted_options = []
                         correct_letters = []
@@ -7554,7 +7592,7 @@ def identify_student_from_answer_sheet(request, current_user=None):
             for p_idx in range(len(doc)):
                 page = doc[p_idx]
                 page_text = page.get_text() or ""
-                pix = page.get_pixmap(dpi=150)
+                pix = page.get_pixmap(dpi=200)
                 img_bytes = pix.tobytes("jpeg")
                 page_images.append((p_idx + 1, img_bytes, page_text))
             doc.close()
@@ -7606,7 +7644,7 @@ def identify_student_from_answer_sheet(request, current_user=None):
 
         system_prompt = (
             "You are an expert AI exam evaluation assistant specializing in recognizing student identity from physical handwritten or printed answer sheets.\n"
-            "Examine the provided answer sheet page image and determine if any student Name, Roll Number, Registration Number, or Student ID is written or printed anywhere on this page (such as in the header, title box, top/bottom margins, or signature blocks).\n\n"
+                        "Examine the provided answer sheet page image (and zoomed header crop, if provided) and determine if any student Name, Roll Number, Exam Number, Registration Number, or Student ID is written or printed anywhere on this page (such as in the header, title box, top/bottom margins, or signature blocks). Do NOT confuse 'Additional Sheet Number' (e.g., 01, 02) with the student's Roll/Exam Number.\n\n"
             f"Candidate Students Roster:\n{json.dumps(roster_summary, ensure_ascii=False)}\n\n"
             "Instructions:\n"
             "1. Match the handwriting or text against the Candidate Students Roster.\n"

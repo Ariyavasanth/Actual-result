@@ -7,8 +7,8 @@ import {
   FormGroup,
   FormControl,
 } from '@angular/forms';
-import { Observable, of, firstValueFrom } from 'rxjs';
-import { startWith, map } from 'rxjs/operators';
+import { Observable, of, firstValueFrom, Subject } from 'rxjs';
+import { startWith, map, takeUntil } from 'rxjs/operators';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -57,6 +57,13 @@ export interface MarkingScheme {
   steps: MarkingSchemeStep[];
 }
 
+export interface SubQuestionItem {
+  question: string;
+  options: string[];
+  answer?: string;
+  marks?: number;
+}
+
 export interface PaperQuestion {
   id: string;
   question: string;
@@ -65,6 +72,7 @@ export interface PaperQuestion {
   category_id?: string;
   category_name?: string;
   options?: any[];
+  sub_questions?: SubQuestionItem[];
   raw?: any;
   answer?: any;
   marking_scheme?: MarkingScheme | null;
@@ -213,6 +221,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   uploadPaperFileSize = '';
   uploadPaperDragging = false;
   uploadPaperLoading = false;
+  uploadPaperCancelled = false;
+  currentExtractionId = '';
+  private cancelUploadPaper$ = new Subject<void>();
   uploadPaperProgressStep = '';
   uploadPaperError = '';
   uploadPaperTotalQuestions = 0;
@@ -576,6 +587,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   editQMarks = 1;
   editQType = 'descriptive';
   editQOptions: string[] = [];
+  editQSubQuestions: SubQuestionItem[] = [];
   editQAnswer = '';
   editQImageUrl = '';
   editQUploadingImage = false;
@@ -1594,7 +1606,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             ? sec.questions.map((q: any) => {
                 const imgUrl = q.image_url || (Array.isArray(q.media) && q.media.length ? (q.media[0].file_url || q.media[0].url) : '') || (q.raw?.media?.[0]?.file_url || q.raw?.image_url) || '';
                 const mediaArr = Array.isArray(q.media) && q.media.length ? q.media : (imgUrl ? [{ media_type: 'image', file_url: imgUrl, url: imgUrl }] : (q.raw?.media || []));
-                return {
+                const mappedQ: PaperQuestion = {
                   id: String(q.question_id || q.id),
                   question: q.question || q.question_text || q.text || 'Question',
                   type: q.type || q.question_type || sec.question_type || 'objective',
@@ -1602,11 +1614,22 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
                   category_id: q.category_id ? String(q.category_id) : undefined,
                   category_name: q.category_name || undefined,
                   options: q.options || q.choices || (q.raw ? q.raw.options : []),
+                  sub_questions: q.sub_questions || q.raw?.sub_questions || undefined,
                   answer: q.answer || '',
+                  marking_scheme: q.marking_scheme || q.raw?.marking_scheme || null,
                   image_url: imgUrl,
                   media: mediaArr,
                   raw: q,
                 };
+                if (
+                  Array.isArray(mappedQ.sub_questions) &&
+                  mappedQ.sub_questions.length > 0 &&
+                  mappedQ.answer &&
+                  mappedQ.sub_questions.every((sq) => !sq.answer)
+                ) {
+                  this.syncSubQuestionAnswersFromText(mappedQ, mappedQ.answer);
+                }
+                return mappedQ;
               })
             : [],
         }));
@@ -2907,7 +2930,32 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     return `${this.getOptionLabel(index)} ${text}`;
   }
 
+  isShortInlineOptions(opts: any[]): boolean {
+    if (!Array.isArray(opts) || opts.length === 0 || opts.length > 4) return false;
+    return opts.every((o) => {
+      const txt = typeof o === 'string' ? o : (o?.text || o?.option_text || '');
+      return txt.trim().length <= 24;
+    });
+  }
+
+  getSubQuestionAnswerDisplay(sq: SubQuestionItem): string {
+    if (!sq?.answer) return '';
+    const idx = (sq.options || []).findIndex(
+      (o) => this.cleanOptionDisplay(o).toLowerCase() === this.cleanOptionDisplay(sq.answer).toLowerCase()
+    );
+    return idx >= 0 ? this.formatOptionText(sq.options[idx], idx) : sq.answer;
+  }
+
   getCorrectAnswerText(q: PaperQuestion, secIdx?: number): string {
+    if (Array.isArray(q?.sub_questions) && q.sub_questions.length > 0) {
+      return q.sub_questions
+        .map((sq, i) => {
+          const ansDisplay = this.getSubQuestionAnswerDisplay(sq);
+          return `${i + 1}. ${ansDisplay}`;
+        })
+        .filter((s) => s.trim().length > 3)
+        .join('  |  ');
+    }
     const qType = String(q?.type || (q as any)?.question_type || '').toLowerCase();
     const isTextBased =
       this.isDescriptiveQuestion(q, secIdx) ||
@@ -3185,8 +3233,17 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
       }
     } else {
-      const ansText = this.getCorrectAnswerText(q, this.sections?.indexOf(sec)) || 'Answer not set yet';
-      optionsOrAnsHeight = this.estimateRichTextHeight(ansText) + 8 + this.estimateMarkingSchemeHeight(q);
+      if (Array.isArray(q?.sub_questions) && q.sub_questions.length > 0) {
+        const subQHeight = q.sub_questions.reduce((acc, sq) => {
+          const sqTextH = this.estimateRichTextHeight(sq?.question || '');
+          const sqAnsH = this.estimateRichTextHeight(this.getSubQuestionAnswerDisplay(sq) || 'Answer not set yet');
+          return acc + sqTextH + sqAnsH + 6;
+        }, 0);
+        optionsOrAnsHeight = subQHeight + 8 + this.estimateMarkingSchemeHeight(q);
+      } else {
+        const ansText = this.getCorrectAnswerText(q, this.sections?.indexOf(sec)) || 'Answer not set yet';
+        optionsOrAnsHeight = this.estimateRichTextHeight(ansText) + 8 + this.estimateMarkingSchemeHeight(q);
+      }
     }
 
     return textHeight + optionsOrAnsHeight + 10;
@@ -3513,10 +3570,18 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           if (hasImage) currentUsedHeight += 195;
 
           if (!isAnswerKey) {
-            const isDesc = this.isDescriptiveQuestion(q, secIdx);
-            const opts = !isDesc && q?.options?.length ? q.options : null;
-            if (opts?.length) {
-              currentUsedHeight += Math.ceil(opts.length / 2) * 19 + 8;
+            if (Array.isArray(q?.sub_questions) && q.sub_questions.length > 0) {
+              for (const sq of q.sub_questions) {
+                const cols = this.isShortInlineOptions(sq.options || []) ? 4 : 2;
+                const optRows = sq.options?.length ? Math.ceil(sq.options.length / cols) : 0;
+                currentUsedHeight += 20 + optRows * 19 + 6;
+              }
+            } else {
+              const isDesc = this.isDescriptiveQuestion(q, secIdx);
+              const opts = !isDesc && q?.options?.length ? q.options : null;
+              if (opts?.length) {
+                currentUsedHeight += Math.ceil(opts.length / 2) * 19 + 8;
+              }
             }
           }
 
@@ -3791,39 +3856,82 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
             let optionsOrAnswerHtml = '';
             if (!isAnswerKey) {
-              const isDescriptive = this.isDescriptiveQuestion(q, item.sectionIndex);
-              if (!item.hideOptions && !isDescriptive && q.options && q.options.length > 0) {
-                const optionsItems = q.options
-                  .map((opt: any, optIdx: number) => {
-                    const optFormatted = this.formatOptionText(opt, optIdx);
-                    return `<div class="paper-q-option">${this.mathService.render(optFormatted)}</div>`;
+              if (!item.hideOptions && q.sub_questions && q.sub_questions.length > 0) {
+                optionsOrAnswerHtml = q.sub_questions
+                  .map((sq, sqIdx) => {
+                    const colsClass = this.isShortInlineOptions(sq.options || []) ? 'is-inline-4' : '';
+                    const sqOptsHtml = (sq.options || [])
+                      .map((opt: any, optIdx: number) => {
+                        const optFormatted = this.formatOptionText(opt, optIdx);
+                        return `<div class="paper-q-option">${this.mathService.render(optFormatted)}</div>`;
+                      })
+                      .join('');
+                    return `
+                      <div class="paper-sub-q">
+                        <div class="paper-sub-q-text">${sqIdx + 1}. ${this.mathService.render(sq.question || '')}</div>
+                        <div class="paper-q-options-grid ${colsClass}">${sqOptsHtml}</div>
+                      </div>
+                    `;
                   })
                   .join('');
-                optionsOrAnswerHtml = `<div class="paper-q-options-grid">${optionsItems}</div>`;
+              } else {
+                const isDescriptive = this.isDescriptiveQuestion(q, item.sectionIndex);
+                if (!item.hideOptions && !isDescriptive && q.options && q.options.length > 0) {
+                  const optionsItems = q.options
+                    .map((opt: any, optIdx: number) => {
+                      const optFormatted = this.formatOptionText(opt, optIdx);
+                      return `<div class="paper-q-option">${this.mathService.render(optFormatted)}</div>`;
+                    })
+                    .join('');
+                  optionsOrAnswerHtml = `<div class="paper-q-options-grid">${optionsItems}</div>`;
+                }
               }
             } else if (!item.hideAnswer) {
-              const ansText =
-                item.answerTextOverride !== undefined
-                  ? item.answerTextOverride
-                  : this.getCorrectAnswerText(q, item.sectionIndex);
-              const ansBadge = item.isAnswerContinuation ? `Q${qNum} Ans (contd.):` : 'Ans:';
-              const ansDisplay = ansText
-                ? `<span class="ans-value">${this.mathService.render(ansText)}</span>`
-                : `<em class="no-answer">Answer not set yet</em>`;
               const msSummary = !item.hideMarkingScheme ? this.getMarkingSchemeSummary(q) : '';
               const msTotal = q.marking_scheme?.total_marks || q.marks || 1;
               const msUnit = msTotal === 1 ? 'Mark' : 'Marks';
               const msHtml = msSummary
                 ? `<div class="paper-q-marking-scheme"><span class="ms-preview-title">Marking Scheme (${msTotal} ${msUnit}):</span><span class="ms-preview-text">${this.mathService.render(msSummary)}</span></div>`
                 : '';
-              const ansClass = item.isAnswerContinuation ? 'paper-q-answer is-continuation' : 'paper-q-answer';
-              optionsOrAnswerHtml = `
-                <div class="${ansClass}">
-                  <span class="ans-badge">${ansBadge}</span>
-                  ${ansDisplay}
-                </div>
-                ${msHtml}
-              `;
+
+              let ansBlockHtml = '';
+              if (q.sub_questions && q.sub_questions.length > 0 && !item.isAnswerContinuation) {
+                ansBlockHtml = q.sub_questions
+                  .map((sq, sqIdx) => {
+                    const sqAns = this.getSubQuestionAnswerDisplay(sq);
+                    const sqAnsHtml = sqAns
+                      ? `<span class="ans-value">${this.mathService.render(sqAns)}</span>`
+                      : `<em class="no-answer">Answer not set yet</em>`;
+                    return `
+                      <div class="paper-sub-q">
+                        <div class="paper-sub-q-text">${sqIdx + 1}. ${this.mathService.render(sq.question || '')}</div>
+                        <div class="paper-q-answer" style="margin-top: 2px;">
+                          <span class="ans-badge">Ans:</span>
+                          ${sqAnsHtml}
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('');
+              } else {
+                const ansText =
+                  item.answerTextOverride !== undefined
+                    ? item.answerTextOverride
+                    : this.getCorrectAnswerText(q, item.sectionIndex);
+                const ansBadge = item.isAnswerContinuation ? `Q${qNum} Ans (contd.):` : 'Ans:';
+                const ansDisplay = ansText
+                  ? `<span class="ans-value">${this.mathService.render(ansText)}</span>`
+                  : `<em class="no-answer">Answer not set yet</em>`;
+                const ansClass = item.isAnswerContinuation ? 'paper-q-answer is-continuation' : 'paper-q-answer';
+                ansBlockHtml = `
+                  <div class="${ansClass}">
+                    <span class="ans-badge">${ansBadge}</span>
+                    ${ansDisplay}
+                  </div>
+                `;
+              }
+
+              optionsOrAnswerHtml = `${ansBlockHtml}${msHtml}`;
             }
 
             const qImgUrl = this.getQuestionImageUrl(q);
@@ -4131,6 +4239,18 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               margin-left: 28px;
               font-size: 13px;
               line-height: 1.35;
+            }
+            .paper-sub-q {
+              margin: 6px 0 6px 28px;
+              font-size: 13px;
+              line-height: 1.4;
+            }
+            .paper-sub-q .paper-q-options-grid {
+              margin-left: 16px;
+            }
+            .paper-q-options-grid.is-inline-4 {
+              grid-template-columns: repeat(4, minmax(0, 1fr));
+              column-gap: 14px;
             }
             .paper-q-option {
               color: #111;
@@ -4461,7 +4581,17 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.editingQuestionIdx = qIdx;
     this.editQText = q.question || '';
     this.editQMarks = Number(q.marks) || 1;
-    this.editQType = (q.options && q.options.length > 0) ? 'choose' : (q.type || 'descriptive');
+    this.editQSubQuestions = Array.isArray(q.sub_questions) && q.sub_questions.length > 0
+      ? q.sub_questions.map((sq) => ({
+          question: sq.question || '',
+          options: Array.isArray(sq.options) ? [...sq.options] : ['', '', '', ''],
+          answer: sq.answer || '',
+          marks: Number(sq.marks) || 1,
+        }))
+      : [];
+    this.editQType = this.editQSubQuestions.length > 0
+      ? 'case_study'
+      : ((q.options && q.options.length > 0) ? 'choose' : (q.type || 'descriptive'));
     this.editQOptions = (q.options && Array.isArray(q.options))
       ? q.options.map((o: any) => typeof o === 'string' ? o : (o.option_text || o.text || ''))
       : [];
@@ -4478,10 +4608,31 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.editQText = '';
     this.editQMarks = 1;
     this.editQOptions = [];
+    this.editQSubQuestions = [];
     this.editQAnswer = '';
     this.editQImageUrl = '';
     this.cropImageMode = false;
     this.cropImageObj = null;
+  }
+
+  addEditSubQuestion() {
+    this.editQSubQuestions.push({ question: '', options: ['', '', '', ''], answer: '', marks: 1 });
+  }
+
+  removeEditSubQuestion(idx: number) {
+    if (idx >= 0 && idx < this.editQSubQuestions.length) {
+      this.editQSubQuestions.splice(idx, 1);
+    }
+  }
+
+  addSubQOption(sqIdx: number) {
+    this.editQSubQuestions[sqIdx]?.options.push('');
+  }
+
+  removeSubQOption(sqIdx: number, optIdx: number) {
+    if (this.editQSubQuestions[sqIdx] && optIdx >= 0 && optIdx < this.editQSubQuestions[sqIdx].options.length) {
+      this.editQSubQuestions[sqIdx].options.splice(optIdx, 1);
+    }
   }
 
   addEditOption() {
@@ -4938,26 +5089,41 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
     q.question = this.editQText.trim();
     q.marks = Number(this.editQMarks) || 1;
-    const validOpts = this.editQOptions.map((o) => (o || '').trim()).filter((o) => o.length > 0);
-    q.options = validOpts;
-    if (validOpts.length > 0) {
-      q.type = 'choose';
+    if (this.editQType === 'case_study') {
+      q.type = 'case_study';
+      q.options = [];
+      q.sub_questions = this.editQSubQuestions
+        .filter((sq) => (sq.question || '').trim().length > 0)
+        .map((sq) => ({
+          question: sq.question.trim(),
+          options: (sq.options || []).map((o) => (o || '').trim()).filter((o) => o.length > 0),
+          answer: (sq.answer || '').trim(),
+          marks: Number(sq.marks) || 1,
+        }));
+      q.answer = this.getCorrectAnswerText(q, this.editingQuestionSecIdx);
     } else {
-      q.type = this.editQType === 'choose' ? 'descriptive' : this.editQType;
-    }
-    q.answer = this.editQAnswer.trim();
-    if (validOpts.length > 0 && q.answer) {
-      q.options = validOpts.map((optStr) => {
-        const isMatch = q.answer.toLowerCase() === optStr.toLowerCase() ||
-          (optStr.length > 2 && q.answer.toLowerCase().includes(optStr.toLowerCase())) ||
-          (q.answer.length > 2 && optStr.toLowerCase().includes(q.answer.toLowerCase()));
-        return {
-          text: optStr,
-          option_text: optStr,
-          is_correct: isMatch,
-          isCorrect: isMatch
-        };
-      });
+      q.sub_questions = undefined;
+      const validOpts = this.editQOptions.map((o) => (o || '').trim()).filter((o) => o.length > 0);
+      q.options = validOpts;
+      if (validOpts.length > 0) {
+        q.type = 'choose';
+      } else {
+        q.type = this.editQType === 'choose' ? 'descriptive' : this.editQType;
+      }
+      q.answer = this.editQAnswer.trim();
+      if (validOpts.length > 0 && q.answer) {
+        q.options = validOpts.map((optStr) => {
+          const isMatch = q.answer.toLowerCase() === optStr.toLowerCase() ||
+            (optStr.length > 2 && q.answer.toLowerCase().includes(optStr.toLowerCase())) ||
+            (q.answer.length > 2 && optStr.toLowerCase().includes(q.answer.toLowerCase()));
+          return {
+            text: optStr,
+            option_text: optStr,
+            is_correct: isMatch,
+            isCorrect: isMatch
+          };
+        });
+      }
     }
     if (q.answer) {
       this.hasUploadedOrGeneratedAnswerKey = true;
@@ -5016,7 +5182,25 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   closeUploadPaperModal() {
-    if (this.uploadPaperLoading) return;
+    if (this.uploadPaperLoading) {
+      this.uploadPaperCancelled = true;
+      this.cancelUploadPaper$.next();
+      if (this.currentExtractionId) {
+        this.http.post(`${API_BASE}/cancel-paper-extraction`, {
+          extraction_id: this.currentExtractionId,
+        }).subscribe({ error: () => {} });
+      }
+      this.uploadPaperLoading = false;
+      this.showUploadPaperModal = false;
+      this.uploadPaperFile = null;
+      this.uploadPaperFileName = '';
+      this.uploadPaperFileSize = '';
+      this.uploadPaperProgressStep = '';
+      this.uploadPaperError = '';
+      this.resetUploadPaperProgress();
+      notify('Extraction stopped. Nothing was saved.', 'info');
+      return;
+    }
     this.showUploadPaperModal = false;
     this.uploadPaperFile = null;
     this.uploadPaperFileName = '';
@@ -5095,6 +5279,8 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     }
 
     this.uploadPaperLoading = true;
+    this.uploadPaperCancelled = false;
+    this.currentExtractionId = `ext_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     this.uploadPaperError = '';
     this.resetUploadPaperProgress();
     this.uploadPaperProgressStep = 'Detecting sections and counting total questions...';
@@ -5107,8 +5293,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       scanForm.append('user_id', this.getCurrentUserId() || '');
 
       const scanRes = await firstValueFrom(
-        this.http.post<any>(`${API_BASE}/scan-paper-structure`, scanForm)
+        this.http.post<any>(`${API_BASE}/scan-paper-structure`, scanForm).pipe(takeUntil(this.cancelUploadPaper$))
       );
+      if (this.uploadPaperCancelled) return;
       if (!scanRes?.status || !scanRes?.data?.sections?.length) {
         throw new Error(scanRes?.statusMessage || 'No sections detected in the uploaded file.');
       }
@@ -5151,6 +5338,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       const mergedSectionsMap = new Map<string, any>();
 
       for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+        if (this.uploadPaperCancelled) break;
         const batch = batches[bIdx];
         const startQ = bIdx * BATCH_SIZE + 1;
         const endQ = startQ + batch.length - 1;
@@ -5178,9 +5366,11 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           JSON.stringify(batch.map((t) => ({ section: t.section, q_num: t.q_num })))
         );
 
+        batchForm.append('extraction_id', this.currentExtractionId);
         const batchRes = await firstValueFrom(
-          this.http.post<any>(`${API_BASE}/extract-questions-from-paper`, batchForm)
+          this.http.post<any>(`${API_BASE}/extract-questions-from-paper`, batchForm).pipe(takeUntil(this.cancelUploadPaper$))
         );
+        if (this.uploadPaperCancelled) break;
         if (!batchRes?.status || !batchRes?.data?.sections) {
           throw new Error(batchRes?.statusMessage || `Failed extracting Questions ${startQ}–${endQ}.`);
         }
@@ -5215,6 +5405,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           : 100;
       }
 
+      if (this.uploadPaperCancelled) return;
       const extractedSections = Array.from(mergedSectionsMap.values());
       if (!extractedSections.length) {
         this.uploadPaperLoading = false;
@@ -5243,6 +5434,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             category_id: q.category_id,
             category_name: q.category_name,
             options: isExplicitDescriptive ? [] : (q.options || []),
+            sub_questions: Array.isArray(q.sub_questions) && q.sub_questions.length > 0 ? q.sub_questions : undefined,
             answer: q.answer || '',
             image_url: q.image_url || (q.media && q.media[0] ? (q.media[0].file_url || q.media[0].url) : ''),
             media: q.media || (q.image_url ? [{ media_type: 'image', file_url: q.image_url, url: q.image_url }] : [])
@@ -5296,6 +5488,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         'success'
       );
     } catch (err: any) {
+      if (this.uploadPaperCancelled || err?.name === 'EmptyError') {
+        return;
+      }
       this.uploadPaperLoading = false;
       this.uploadPaperError =
         err?.error?.statusMessage ||
@@ -5449,10 +5644,21 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     let globalIdx = 0;
     for (const sec of this.sections) {
       for (const q of (sec.questions || [])) {
+        let questionTextForAI = q.question;
+        if (Array.isArray(q.sub_questions) && q.sub_questions.length > 0) {
+          const subLines = q.sub_questions.map((sq, idx) => {
+            const optsStr = (sq.options || [])
+              .map((opt, oIdx) => this.formatOptionText(opt, oIdx))
+              .join('  ');
+            return `${idx + 1}. ${sq.question}${optsStr ? `\n   Options: ${optsStr}` : ''}`;
+          });
+          questionTextForAI = `${q.question}\n\nSub-questions:\n${subLines.join('\n')}`;
+        }
+
         result.push({
           id: q.id || `q_${globalIdx}`,
           question_index: globalIdx,
-          question: q.question,
+          question: questionTextForAI,
           type: (q.options && q.options.length > 0) ? 'choose' : (q.type || sec.question_type || 'descriptive'),
           marks: q.marks || 1,
           section_name: sec.name || '',
@@ -5648,6 +5854,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
     try {
       for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+        if (this.uploadPaperCancelled) break;
         const batch = batches[bIdx];
         const startQ = bIdx * BATCH_SIZE + 1;
         const endQ = startQ + batch.length - 1;
@@ -5807,6 +6014,31 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         const rawScheme = matched?.marking_scheme ?? q.marking_scheme ?? null;
         const normalizedScheme: MarkingScheme = this.normalizeMarkingScheme(rawScheme, qMarks, isChoose);
 
+        const clonedSubQuestions = Array.isArray(q.sub_questions) && q.sub_questions.length > 0
+          ? q.sub_questions.map((sq: any, sqIdx: number) => {
+              const matchedSub = Array.isArray(matched?.sub_answers)
+                ? matched.sub_answers.find((sa: any) => Number(sa?.index) === sqIdx) || matched.sub_answers[sqIdx]
+                : null;
+              let sqAns = matchedSub?.answer ? String(matchedSub.answer).trim() : (sq.answer || '');
+              const sqCorrIdx =
+                matchedSub?.correct_option_index !== undefined && matchedSub?.correct_option_index !== null
+                  ? Number(matchedSub.correct_option_index)
+                  : -1;
+              if (sqCorrIdx >= 0 && Array.isArray(sq.options) && sq.options[sqCorrIdx] !== undefined) {
+                sqAns = this.cleanOptionDisplay(sq.options[sqCorrIdx]);
+              }
+              return {
+                ...sq,
+                answer: sqAns,
+                ...(sqCorrIdx >= 0 ? { correct_option_index: sqCorrIdx } : {}),
+              };
+            })
+          : undefined;
+
+        if (clonedSubQuestions && initialAns && clonedSubQuestions.every((sq: any) => !sq.answer)) {
+          this.syncSubQuestionAnswersFromText({ sub_questions: clonedSubQuestions } as any, initialAns);
+        }
+
         this.reviewAnswersList.push({
           section_idx: secIdx,
           question_idx: qIdx,
@@ -5816,6 +6048,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           question_type: isChoose ? 'choose' : qType,
           marks: qMarks,
           options: clonedOpts,
+          sub_questions: clonedSubQuestions,
           selected_option_idx: chosenOptIdx,
           answer: initialAns,
           marking_scheme: normalizedScheme,
@@ -6018,6 +6251,38 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.answerKeyModalStep = 'review';
   }
 
+  private syncSubQuestionAnswersFromText(q: PaperQuestion, answerText: string): void {
+    if (!Array.isArray(q?.sub_questions) || !q.sub_questions.length || !answerText) return;
+
+    const numberedMap = new Map<number, string>();
+    const numberedRegex = /(?:^|[\r\n]|\s+|\|\s*)(\d+)[\.\)\:]\s*([\s\S]*?)(?=(?:[\r\n]\s*|\s*\|\s*|\s+)\d+[\.\)\:]\s+|$)/g;
+    let m: RegExpExecArray | null;
+    while ((m = numberedRegex.exec(answerText)) !== null) {
+      const num = parseInt(m[1], 10);
+      const val = m[2].replace(/\s*\|\s*$/, '').trim();
+      if (num >= 1 && val && !numberedMap.has(num)) {
+        numberedMap.set(num, val);
+      }
+    }
+
+    const fallbackLines = answerText
+      .split(/\r?\n|\s*\|\s*/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    q.sub_questions.forEach((sq, idx) => {
+      const rawAns = (numberedMap.get(idx + 1) ?? fallbackLines[idx] ?? '').trim();
+      if (!rawAns) return;
+
+      const trimmedAns = rawAns.replace(/\.+$/, '').trim();
+      const matchedOpt = (sq.options || []).find((opt, optIdx) =>
+        this.doesAnswerMatchOption(String(opt), rawAns, optIdx) ||
+        this.doesAnswerMatchOption(String(opt), trimmedAns, optIdx)
+      );
+      sq.answer = matchedOpt ? this.cleanOptionDisplay(matchedOpt) : rawAns;
+    });
+  }
+
   saveReviewedAnswers() {
     if (!this.reviewAnswersList || !this.reviewAnswersList.length) {
       this.closeAnswerKeyModal();
@@ -6029,6 +6294,15 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       if (sec && sec.questions && sec.questions[item.question_idx]) {
         const q = sec.questions[item.question_idx];
         q.answer = String(item.answer || '').trim();
+        if (Array.isArray(item.sub_questions) && item.sub_questions.length > 0) {
+          const updatedSubs = item.sub_questions.map((sq: any) => ({ ...sq }));
+          q.sub_questions = updatedSubs;
+          if (q.answer && updatedSubs.every((sq: any) => !sq.answer)) {
+            this.syncSubQuestionAnswersFromText(q, q.answer);
+          }
+        } else {
+          this.syncSubQuestionAnswersFromText(q, q.answer);
+        }
         q.marking_scheme = item.marking_scheme
           ? {
               total_marks: item.marking_scheme.total_marks ?? item.marks ?? 1,
@@ -6073,6 +6347,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             question_id: q.id,
             type: q.type,
             options: q.options || [],
+            sub_questions: q.sub_questions || null,
             answer: q.answer || '',
             marking_scheme: q.marking_scheme || null,
           })),
@@ -6112,8 +6387,21 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             !!(q.options && q.options.length)
           );
         }
+        if (matchedAns && Array.isArray(matchedAns.sub_answers) && Array.isArray(q.sub_questions)) {
+          q.sub_questions = q.sub_questions.map((sq: any, sqIdx: number) => {
+            const sa = matchedAns.sub_answers.find((x: any) => Number(x?.index) === sqIdx) || matchedAns.sub_answers[sqIdx];
+            const corrIdx = sa?.correct_option_index !== undefined && sa?.correct_option_index !== null ? Number(sa.correct_option_index) : -1;
+            const ans = corrIdx >= 0 && sq.options?.[corrIdx] !== undefined
+              ? this.cleanOptionDisplay(sq.options[corrIdx])
+              : (sa?.answer ? String(sa.answer).trim() : sq.answer || '');
+            return { ...sq, answer: ans, ...(corrIdx >= 0 ? { correct_option_index: corrIdx } : {}) };
+          });
+        }
         if (matchedAns && matchedAns.answer) {
           q.answer = String(matchedAns.answer).trim();
+          if (!Array.isArray(matchedAns.sub_answers)) {
+            this.syncSubQuestionAnswersFromText(q, q.answer);
+          }
           if (q.options && Array.isArray(q.options) && q.options.length > 0) {
             const correctIdx =
               matchedAns.correct_option_index !== undefined && matchedAns.correct_option_index !== null
@@ -8340,6 +8628,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
                     category_id: q.category_id ? String(q.category_id) : undefined,
                     category_name: q.category_name || undefined,
                     options: q.options || q.choices || (q.raw ? q.raw.options : []),
+                    sub_questions: q.sub_questions || q.raw?.sub_questions || undefined,
                     answer: q.answer || '',
                     marking_scheme: q.marking_scheme || q.raw?.marking_scheme || null,
                     image_url: imgUrl,
@@ -8640,6 +8929,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           question: q.question,
           type: q.type,
           options: q.options || [],
+          sub_questions: q.sub_questions || null,
           answer: q.answer || '',
           marking_scheme: q.marking_scheme || null,
           image_url: q.image_url || (q.media && q.media.length ? (q.media[0].file_url || q.media[0].url) : '') || '',

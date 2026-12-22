@@ -1967,6 +1967,16 @@
             }
         }
 
+        .paper-sub-q {
+            margin: 6px 0 6px 28px;
+            font-size: 13px;
+            line-height: 1.4;
+
+            .paper-q-options-grid {
+                margin-left: 16px;
+            }
+        }
+
         .paper-q-options-grid {
             display: grid;
             grid-template-columns: repeat(2, 1fr);
@@ -1976,6 +1986,11 @@
             margin-left: 28px;
             font-size: 13px;
             line-height: 1.35;
+
+            &.is-inline-4 {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                column-gap: 14px;
+            }
 
             .paper-q-option {
                 color: #111;
@@ -2323,24 +2338,40 @@
         justify-content: space-between;
         align-items: center;
         margin-bottom: 6px;
+    }
 
-        .btn-add-opt {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 3px 8px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #bfdbfe;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 12px;
-            font-weight: 500;
-            transition: all 0.15s ease;
+    .btn-add-opt {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        background: #eff6ff;
+        color: #2563eb;
+        border: 1px solid #bfdbfe;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        transition: all 0.15s ease;
 
-            mat-icon { font-size: 14px; width: 14px; height: 14px; }
-            &:hover { background: #dbeafe; }
-        }
+        mat-icon { font-size: 14px; width: 14px; height: 14px; }
+        &:hover { background: #dbeafe; }
+    }
+
+    .btn-opt-del {
+        width: 24px;
+        height: 24px;
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px;
+
+        mat-icon { font-size: 14px; width: 14px; height: 14px; }
+        &:hover { color: #ef4444; background: #fee2e2; }
     }
 
     .edit-options-list {
@@ -2370,22 +2401,6 @@
 
         .opt-input {
             flex: 1;
-        }
-
-        .btn-opt-del {
-            width: 24px;
-            height: 24px;
-            border: none;
-            background: transparent;
-            color: #94a3b8;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 4px;
-
-            mat-icon { font-size: 14px; width: 14px; height: 14px; }
-            &:hover { color: #ef4444; background: #fee2e2; }
         }
     }
 }

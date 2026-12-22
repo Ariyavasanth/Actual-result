@@ -770,6 +770,22 @@
                                                 {{ formatOptionText(opt, optIdx) }}
                                             </span>
                                         </div>
+                                        <!-- Case Study Sub-Questions -->
+                                        <div class="q-sub-questions" *ngIf="q.sub_questions && q.sub_questions.length > 0"
+                                            style="margin-top: 8px; padding-left: 10px; border-left: 2px solid #cbd5e1; display: flex; flex-direction: column; gap: 6px;">
+                                            <div *ngFor="let sq of q.sub_questions; let sqIdx = index">
+                                                <div style="font-size: 13px; color: #1e293b; font-weight: 500;">
+                                                    {{ sqIdx + 1 }}. <app-math-render [text]="sq.question"></app-math-render>
+                                                </div>
+                                                <div class="q-inline-options" *ngIf="sq.options && sq.options.length > 0"
+                                                    style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; padding-left: 14px;">
+                                                    <span class="q-opt-pill" *ngFor="let opt of sq.options; let optIdx = index"
+                                                        style="font-size: 11.5px; background: #f8fafc; color: #334155; padding: 2px 8px; border-radius: 4px; border: 1px solid #e2e8f0;">
+                                                        {{ formatOptionText(opt, optIdx) }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
                                         <!-- Inline Answer Preview -->
                                         <div class="q-inline-answer" *ngIf="q.answer" style="margin-top: 6px; display: inline-flex; align-items: flex-start; gap: 6px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 3px 8px; font-size: 12px; color: #166534;">
                                             <strong style="color: #15803d; font-size: 11.5px; text-transform: uppercase;">Ans:</strong>
@@ -1000,7 +1016,22 @@
                                     <div class="paper-q-media" *ngIf="!item.hideQuestionMedia && getQuestionImageUrl(item.question) && !hasEmbeddedImage(item.question.question)">
                                         <img [src]="getQuestionImageUrl(item.question)" alt="Question Image" class="paper-question-image" />
                                     </div>
-                                    <div class="paper-q-options-grid" *ngIf="!item.hideOptions && item.question.options && item.question.options.length > 0 && !isDescriptiveQuestion(item.question, item.sectionIndex)">
+                                    <!-- Case Study Sub-Questions -->
+                                    <ng-container *ngIf="!item.hideOptions && item.question.sub_questions?.length">
+                                        <div class="paper-sub-q" *ngFor="let sq of item.question.sub_questions; let sqIdx = index">
+                                            <div class="paper-sub-q-text">
+                                                {{ sqIdx + 1 }}. <app-math-render [text]="sq.question"></app-math-render>
+                                            </div>
+                                            <div class="paper-q-options-grid"
+                                                 [class.is-inline-4]="isShortInlineOptions(sq.options)"
+                                                 *ngIf="sq.options?.length">
+                                                <div class="paper-q-option" *ngFor="let opt of sq.options; let optIdx = index">
+                                                    <app-math-render [text]="formatOptionText(opt, optIdx)"></app-math-render>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </ng-container>
+                                    <div class="paper-q-options-grid" *ngIf="!item.hideOptions && !item.question.sub_questions?.length && item.question.options && item.question.options.length > 0 && !isDescriptiveQuestion(item.question, item.sectionIndex)">
                                         <div class="paper-q-option" *ngFor="let opt of item.question.options; let optIdx = index">
                                             <app-math-render [text]="formatOptionText(opt, optIdx)"></app-math-render>
                                         </div>
@@ -1103,7 +1134,19 @@
                                     <div class="paper-q-media" *ngIf="!item.hideQuestionMedia && getQuestionImageUrl(item.question) && !hasEmbeddedImage(item.question.question)">
                                         <img [src]="getQuestionImageUrl(item.question)" alt="Question Image" class="paper-question-image" />
                                     </div>
-                                    <div class="paper-q-answer" [class.is-continuation]="item.isAnswerContinuation" *ngIf="!item.hideAnswer">
+                                    <ng-container *ngIf="!item.hideAnswer && item.question.sub_questions?.length">
+                                        <div class="paper-sub-q" *ngFor="let sq of item.question.sub_questions; let sqIdx = index">
+                                            <div class="paper-sub-q-text">
+                                                {{ sqIdx + 1 }}. <app-math-render [text]="sq.question"></app-math-render>
+                                            </div>
+                                            <div class="paper-q-answer" style="margin-top: 2px;">
+                                                <span class="ans-badge">Ans:</span>
+                                                <span class="ans-value" *ngIf="sq.answer"><app-math-render [text]="getSubQuestionAnswerDisplay(sq)"></app-math-render></span>
+                                                <em class="no-answer" *ngIf="!sq.answer">Answer not set yet</em>
+                                            </div>
+                                        </div>
+                                    </ng-container>
+                                    <div class="paper-q-answer" [class.is-continuation]="item.isAnswerContinuation" *ngIf="!item.hideAnswer && !item.question.sub_questions?.length">
                                         <span class="ans-badge">{{ item.isAnswerContinuation ? ('Q' + item.globalQuestionIndex + ' Ans (contd.):') : 'Ans:' }}</span>
                                         <span class="ans-value" *ngIf="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"><app-math-render [text]="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"></app-math-render></span>
                                         <em class="no-answer" *ngIf="!(item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex))">Answer not set yet</em>
@@ -1228,6 +1271,7 @@
                         <select class="qp-select" [(ngModel)]="editQType">
                             <option value="descriptive">Descriptive</option>
                             <option value="choose">Objective (MCQ)</option>
+                            <option value="case_study">Case Study / Passage</option>
                         </select>
                     </div>
                 </div>
@@ -1261,8 +1305,40 @@
                     </div>
                 </div>
 
+                <!-- Case Study Sub-Questions Editor -->
+                <div class="form-group" *ngIf="editQType === 'case_study'">
+                    <div class="options-header-row">
+                        <label class="field-label">Sub-Questions</label>
+                        <button class="btn-add-opt" type="button" (click)="addEditSubQuestion()">
+                            <mat-icon>add</mat-icon> Add Sub-Question
+                        </button>
+                    </div>
+                    <div *ngFor="let sq of editQSubQuestions; let sqI = index; trackBy: trackByIndex" style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px;">
+                        <div class="options-header-row">
+                            <label class="field-label">Sub-Question {{ sqI + 1 }}</label>
+                            <button class="btn-opt-del" type="button" (click)="removeEditSubQuestion(sqI)" title="Delete sub-question">
+                                <mat-icon>close</mat-icon>
+                            </button>
+                        </div>
+                        <input class="qp-input" type="text" [(ngModel)]="sq.question" placeholder="Enter sub-question..." style="margin-bottom: 8px;" />
+                        <div class="edit-options-list">
+                            <div class="edit-opt-row" *ngFor="let opt of sq.options; let optI = index; trackBy: trackByIndex">
+                                <input type="radio" [name]="'sq_ans_' + sqI" [checked]="sq.answer === opt && opt.trim() !== ''" (change)="sq.answer = opt" title="Mark as correct answer" />
+                                <span class="opt-letter">{{ getOptionLetter(optI) }}</span>
+                                <input class="qp-input opt-input" type="text" [(ngModel)]="sq.options[optI]" [placeholder]="'Option ' + getOptionLetter(optI)" />
+                                <button class="btn-opt-del" type="button" (click)="removeSubQOption(sqI, optI)" title="Delete option">
+                                    <mat-icon>close</mat-icon>
+                                </button>
+                            </div>
+                        </div>
+                        <button class="btn-add-opt" type="button" (click)="addSubQOption(sqI)" style="margin-top: 6px;">
+                            <mat-icon>add</mat-icon> Add Option
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Multiple Choice Options -->
-                <div class="form-group" *ngIf="editQType === 'choose' || (editQOptions && editQOptions.length > 0)">
+                <div class="form-group" *ngIf="editQType !== 'case_study' && (editQType === 'choose' || (editQOptions && editQOptions.length > 0))">
                     <div class="options-header-row">
                         <label class="field-label">Options</label>
                         <button class="btn-add-opt" type="button" (click)="addEditOption()">
@@ -1281,7 +1357,7 @@
                 </div>
 
                 <!-- Answer / Model Solution -->
-                <div class="form-group" style="margin-top: 14px;">
+                <div class="form-group" style="margin-top: 14px;" *ngIf="editQType !== 'case_study'">
                     <label class="field-label">
                         <mat-icon style="font-size: 16px; width: 16px; height: 16px; vertical-align: middle; margin-right: 4px; color: #16a34a;">check_circle</mat-icon>
                         <span>{{ (editQType === 'choose' || (editQOptions && editQOptions.length > 0)) ? 'Correct Answer / Selected Option' : 'Answer / Model Solution' }}</span>
@@ -1604,7 +1680,7 @@
                         <p class="modal-subtitle">AI automatically analyzes your document, identifies key information, sections, and relevant details, and generates a structured template.</p>
                     </div>
                 </div>
-                <button mat-icon-button type="button" (click)="closeUploadPaperModal()" [disabled]="uploadPaperLoading">
+                <button mat-icon-button type="button" (click)="closeUploadPaperModal()">
                     <mat-icon>close</mat-icon>
                 </button>
             </div>
@@ -1719,8 +1795,8 @@
             </div>
 
             <div class="modal-footer">
-                <button class="btn-modal-cancel" type="button" (click)="closeUploadPaperModal()" [disabled]="uploadPaperLoading">
-                    Cancel
+                <button class="btn-modal-cancel" type="button" (click)="closeUploadPaperModal()">
+                    {{ uploadPaperLoading ? 'Stop Extraction' : 'Cancel' }}
                 </button>
                 <button class="btn-modal-confirm btn-upload-confirm" type="button" (click)="startAIPaperExtraction()" [disabled]="!uploadPaperFile || uploadPaperLoading">
                     <mat-icon>auto_awesome</mat-icon>

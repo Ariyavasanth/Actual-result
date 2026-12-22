@@ -2426,6 +2426,41 @@ def scan_paper_structure(request):
                 pass
 
 
+_extraction_lock = threading.Lock()
+_cancelled_extractions = set()
+_extraction_qids = {}
+
+
+def cancel_paper_extraction(request):
+    """Cancel an in-progress paper extraction and remove any uncommitted/batch-committed rows for it."""
+    data = request.get_json(silent=True) or {}
+    extraction_id = str(data.get("extraction_id") or "").strip()
+    if not extraction_id:
+        return {"status": False, "statusMessage": "extraction_id is required"}, 400
+
+    with _extraction_lock:
+        _cancelled_extractions.add(extraction_id)
+        qids = _extraction_qids.pop(extraction_id, [])
+
+    if qids:
+        db = SQLiteDB()
+        session = db.connect()
+        if session:
+            try:
+                session.query(QuestionMedia).filter(QuestionMedia.question_id.in_(qids)).delete(synchronize_session=False)
+                session.query(Option).filter(Option.question_id.in_(qids)).delete(synchronize_session=False)
+                session.query(QuestionMapping).filter(QuestionMapping.question_id.in_(qids)).delete(synchronize_session=False)
+                session.query(Question).filter(Question.question_id.in_(qids)).delete(synchronize_session=False)
+                session.commit()
+            except Exception as cancel_err:
+                session.rollback()
+                print(f"[cancel_paper_extraction] Cleanup warning: {cancel_err}")
+            finally:
+                session.close()
+
+    return {"status": True, "statusMessage": "Extraction cancelled and cleaned up."}, 200
+
+
 def extract_questions_from_paper(request):
     """
     AI-Based Question Paper Extraction & Automatic Template Generator:
@@ -2459,6 +2494,7 @@ def extract_questions_from_paper(request):
         user_id = form.get("user_id") or "System"
         subject_id = form.get("subject_id")
         subject_name = form.get("subject_name") or ""
+        extraction_id = str(form.get("extraction_id") or "").strip()
 
         # Enforce AI credits check
         from others.ai_credits import check_institute_ai_access
@@ -2551,7 +2587,7 @@ def extract_questions_from_paper(request):
             "2. NO MISSING TEXT / NO PLACEHOLDERS: NEVER output placeholders such as '[text missing in source extraction]' or omit words. Transcribe the exact question text, options, and passages faithfully as printed in the document.\n"
             "3. NO LEADING QUESTION NUMBERS IN QUESTION TEXT: DO NOT include the leading question number (such as '1.', '2.', 'Q1.', '21.') at the start of the 'question' text field because the UI renders the question number automatically. Start directly with the question statement (e.g., 'Choose the correctly matched pair from the following (Book — Author):').\n"
             "4. MANDATORY MULTIPLE CHOICE & MATCHING PAIR OPTIONS:\n"
-            "   - Whenever a question has options ((A), (B), (C), (D) or (i), (ii), (iii), (iv)) or matching pairs, you MUST extract every choice into the 'options' array.\n"
+            "   - Whenever a standalone question has options ((A), (B), (C), (D) or (i), (ii), (iii), (iv)) or matching pairs, you MUST extract every choice into the 'options' array (do NOT pack multiple sub-questions' options into the parent 'options' array — Case Study sub-questions with their own a/b/c/d options MUST use 'sub_questions' per Rule 5).\n"
             "   - For matching pairs / table questions (like Book — Author, Column I — Column II), format each option item with the pair: e.g. options: ['(A) Amar Jiban — Tarabai Shinde', '(B) Gulamgiri — Rashsundri Debi', '(C) Burhi Aair Sadhu — Lakshminath Bezbaruah', '(D) Sambad Kaumudi — Pandita Ramabai'].\n"
             "   - FOR MATCH THE FOLLOWING / MATCH COLUMN QUESTIONS:\n"
             "     * When a question requires matching two columns (e.g. Column-I and Column-II, List-I and List-II, or Column A and Column B):\n"
@@ -2571,7 +2607,14 @@ def extract_questions_from_paper(request):
             "   - A section containing multiple choice questions MUST have 'question_type': 'objective'.\n"
             "   - NEVER leave 'options' empty if choices exist in the document.\n"
             "5. SUB-QUESTIONS & SOURCE / PASSAGE QUESTIONS:\n"
-            "   - When a question has sub-questions (e.g. Q9 with 9.1, 9.2, 9.3, or Case Study questions in Section E):\n"
+            "   - When a Case Study / Passage question has multiple-choice sub-questions (each sub-question having its own a/b/c/d options):\n"
+            "     * Put ONLY the passage/case-study paragraph in the parent 'question' field (do NOT repeat the sub-questions or options inside 'question').\n"
+            "     * Leave the parent 'options' as an empty array [] and set 'type': 'case_study'.\n"
+            "     * Put each numbered sub-question in a 'sub_questions' array on that question object:\n"
+            "       \"sub_questions\": [\n"
+            "         {\"question\": \"What is the plant whose leaves fold inward when touched?\", \"options\": [\"Rose plant\", \"Touch me not plant\", \"Money plant\", \"Lotus plant\"], \"answer\": \"Touch me not plant\", \"marks\": 1}\n"
+            "       ]\n"
+            "   - When a question has descriptive sub-questions WITHOUT options (e.g. Q9 with 9.1, 9.2, 9.3):\n"
             "     * Format the question clearly with the passage followed by each sub-question on a new line with its sub-number and marks:\n"
             "       e.g.: 'Read the source given below and answer the questions that follow:\\n\\n[Passage text...]\\n\\n(1) First sub-question text? (1 Mark)\\n(2) Second sub-question text? (1 Mark)\\n(3) Third sub-question text? (2 Marks)'\n"
             "     * Alternatively, if sub-questions can be separate standalone questions, you may output each sub-question as an individual question in the section.\n"
@@ -2682,6 +2725,32 @@ def extract_questions_from_paper(request):
             "          \"diagram_box\": [],\n"
             "          \"page\": 1,\n"
             "          \"options\": [],\n"
+            "          \"answer\": \"\"\n"
+            "        }\n"
+            "      ]\n"
+            "    },\n"
+            "    {\n"
+            "      \"name\": \"Section E\",\n"
+            "      \"sub_heading\": \"Case Study (1 x 4 = 4)\",\n"
+            "      \"question_type\": \"descriptive\",\n"
+            "      \"marks_per_q\": 4,\n"
+            "      \"questions\": [\n"
+            "        {\n"
+            "          \"question\": \"During a nature walk in the school garden, Ananya noticed a small plant...\",\n"
+            "          \"type\": \"case_study\",\n"
+            "          \"marks\": 4,\n"
+            "          \"image_url\": \"\",\n"
+            "          \"diagram_box\": [],\n"
+            "          \"page\": 1,\n"
+            "          \"options\": [],\n"
+            "          \"sub_questions\": [\n"
+            "            {\n"
+            "              \"question\": \"What is the plant whose leaves fold inward when touched?\",\n"
+            "              \"options\": [\"Rose plant\", \"Touch me not plant\", \"Money plant\", \"Lotus plant\"],\n"
+            "              \"answer\": \"Touch me not plant\",\n"
+            "              \"marks\": 1\n"
+            "            }\n"
+            "          ],\n"
             "          \"answer\": \"\"\n"
             "        }\n"
             "      ]\n"
@@ -2834,6 +2903,16 @@ def extract_questions_from_paper(request):
         if session:
             from db.models import ensure_unicode_schema
             ensure_unicode_schema(session)
+            try:
+                session.execute(text("""
+                    IF COL_LENGTH('Questions', 'sub_questions') IS NULL
+                    BEGIN
+                        ALTER TABLE Questions ADD sub_questions NVARCHAR(MAX) NULL;
+                    END;
+                """))
+                session.commit()
+            except Exception:
+                session.rollback()
         cat_id = None
         cat_name = "Uploaded Paper Questions"
 
@@ -2905,8 +2984,37 @@ def extract_questions_from_paper(request):
                     if cleaned_opt:
                         options_list.append(cleaned_opt)
 
+                sub_questions_list = []
+                for raw_sq in (q.get("sub_questions") or []):
+                    if not isinstance(raw_sq, dict):
+                        continue
+                    sq_text = re.sub(
+                        r'^(?:(?:Q(?:uestion)?|प्रश्न|प्र\.?|வினா)\s*)?\d+[\.\)\:\-]\s*',
+                        '',
+                        str(raw_sq.get("question") or raw_sq.get("text") or "").strip()
+                    ).strip()
+                    sq_opts = []
+                    for raw_sq_opt in (raw_sq.get("options") or []):
+                        cleaned_sq_opt = re.sub(
+                            r'^\s*(?:\([A-Za-zஅஆஇஈकखगघअदबस]\)\s*|[A-Za-zஅஆஇஈकखगघअदबस][\)\.\:]\s*|[A-Za-z]-\s+)',
+                            '',
+                            str(raw_sq_opt or '')
+                        ).strip()
+                        if cleaned_sq_opt:
+                            sq_opts.append(cleaned_sq_opt)
+                    if sq_text:
+                        sub_questions_list.append({
+                            "question": sq_text,
+                            "options": sq_opts,
+                            "answer": str(raw_sq.get("answer") or "").strip(),
+                            "marks": raw_sq.get("marks") or 1
+                        })
+
                 raw_type = str(q.get("type") or "").lower()
-                if options_list or raw_type in ["choose", "mcq", "single", "single_choice"]:
+                if sub_questions_list or raw_type == "case_study":
+                    db_q_type = "case_study"
+                    options_list = []
+                elif options_list or raw_type in ["choose", "mcq", "single", "single_choice"]:
                     db_q_type = "choose"
                 elif raw_type in ["multi", "multiple_choice"]:
                     db_q_type = "multi"
@@ -3056,11 +3164,13 @@ def extract_questions_from_paper(request):
                 # Save question to DB if session available
                 if session and institute_id and cat_id:
                     try:
+                        sql_q_type = "descriptive" if db_q_type == "case_study" else db_q_type
                         db_q = Question(
                             question_id=q_uuid,
                             question_text=q_text,
-                            question_type=db_q_type,
+                            question_type=sql_q_type,
                             marks=q_marks,
+                            sub_questions=json.dumps(sub_questions_list, ensure_ascii=False) if sub_questions_list else None,
                             order_number=q_idx,
                             created_by=user_id
                         )
@@ -3108,6 +3218,9 @@ def extract_questions_from_paper(request):
                             question_id=q_uuid,
                             category_id=cat_id
                         ))
+                        if extraction_id:
+                            with _extraction_lock:
+                                _extraction_qids.setdefault(extraction_id, []).append(q_uuid)
                     except Exception as q_save_err:
                         print(f"[extract_questions_from_paper] Question DB save warning: {q_save_err}")
 
@@ -3119,6 +3232,7 @@ def extract_questions_from_paper(request):
                     "category_id": cat_id,
                     "category_name": cat_name,
                     "options": options_list,
+                    "sub_questions": sub_questions_list if sub_questions_list else None,
                     "answer": answer_text,
                     "image_url": q_image_url,
                     "media": q_media_list
@@ -3152,6 +3266,17 @@ def extract_questions_from_paper(request):
                 "marksPerQ": marks_per_q,
                 "questions": sec_questions
             })
+
+        if extraction_id:
+            with _extraction_lock:
+                is_cancelled = extraction_id in _cancelled_extractions
+            if is_cancelled:
+                if session:
+                    try:
+                        session.rollback()
+                    finally:
+                        session.close()
+                return {"status": False, "statusMessage": "Extraction cancelled by user."}, 200
 
         if session:
             try:
@@ -3664,6 +3789,11 @@ def generate_paper_answers(request):
             "     * Separate sections and groups of points with a blank line (\\n\\n) for clean visual alignment.\n"
             "     * For math/science formulas, ALWAYS wrap EVERY mathematical expression, exponent, fraction, root, and equation in standard LaTeX delimiters ($...$ for inline, $$...$$ for standalone step lines)—NEVER write raw '^' or '/' outside $...$ (e.g., write $2^4$, $3^{-5}$, $\\frac{3^{-5} \\times 10^{-5} \\times 125}{5^{-7} \\times 6^{-5}}$).\n"
             "     * For multi-step calculations, put each calculation step on its own line (\\n) instead of one long paragraph.\n"
+            "2b. For Case Study / Passage questions ('case_study') that contain numbered Sub-questions:\n"
+            "   - Do NOT summarize the passage as a paragraph.\n"
+            "   - Answer EACH numbered sub-question concisely on its own line with its correct option letter and text, e.g.:\n"
+            "     '1. (b) Touch me not plant\\n2. (b) Stimulus\\n3. (b) To fulfil their nutrient requirements\\n4. (b) Stomata'\n"
+            "   - ALSO populate 'sub_answers' as an array with one entry per sub-question (0-based 'index', 0-based 'correct_option_index' if MCQ, and 'answer' text).\n"
             "3. For questions with attached Diagram/Graph images:\n"
             "   - Carefully inspect the corresponding Diagram/Graph image and read all graph labels, axes, intercepts, coordinates, values, and geometrical markings to solve the question accurately.\n"
             "4. Answer EVERY question in the list sequentially, preserving each question's exact 'question_id' and 'question_index'.\n"
@@ -3679,6 +3809,9 @@ def generate_paper_answers(request):
             "      \"question_index\": 0,\n"
             "      \"answer\": \"<Accurate solution or selected option text>\",\n"
             "      \"correct_option_index\": 1,\n"
+            "      \"sub_answers\": [\n"
+            "        { \"index\": 0, \"correct_option_index\": 1, \"answer\": \"<Option text or short answer>\" }\n"
+            "      ],\n"
             "      \"marking_scheme\": {\n"
             "        \"total_marks\": 2,\n"
             "        \"note\": \"<Concise single-sentence marking scheme summary>\",\n"
