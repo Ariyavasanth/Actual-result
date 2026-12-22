@@ -1,4 +1,22 @@
 # Changelog
+## [2.6.16] - 2026-12-22
+
+### Features & Enhancements
+- **Marking Scheme Support & Inline Editor (`backend/db/models.py`, `backend/others/exams.py`, `backend/others/llm.py`, `backend/others/questions.py`, `create-question-paper.component.ts/.html/.scss`, `question-paper.component.ts`, `test-evaluation.component.ts/.html`)**:
+  - Added `marking_scheme` field to the `Question` model and database schema with backend parsing/serialization and LLM evaluation rules.
+  - Added inline marking scheme preview and step/note editing in `CreateQuestionPaperComponent` and improved answer key display.
+- **Case Study Questions with Sub-Questions (`backend/app.py`, `backend/db/models.py`, `backend/others/exams.py`, `backend/others/questions.py`, `create-question-paper.component.ts/.html/.scss`)**:
+  - Added support for the **Case Study** question type with multiple sub-questions, options management, answer display, and question paper extraction.
+- **Answer Region Highlighting & Student Roll Number Matching (`backend/others/exams.py`, `backend/others/llm.py`, `backend/others/users.py`, `test-evaluation.component.ts/.html/.scss`)**:
+  - Added answer region highlighting, updated highlight colors for visibility, and improved page navigation in `TestEvaluationComponent`.
+  - Enhanced student identification logic to incorporate roll number matching.
+- **Math Rendering & Branding (`math-render.component.ts`, `math.service.ts`, `index.html`)**:
+  - Updated math rendering support and updated the application page title in `index.html` to match application branding.
+
+### Version Tracking
+- Bumped application patch version to `2.6.16` across `version.ts`, `package.json`, `package-lock.json`, and changelog.
+
+---
 ## [2.6.15] - 2026-12-16
 
 ### Features & Enhancements
