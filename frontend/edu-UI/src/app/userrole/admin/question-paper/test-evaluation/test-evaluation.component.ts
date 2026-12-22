@@ -5126,11 +5126,11 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       if (seg.user_id) {
         foundStudent = this.students.find((s) => String(s.user_id) === String(seg.user_id));
       }
-      if (!foundStudent && seg.student_name) {
-        const segName = seg.student_name.toLowerCase();
+      if (!foundStudent && (seg.student_name || seg.roll_no)) {
+        const segName = (seg.student_name || '').toLowerCase();
         foundStudent = this.students.find(
           (s) =>
-            (s.name && s.name.toLowerCase() === segName) ||
+            (segName && s.name && s.name.toLowerCase() === segName) ||
             (seg.roll_no && s.rollNo && s.rollNo.toLowerCase() === seg.roll_no.toLowerCase())
         );
       }

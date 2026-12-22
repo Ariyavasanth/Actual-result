@@ -7475,6 +7475,26 @@ def subscribe_single_eval_events(job_id):
                 job_state["subscribers"].remove(sub_q)
 
 
+def _extract_pdf_header_crop(page, dpi=280):
+    """Render a zoomed JPEG crop of the top 30% header region of a PDF page."""
+    import fitz
+    header_rect = fitz.Rect(0, 0, page.rect.width, page.rect.height * 0.30)
+    header_pix = page.get_pixmap(dpi=dpi, clip=header_rect)
+    return header_pix.tobytes("jpeg")
+
+
+def _match_roster_by_roll(roll_no, students_roster):
+    """Return the unique matching student dict from students_roster by roll_no, or None."""
+    norm_roll = str(roll_no or "").strip().lower()
+    if not norm_roll or not students_roster:
+        return None
+    hits = [
+        st for st in students_roster
+        if str(st.get("roll_no") or "").strip().lower() == norm_roll
+    ]
+    return hits[0] if len(hits) == 1 else None
+
+
 def identify_student_from_answer_sheet(request, current_user=None):
     """
     Identifies a student from an uploaded answer sheet (PDF or image).
@@ -7594,12 +7614,13 @@ def identify_student_from_answer_sheet(request, current_user=None):
                 page_text = page.get_text() or ""
                 pix = page.get_pixmap(dpi=200)
                 img_bytes = pix.tobytes("jpeg")
-                page_images.append((p_idx + 1, img_bytes, page_text))
+                header_bytes = _extract_pdf_header_crop(page, dpi=280)
+                page_images.append((p_idx + 1, img_bytes, page_text, header_bytes))
             doc.close()
         except Exception as fitz_err:
             print(f"PyMuPDF error reading PDF pages for identification: {fitz_err}")
     else:
-        page_images.append((1, file_bytes, ""))
+        page_images.append((1, file_bytes, "", None))
 
     if not page_images:
         return {
@@ -7610,7 +7631,7 @@ def identify_student_from_answer_sheet(request, current_user=None):
 
     # Step 1: Check text layer first if any (instant match)
     if students_roster:
-        for page_num, _, page_text in page_images:
+        for page_num, _, page_text, _ in page_images:
             if page_text and len(page_text.strip()) > 3:
                 norm_text = page_text.lower()
                 for st in students_roster:
@@ -7644,7 +7665,7 @@ def identify_student_from_answer_sheet(request, current_user=None):
 
         system_prompt = (
             "You are an expert AI exam evaluation assistant specializing in recognizing student identity from physical handwritten or printed answer sheets.\n"
-                        "Examine the provided answer sheet page image (and zoomed header crop, if provided) and determine if any student Name, Roll Number, Exam Number, Registration Number, or Student ID is written or printed anywhere on this page (such as in the header, title box, top/bottom margins, or signature blocks). Do NOT confuse 'Additional Sheet Number' (e.g., 01, 02) with the student's Roll/Exam Number.\n\n"
+            "Examine the provided answer sheet page image (and zoomed header crop, if provided) and determine if any student Name, Roll Number, Exam Number, Registration Number, or Student ID is written or printed anywhere on this page (such as in the header, title box, top-left/top-right corners, or signature blocks). Ignore teacher red-ink bundle notes (e.g., '6211 - 6223', 'No of scripts', 'Abs') and do NOT confuse 'Additional Sheet Number' (e.g., 01, 02) with the student's Roll/Exam Number. If the name is partially cut off at the edge, still match by the Roll/Exam Number if clearly readable.\n\n"
             f"Candidate Students Roster:\n{json.dumps(roster_summary, ensure_ascii=False)}\n\n"
             "Instructions:\n"
             "1. Match the handwriting or text against the Candidate Students Roster.\n"
@@ -7655,7 +7676,7 @@ def identify_student_from_answer_sheet(request, current_user=None):
             "4. Return ONLY the raw JSON object without markdown code blocks."
         )
 
-        for page_num, img_bytes, _ in page_images:
+        for page_num, img_bytes, _, header_bytes in page_images:
             try:
                 base64_img = base64.b64encode(img_bytes).decode("utf-8")
                 data_uri = f"data:image/jpeg;base64,{base64_img}"
@@ -7663,10 +7684,16 @@ def identify_student_from_answer_sheet(request, current_user=None):
                 user_content = [
                     {
                         "type": "text",
-                        "text": f"Inspect Page {page_num} of this answer sheet for student name or roll number matching the roster.",
+                        "text": f"Inspect Page {page_num} of this answer sheet for student name, Exam Number, or Roll Number matching the roster.",
                     },
-                    {"type": "image_url", "image_url": {"url": data_uri}},
+                    {"type": "image_url", "image_url": {"url": data_uri, "detail": "high"}},
                 ]
+                if header_bytes:
+                    header_b64 = base64.b64encode(header_bytes).decode("utf-8")
+                    user_content.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{header_b64}", "detail": "high"},
+                    })
 
                 target_inst_id = (
                     request.form.get("institute_id")
@@ -7704,6 +7731,13 @@ def identify_student_from_answer_sheet(request, current_user=None):
                             raw_content = "\n".join(lines).strip()
 
                         parsed = json.loads(raw_content)
+                        if not parsed.get("matched"):
+                            matched_st = _match_roster_by_roll(parsed.get("roll_no"), students_roster)
+                            if matched_st:
+                                parsed["matched"] = True
+                                parsed["user_id"] = matched_st.get("user_id")
+                                parsed["student_name"] = matched_st.get("name")
+                                parsed["roll_no"] = matched_st.get("roll_no")
                         if parsed.get("matched"):
                             det_roll = parsed.get("roll_no") or ""
                             det_name = parsed.get("student_name") or ""
@@ -8158,9 +8192,9 @@ def _group_multi_student_pages(total_pages, inspections_by_pnum, students_roster
             active_student = student_page_groups[st_key]
             continue
 
-        # 3. Rule 4: Page has NO name and NO roll number -> continuation of active student
+        # 3. Rule 4: Page has NO name and NO roll number -> continuation of active student (unless it starts a new sheet)
         has_any_id = bool(uid or roll or name)
-        if not has_any_id:
+        if not has_any_id and not insp.get("is_start"):
             if active_student and active_key:
                 student_page_groups[active_key]["pages"].append(p_idx)
                 current_unmatched_key = None
@@ -8383,12 +8417,14 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
         p_text = page.get_text() or ""
         pix = page.get_pixmap(dpi=180)
         img_bytes = pix.tobytes("jpeg")
+        header_bytes = _extract_pdf_header_crop(page, dpi=280)
         thumb_b64 = f"data:image/jpeg;base64,{base64.b64encode(img_bytes).decode('utf-8')}"
         page_data.append({
             "page_idx": p_idx,
             "page_num": p_idx + 1,
             "text": p_text,
             "img_bytes": img_bytes,
+            "header_bytes": header_bytes,
             "thumb_b64": thumb_b64,
         })
 
@@ -8479,7 +8515,9 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
             system_prompt = (
                 "You are an expert AI vision assistant specializing in handwriting analysis on student exam papers.\n"
                 "Examine this page image carefully. Look at the top, header, corners, title area, and question numbering to determine:\n"
-                "1. Student Identification: Read the handwritten Name and Roll Number / Register Number accurately.\n"
+                "1. Student Identification: Read the handwritten Name, Exam Number, and Roll Number / Register Number from the student header (often in the top-left, top-center, or top-right corner).\n"
+                "   - IGNORE teacher/examiner red-ink bundle annotations (e.g., roll ranges like '6211 - 6223', 'No of scripts', 'Abs', 'A-3, 2', dates, or signatures) and do NOT confuse 'Additional Sheet Number' (e.g., 01, 02) with the student's Roll/Exam Number.\n"
+                "   - If the student's name is partially cut off on the edge (e.g., 'M. Mithr'), still use the complete Roll Number / Exam Number if it is clearly readable.\n"
                 "2. Roster Cross-Reference (STRICT): Compare the handwritten name and roll number against Candidate Students Roster.\n"
                 "   - NEVER map a sheet to a roster student whose roll number conflicts with the handwritten roll number (for example, NEVER map '2308' to '2306').\n"
                 "   - Initials & Name Order: Students often write initials before or after their name, with or without periods/spaces (for example, 'V. Varshini', 'V Varshini', and 'Varshini V' refer to the same student). Treat these as matching formats.\n"
@@ -8504,9 +8542,16 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
                 base64_img = base64.b64encode(img_bytes).decode("utf-8")
                 data_uri = f"data:image/jpeg;base64,{base64_img}"
                 user_content = [
-                    {"type": "text", "text": f"Analyze Page {p_num}: detect student name and roll number, match against candidate roster, and check if it starts a student sheet."},
-                    {"type": "image_url", "image_url": {"url": data_uri, "detail": "high"}}
+                    {"type": "text", "text": f"Analyze Page {p_num}: detect student name, Exam Number, and Roll Number (using both the zoomed header and full page), match against candidate roster, and check if it starts a student sheet."},
+                    {"type": "image_url", "image_url": {"url": data_uri, "detail": "high"}},
                 ]
+                header_bytes = p_info.get("header_bytes")
+                if header_bytes:
+                    header_b64 = base64.b64encode(header_bytes).decode("utf-8")
+                    user_content.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{header_b64}", "detail": "high"},
+                    })
                 resp = client.chat_completion(
                     system_message=system_prompt,
                     InputData=user_content,
@@ -8593,6 +8638,13 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
                                 # Unknown user_id not in roster
                                 parsed["user_id"] = None
                                 parsed["matched"] = False
+                            elif d_roll:
+                                matched_st = _match_roster_by_roll(d_roll, students_roster)
+                                if matched_st:
+                                    parsed["user_id"] = str(matched_st.get("user_id"))
+                                    parsed["student_name"] = matched_st.get("name")
+                                    parsed["roll_no"] = matched_st.get("roll_no")
+                                    parsed["matched"] = True
 
                             if not parsed.get("user_id"):
                                 parsed["matched"] = False
