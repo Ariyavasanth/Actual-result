@@ -1451,7 +1451,11 @@ EVALUATION RULES:
 
 2. RUBRIC & POINT-BY-POINT SCORING:
    - Grade each question strictly against its rubric up to its specified "max_marks".
-   - Award numeric "suggested_marks" proportionally between 0.0 and max_marks:
+   - When a question in the rubric includes "marking_scheme" (with "steps" and/or "note"):
+     * Evaluate the student's answer step-by-step against EVERY criterion in "marking_scheme.steps".
+     * Award marks strictly by summing the exact marks for each satisfied step (or proportional partial credit if a step is only partially satisfied), capped at "max_marks".
+     * Reference the specific marking scheme criteria in "feedback", "missing", and "incomplete" so the score breakdown is transparent.
+   - When "marking_scheme" is not provided, award numeric "suggested_marks" proportionally between 0.0 and max_marks:
      * Full marks: All essential rubric concepts are clearly and correctly addressed.
      * Partial marks: Some distinct rubric concepts are answered correctly, while others are missed or incomplete.
      * Zero marks: Off-topic, unattempted, or contains none of the required concepts.

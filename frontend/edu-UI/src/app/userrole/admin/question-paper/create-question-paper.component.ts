@@ -46,6 +46,17 @@ import {
 } from 'src/app/shared/services/institute-terminology.service';
 import { AiCreditAlertService } from 'src/app/shared/services/ai-credit-alert.service';
 
+export interface MarkingSchemeStep {
+  criterion: string;
+  marks: string;
+}
+
+export interface MarkingScheme {
+  total_marks?: number;
+  note?: string;
+  steps: MarkingSchemeStep[];
+}
+
 export interface PaperQuestion {
   id: string;
   question: string;
@@ -56,6 +67,7 @@ export interface PaperQuestion {
   options?: any[];
   raw?: any;
   answer?: any;
+  marking_scheme?: MarkingScheme | null;
   image_url?: string;
   media?: any[];
 }
@@ -3762,11 +3774,18 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               const ansDisplay = ansText
                 ? `<span class="ans-value">${this.mathService.render(ansText)}</span>`
                 : `<em class="no-answer">Answer not set yet</em>`;
+              const msSummary = !item.isAnswerContinuation ? this.getMarkingSchemeSummary(q) : '';
+              const msTotal = q.marking_scheme?.total_marks || q.marks || 1;
+              const msUnit = msTotal === 1 ? 'Mark' : 'Marks';
+              const msHtml = msSummary
+                ? `<div class="paper-q-marking-scheme"><span class="ms-preview-title">Marking Scheme (${msTotal} ${msUnit}):</span><span class="ms-preview-text">${this.mathService.render(msSummary)}</span></div>`
+                : '';
               optionsOrAnswerHtml = `
                 <div class="paper-q-answer">
                   <span class="ans-badge">${ansBadge}</span>
                   ${ansDisplay}
                 </div>
+                ${msHtml}
               `;
             }
 
@@ -4108,6 +4127,22 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             .no-answer {
               color: #888;
               font-style: italic;
+            }
+            .paper-q-marking-scheme {
+              margin: 4px 0 6px 28px;
+              font-size: 13px;
+              line-height: 1.35;
+              color: #000;
+              word-break: break-word;
+            }
+            .ms-preview-title {
+              font-weight: 700;
+              color: #000;
+              margin-right: 4px;
+            }
+            .ms-preview-text {
+              font-weight: 400;
+              color: #000;
             }
             .paper-q-contd {
               font-size: 12px;
@@ -5694,6 +5729,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           if (!initialAns) initialAns = clonedOpts[chosenOptIdx].text;
         }
 
+        const qMarks = q.marks !== null && q.marks !== undefined ? Number(q.marks) : 1;
+        const rawScheme = matched?.marking_scheme ?? q.marking_scheme ?? null;
+        const normalizedScheme: MarkingScheme = this.normalizeMarkingScheme(rawScheme, qMarks, isChoose);
+
         this.reviewAnswersList.push({
           section_idx: secIdx,
           question_idx: qIdx,
@@ -5701,18 +5740,89 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           question_id: qId,
           question_text: q.question,
           question_type: isChoose ? 'choose' : qType,
-          marks: q.marks !== null && q.marks !== undefined ? Number(q.marks) : 1,
+          marks: qMarks,
           options: clonedOpts,
           selected_option_idx: chosenOptIdx,
           answer: initialAns,
+          marking_scheme: normalizedScheme,
           image_url: q.image_url || (q.media && q.media.length ? (q.media[0].file_url || q.media[0].url) : ''),
           fineTunePrompt: '',
-          fineTuningLoading: false
+          fineTuningLoading: false,
+          fineTuned: false
         });
 
         globalIdx++;
       });
     });
+  }
+
+  private normalizeMarkingScheme(raw: any, totalMarks: number, isChoose: boolean): MarkingScheme {
+    if (raw && typeof raw === 'object') {
+      const steps = Array.isArray(raw.steps)
+        ? raw.steps
+            .filter((s: any) => s && (s.criterion !== undefined || s.marks !== undefined))
+            .map((s: any) => ({
+              criterion: String(s.criterion ?? '').trim(),
+              marks: String(s.marks ?? '').trim(),
+            }))
+        : [];
+      return {
+        total_marks: raw.total_marks !== undefined && raw.total_marks !== null ? Number(raw.total_marks) : totalMarks,
+        note: String(raw.note ?? '').trim(),
+        steps,
+      };
+    }
+    if (isChoose) {
+      return {
+        total_marks: totalMarks,
+        note: `Full ${totalMarks} ${totalMarks === 1 ? 'mark is' : 'marks are'} awarded if the student writes either the correct option letter or the correct answer value.`,
+        steps: [{ criterion: 'Correct option / answer', marks: `${totalMarks} ${totalMarks === 1 ? 'mark' : 'marks'}` }],
+      };
+    }
+    return {
+      total_marks: totalMarks,
+      note: '',
+      steps: [],
+    };
+  }
+
+  addMarkingSchemeStep(item: any) {
+    if (!item) return;
+    if (!item.marking_scheme) {
+      item.marking_scheme = { total_marks: item.marks || 1, note: '', steps: [] };
+    }
+    if (!Array.isArray(item.marking_scheme.steps)) {
+      item.marking_scheme.steps = [];
+    }
+    item.marking_scheme.steps.push({ criterion: '', marks: '½ mark' });
+  }
+
+  removeMarkingSchemeStep(item: any, stepIdx: number) {
+    if (item?.marking_scheme?.steps && Array.isArray(item.marking_scheme.steps)) {
+      item.marking_scheme.steps.splice(stepIdx, 1);
+    }
+  }
+
+  /** Build a single-line marking scheme summary for the Answer Key preview. */
+  getMarkingSchemeSummary(question: any): string {
+    const ms = question?.marking_scheme;
+    if (!ms) return '';
+
+    const note = String(ms.note ?? '').trim();
+    if (note) return note;
+
+    if (Array.isArray(ms.steps) && ms.steps.length) {
+      const parts = ms.steps
+        .map((st: any) => {
+          const marks = String(st?.marks ?? '').trim();
+          const criterion = String(st?.criterion ?? '').trim();
+          if (marks && criterion) return `${marks} for ${criterion}`;
+          return criterion || marks;
+        })
+        .filter(Boolean);
+      return parts.join(', ');
+    }
+    return '';
   }
 
   cleanOptionDisplay(text: any, idx?: number): string {
@@ -5776,6 +5886,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               this.onReviewOptionSelected(item, matchedIdx);
             }
           }
+          if (res.data.marking_scheme) {
+            item.marking_scheme = this.normalizeMarkingScheme(res.data.marking_scheme, item.marks || 1, !!(item.options && item.options.length));
+          }
+          item.fineTuned = true;
           item.fineTunePrompt = '';
           notify(`Q${item.global_idx} answer fine-tuned successfully!`, 'success');
         } else {
@@ -5820,6 +5934,20 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       if (sec && sec.questions && sec.questions[item.question_idx]) {
         const q = sec.questions[item.question_idx];
         q.answer = String(item.answer || '').trim();
+        q.marking_scheme = item.marking_scheme
+          ? {
+              total_marks: item.marking_scheme.total_marks ?? item.marks ?? 1,
+              note: String(item.marking_scheme.note ?? '').trim(),
+              steps: Array.isArray(item.marking_scheme.steps)
+                ? item.marking_scheme.steps
+                    .map((s: any) => ({
+                      criterion: String(s?.criterion ?? '').trim(),
+                      marks: String(s?.marks ?? '').trim(),
+                    }))
+                    .filter((s: any) => s.criterion || s.marks)
+                : [],
+            }
+          : null;
         if (q.options && Array.isArray(q.options) && q.options.length > 0) {
           q.options = q.options.map((opt: any, optIdx: number) => {
             const isMatch = item.selected_option_idx >= 0 && optIdx === item.selected_option_idx;
@@ -5851,6 +5979,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             type: q.type,
             options: q.options || [],
             answer: q.answer || '',
+            marking_scheme: q.marking_scheme || null,
           })),
         })),
       };
@@ -5881,6 +6010,13 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       for (const q of (sec.questions || [])) {
         const qId = String(q.id || `q_${globalIdx}`);
         const matchedAns = ansMap.get(qId) || ansMap.get(`idx_${globalIdx}`) || ansMap.get(`seq_${globalIdx}`);
+        if (matchedAns && matchedAns.marking_scheme) {
+          q.marking_scheme = this.normalizeMarkingScheme(
+            matchedAns.marking_scheme,
+            Number(q.marks ?? 1),
+            !!(q.options && q.options.length)
+          );
+        }
         if (matchedAns && matchedAns.answer) {
           q.answer = String(matchedAns.answer).trim();
           if (q.options && Array.isArray(q.options) && q.options.length > 0) {
@@ -8110,6 +8246,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
                     category_name: q.category_name || undefined,
                     options: q.options || q.choices || (q.raw ? q.raw.options : []),
                     answer: q.answer || '',
+                    marking_scheme: q.marking_scheme || q.raw?.marking_scheme || null,
                     image_url: imgUrl,
                     media: mediaArr,
                     raw: q,
@@ -8409,6 +8546,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           type: q.type,
           options: q.options || [],
           answer: q.answer || '',
+          marking_scheme: q.marking_scheme || null,
           image_url: q.image_url || (q.media && q.media.length ? (q.media[0].file_url || q.media[0].url) : '') || '',
           media: q.media || (q.image_url ? [{ media_type: 'image', file_url: q.image_url, url: q.image_url }] : []),
         })),

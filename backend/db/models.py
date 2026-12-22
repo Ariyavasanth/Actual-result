@@ -388,6 +388,7 @@ class Question(Base):
      question_text = Column(UnicodeText, nullable=False)
      question_type = Column(String, CheckConstraint("question_type IN ('choose', 'multi', 'fill', 'descriptive', 'paragraph')"), nullable=False)
      marks = Column(Integer, default=1)
+     marking_scheme = Column(UnicodeText, nullable=True)
      order_number = Column(Integer)
      created_by = Column(String)
      created_date = Column(DateTime, default=datetime.datetime.utcnow)

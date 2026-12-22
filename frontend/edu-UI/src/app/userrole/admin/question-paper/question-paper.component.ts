@@ -1714,6 +1714,30 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
             const qImgUrl = q.image_url || (q.media && q.media[0] ? (q.media[0].file_url || q.media[0].url) : '');
             const qImgHtml = qImgUrl ? `<div class="paper-q-media" style="margin: 6px 0 8px 28px; text-align: center;"><img src="${qImgUrl}" alt="Question Image" style="max-width: 100%; max-height: 260px; object-fit: contain; display: inline-block;" /></div>` : '';
 
+            const ms = q.marking_scheme;
+            let msSummary = '';
+            if (ms && typeof ms === 'object') {
+              const note = String(ms.note ?? '').trim();
+              if (note) {
+                msSummary = note;
+              } else if (Array.isArray(ms.steps) && ms.steps.length) {
+                msSummary = ms.steps
+                  .map((st: any) => {
+                    const m = String(st?.marks ?? '').trim();
+                    const c = String(st?.criterion ?? '').trim();
+                    if (m && c) return `${m} for ${c}`;
+                    return c || m;
+                  })
+                  .filter(Boolean)
+                  .join(', ');
+              }
+            }
+            const msTotal = ms?.total_marks || q.marks || 1;
+            const msUnit = msTotal === 1 ? 'Mark' : 'Marks';
+            const msHtml = msSummary
+              ? `<div class="paper-q-marking-scheme"><span class="ms-preview-title">Marking Scheme (${msTotal} ${msUnit}):</span><span class="ms-preview-text">${this.mathService.render(msSummary)}</span></div>`
+              : '';
+
             sectionsHtml += `
               <div class="paper-question-item">
                 <div class="paper-q-header">
@@ -1726,6 +1750,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
                   <span class="ans-badge">Ans:</span>
                   <span class="ans-value">${ansText}</span>
                 </div>
+                ${msHtml}
                 ${explanationHtml}
               </div>
             `;
@@ -1897,6 +1922,22 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
                 font-weight: 600;
                 color: #0f172a;
                 word-break: break-word;
+              }
+              .paper-q-marking-scheme {
+                margin: 4px 0 6px 28px;
+                font-size: 13px;
+                line-height: 1.35;
+                color: #000;
+                word-break: break-word;
+              }
+              .ms-preview-title {
+                font-weight: 700;
+                color: #000;
+                margin-right: 4px;
+              }
+              .ms-preview-text {
+                font-weight: 400;
+                color: #000;
               }
               @media print {
                 body {

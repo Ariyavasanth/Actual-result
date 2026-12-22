@@ -2037,6 +2037,25 @@
                 font-weight: normal;
             }
         }
+
+        .paper-q-marking-scheme {
+            margin: 4px 0 6px 28px;
+            font-size: 13px;
+            line-height: 1.35;
+            color: #000;
+            word-break: break-word;
+
+            .ms-preview-title {
+                font-weight: 700;
+                color: #000;
+                margin-right: 4px;
+            }
+
+            .ms-preview-text {
+                font-weight: 400;
+                color: #000;
+            }
+        }
     }
 
     .paper-q-row {
@@ -5854,6 +5873,153 @@
                 }
             }
 
+            .ak-marking-scheme-box {
+                margin-top: 8px;
+                margin-bottom: 4px;
+                background: #f8fafc;
+                border: 1px solid #dbeafe;
+                border-left: 3px solid #2563eb;
+                border-radius: 8px;
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+
+                .ms-header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 8px;
+
+                    .ms-title-wrap {
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+
+                        .ms-icon {
+                            font-size: 16px;
+                            width: 16px;
+                            height: 16px;
+                            color: #2563eb;
+                        }
+
+                        .ms-title {
+                            font-size: 11.5px;
+                            font-weight: 700;
+                            color: #1e3a8a;
+                            letter-spacing: 0.2px;
+                            text-transform: uppercase;
+                        }
+
+                        .ms-total-badge {
+                            padding: 1px 8px;
+                            border-radius: 999px;
+                            background: #dbeafe;
+                            color: #1e40af;
+                            font-size: 11px;
+                            font-weight: 600;
+                        }
+                    }
+
+                    .btn-ms-add-step {
+                        height: 26px;
+                        padding: 0 10px;
+                        border: 1px solid #bfdbfe;
+                        border-radius: 6px;
+                        background: #ffffff;
+                        color: #1d4ed8;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 3px;
+                        cursor: pointer;
+
+                        mat-icon {
+                            font-size: 14px;
+                            width: 14px;
+                            height: 14px;
+                        }
+
+                        &:hover {
+                            background: #eff6ff;
+                        }
+                    }
+                }
+
+                .ms-steps-list {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+
+                    .ms-step-row {
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+
+                        .ms-marks-input {
+                            width: 88px;
+                            flex-shrink: 0;
+                            height: 30px;
+                            font-size: 12px;
+                            font-weight: 600;
+                            padding: 0 8px;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 6px;
+                            background: #ffffff;
+                        }
+
+                        .ms-criterion-input {
+                            flex: 1;
+                            height: 30px;
+                            font-size: 12px;
+                            padding: 0 10px;
+                            border: 1px solid #cbd5e1;
+                            border-radius: 6px;
+                            background: #ffffff;
+                        }
+
+                        .btn-ms-remove {
+                            width: 26px;
+                            height: 26px;
+                            border: none;
+                            border-radius: 6px;
+                            background: transparent;
+                            color: #64748b;
+                            display: inline-flex;
+                            align-items: center;
+                            justify-content: center;
+                            cursor: pointer;
+
+                            mat-icon {
+                                font-size: 15px;
+                                width: 15px;
+                                height: 15px;
+                            }
+
+                            &:hover {
+                                background: #fee2e2;
+                                color: #dc2626;
+                            }
+                        }
+                    }
+                }
+
+                .ms-note-row {
+                    .ms-note-input {
+                        width: 100%;
+                        height: 30px;
+                        font-size: 12px;
+                        padding: 0 10px;
+                        border: 1px dashed #cbd5e1;
+                        border-radius: 6px;
+                        background: #ffffff;
+                        color: #475569;
+                        box-sizing: border-box;
+                    }
+                }
+            }
+
             .ak-review-answer-section {
                 margin-top: 4px;
 
@@ -5906,6 +6072,25 @@
                         color: #475569;
                         letter-spacing: 0.2px;
                         text-transform: uppercase;
+                    }
+
+                    .ft-finished-badge {
+                        margin-left: auto;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 4px;
+                        padding: 2px 8px;
+                        border-radius: 999px;
+                        background: #dcfce7;
+                        color: #166534;
+                        font-size: 11px;
+                        font-weight: 600;
+
+                        mat-icon {
+                            font-size: 14px;
+                            width: 14px;
+                            height: 14px;
+                        }
                     }
                 }
 

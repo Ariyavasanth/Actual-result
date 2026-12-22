@@ -3318,14 +3318,22 @@ def extract_and_map_answer_key(request):
             "   - Provide the complete answer text and the 0-based 'correct_option_index'.\n"
             "3. For Descriptive / Short Answer / Long Answer questions:\n"
             "   - Extract the complete model answer, solution key, marking points, or explanation provided in the answer key document.\n"
-            "4. Return ONLY a valid JSON object strictly conforming to this schema:\n"
+            "4. Also extract or generate a concise 'marking_scheme' for EVERY question proportional to its marks (using any marking breakdown in the document if present, or creating a clear step-by-step breakdown summing to the question's marks).\n"
+            "5. Return ONLY a valid JSON object strictly conforming to this schema:\n"
             "{\n"
             "  \"answers\": [\n"
             "    {\n"
             "      \"question_id\": \"<question_id from the provided list>\",\n"
             "      \"question_index\": 0,\n"
             "      \"answer\": \"<Extracted model answer or selected option text>\",\n"
-            "      \"correct_option_index\": 1\n"
+            "      \"correct_option_index\": 1,\n"
+            "      \"marking_scheme\": {\n"
+            "        \"total_marks\": 2,\n"
+            "        \"note\": \"<Concise single-sentence marking scheme summary>\",\n"
+            "        \"steps\": [\n"
+            "          { \"criterion\": \"<Step or concept evaluated>\", \"marks\": \"1 mark\" }\n"
+            "        ]\n"
+            "      }\n"
             "    }\n"
             "  ]\n"
             "}"
@@ -3656,14 +3664,24 @@ def generate_paper_answers(request):
             "3. For questions with attached Diagram/Graph images:\n"
             "   - Carefully inspect the corresponding Diagram/Graph image and read all graph labels, axes, intercepts, coordinates, values, and geometrical markings to solve the question accurately.\n"
             "4. Answer EVERY question in the list sequentially, preserving each question's exact 'question_id' and 'question_index'.\n"
-            "5. Return ONLY a valid JSON object strictly conforming to this schema:\n"
+            "5. Also generate a concise, subject-agnostic 'marking_scheme' for EVERY question proportional to its marks:\n"
+            "   - For 1-mark / Objective ('choose') questions: set 'total_marks' to the question marks, 'note' to a concise single sentence (e.g. 'Full 1 mark is awarded if the student writes either the correct option letter or the correct answer value.'), and 'steps' to [{ \"criterion\": \"Correct option/answer\", \"marks\": \"1 mark\" }].\n"
+            "   - For Descriptive / Numerical / Coding / Language questions (2+ marks): break down the total marks into clear step-by-step evaluation criteria in 'steps' (using fractional/whole marks like '½ mark', '1 mark', '1½ marks' that sum to the question's marks), AND always write a concise single-sentence summary of that mark distribution in 'note' (e.g. '½ mark for identifying and correcting each of the 4 errors (len(L), L[i] % 2 != 0, L[i] = L[i] * 2, and indentation of print(L) outside the loop).').\n"
+            "6. Return ONLY a valid JSON object strictly conforming to this schema:\n"
             "{\n"
             "  \"answers\": [\n"
             "    {\n"
             "      \"question_id\": \"<question_id from the provided list>\",\n"
             "      \"question_index\": 0,\n"
             "      \"answer\": \"<Accurate solution or selected option text>\",\n"
-            "      \"correct_option_index\": 1\n"
+            "      \"correct_option_index\": 1,\n"
+            "      \"marking_scheme\": {\n"
+            "        \"total_marks\": 2,\n"
+            "        \"note\": \"<Concise single-sentence marking scheme summary>\",\n"
+            "        \"steps\": [\n"
+            "          { \"criterion\": \"<Step or concept evaluated>\", \"marks\": \"1 mark\" }\n"
+            "        ]\n"
+            "      }\n"
             "    }\n"
             "  ]\n"
             "}"
@@ -3840,11 +3858,18 @@ Marks: {marks}
 User Fine-Tuning Instruction:
 "{instruction}"
 
-Based on the question, options, and user instruction, identify the single correct option.
+Based on the question, options, and user instruction, identify the single correct option and provide a concise marking scheme.
 Return ONLY valid JSON matching this schema:
 {{
   "correct_option_index": <0-based integer index of correct option>,
-  "answer": "<Exact text of the correct option>"
+  "answer": "<Exact text of the correct option>",
+  "marking_scheme": {{
+    "total_marks": {marks},
+    "note": "Full mark awarded for correct option letter or value.",
+    "steps": [
+      {{ "criterion": "Correct option selected", "marks": "{marks} mark" }}
+    ]
+  }}
 }}"""
         else:
             user_message = f"""Question: {question_text}
@@ -3854,11 +3879,18 @@ Marks: {marks}
 User Fine-Tuning Instruction:
 "{instruction}"
 
-Refine the model answer according to the user instruction while maintaining academic accuracy and appropriate depth for {marks} marks.
+Refine the model answer and update its step-by-step marking scheme according to the user instruction while maintaining academic accuracy and appropriate depth for {marks} marks.
 Keep the output cleanly structured and aligned (never a single block paragraph): use **Subheading:** on its own line (no '#' headings), '• ' or '1. ' points on new lines (\n), and blank lines (\n\n) between sections, while keeping any LaTeX math delimiters intact.
 Return ONLY valid JSON matching this schema:
 {{
-  "answer": "<The refined and improved model answer>"
+  "answer": "<The refined and improved model answer>",
+  "marking_scheme": {{
+    "total_marks": {marks},
+    "note": "<Concise single-sentence marking scheme summary>",
+    "steps": [
+      {{ "criterion": "<Step or concept evaluated>", "marks": "<e.g. ½ mark or 1 mark>" }}
+    ]
+  }}
 }}"""
 
         client = openai_client()
@@ -3891,13 +3923,15 @@ Return ONLY valid JSON matching this schema:
         parsed_data = _parse_llm_json(raw_text) or {}
         new_answer = parsed_data.get("answer") or ""
         correct_idx = parsed_data.get("correct_option_index")
+        marking_scheme = parsed_data.get("marking_scheme")
 
         return {
             "status": True,
             "statusMessage": "Answer successfully fine-tuned.",
             "data": {
                 "answer": new_answer,
-                "correct_option_index": correct_idx
+                "correct_option_index": correct_idx,
+                "marking_scheme": marking_scheme
             }
         }, 200
 

@@ -1102,6 +1102,10 @@ def ensure_exam_columns(session):
                 BEGIN
                     ALTER TABLE Answers ADD is_ignored INT DEFAULT 0;
                 END;
+                IF COL_LENGTH('Questions', 'marking_scheme') IS NULL
+                BEGIN
+                    ALTER TABLE Questions ADD marking_scheme NVARCHAR(MAX) NULL;
+                END;
             """))
             session.commit()
         except Exception as section_schema_err:
@@ -1201,6 +1205,36 @@ def _does_option_match_answer(opt_text, answer_str, opt_idx):
     return False
 
 
+def _parse_marking_scheme(raw):
+    """Parse stored marking_scheme JSON string or dict into a normalized dict or None."""
+    if not raw:
+        return None
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return None
+        try:
+            parsed = json.loads(s)
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
+    return None
+
+
+def _serialize_marking_scheme(raw):
+    """Serialize marking_scheme dict or JSON string for DB storage, or None if empty."""
+    parsed = _parse_marking_scheme(raw)
+    if not parsed:
+        return None
+    has_note = bool(str(parsed.get("note") or "").strip())
+    has_steps = bool(isinstance(parsed.get("steps"), list) and len(parsed.get("steps")) > 0)
+    if not has_note and not has_steps:
+        return None
+    return json.dumps(parsed, ensure_ascii=False)
+
+
 def _sync_question_answer_options(session, qid, q_item, created_by=None):
     if not qid:
         return
@@ -1208,6 +1242,20 @@ def _sync_question_answer_options(session, qid, q_item, created_by=None):
         q_type = str(q_item.get("type") or q_item.get("question_type") or "descriptive").lower()
         answer_str = str(q_item.get("answer") or "").strip()
         raw_options = q_item.get("options") or []
+
+        if "marking_scheme" in q_item:
+            q_row = (
+                session.query(Question)
+                .filter(
+                    or_(
+                        Question.question_id == str(qid),
+                        func.cast(Question.question_id, String) == str(qid),
+                    )
+                )
+                .first()
+            )
+            if q_row is not None:
+                q_row.marking_scheme = _serialize_marking_scheme(q_item.get("marking_scheme"))
 
         existing_opts = _sort_options_deterministically(
             session.query(Option).filter_by(question_id=str(qid), active_status=1).all()
@@ -1289,6 +1337,8 @@ def sync_paper_answers(request):
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
 
+    ensure_exam_columns(session)
+
     try:
         updated_count = 0
         for sec in sections:
@@ -1346,6 +1396,8 @@ def add_exam(request):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     ensure_exam_columns(session)
 
@@ -1635,6 +1687,8 @@ def update_exam(request):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         exam = session.query(Exam).filter(Exam.exam_id == exam_id).first()
@@ -1969,6 +2023,8 @@ def delete_exam(exam_id, deleted_by):
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
 
+    ensure_exam_columns(session)
+
     exam_id_str = str(exam_id).strip()
 
     exam = session.query(Exam).filter(
@@ -2037,6 +2093,8 @@ def delete_exam(exam_id, deleted_by):
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
 
+    ensure_exam_columns(session)
+
     exam = session.query(Exam).filter_by(exam_id=exam_id).first()
     if not exam:
         return {"statusMessage": "Exam not found", "status": False}, 404
@@ -2071,6 +2129,8 @@ def publish_exam(request):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         exam = session.query(Exam).filter(Exam.exam_id == exam_id).first()
@@ -2195,6 +2255,8 @@ def get_exam_details(request):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         filter = []
@@ -3204,6 +3266,7 @@ def get_exam_details(request):
                                 "question_type": q_obj.question_type,
                                 "marks": q_obj.marks,
                                 "answer": ans_text,
+                                "marking_scheme": _parse_marking_scheme(getattr(q_obj, "marking_scheme", None)),
                                 "media": media_list,
                                 "image_url": media_list[0]["file_url"] if (media_list and media_list[0].get("file_url")) else "",
                                 "options": [] if is_text_based_q else opt_list,
@@ -3296,6 +3359,8 @@ def get_exam_list(request):
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
 
+    ensure_exam_columns(session)
+
     try:
         filter = []
         args = getattr(request, "args", {})
@@ -3352,6 +3417,8 @@ def get_user_exam_details(request):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         args = getattr(request, "args", {})
@@ -3961,6 +4028,8 @@ def get_exam_list(request):
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
 
+    ensure_exam_columns(session)
+
     try:
         filter = []
         args = getattr(request, "args", {})
@@ -4054,6 +4123,8 @@ def launch_exam_details(schedule_id, user_id):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         # An unpublished schedule must behave like a missing schedule for all
@@ -4489,6 +4560,8 @@ def get_active_exam_status(attempt_id, user_id, remaining_seconds=None):
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
 
+    ensure_exam_columns(session)
+
     try:
         # Bind the lightweight publication check to the JWT-authenticated attempt owner.
         exam_attempt = (
@@ -4546,6 +4619,8 @@ def autosave_exam_answers(data, authenticated_user_id=None):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
     try:
         attempt = (
             session.query(Exam_Attempt)
@@ -4592,6 +4667,8 @@ def submit_exam_answers(data, authenticated_user_id=None):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         user_id = data.get("user_id")
@@ -4699,6 +4776,8 @@ def get_student_evaluation_details(request, current_user=None):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         args = request.args or {}
@@ -5580,6 +5659,8 @@ def finalize_student_evaluation(request, current_user=None):
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
 
+    ensure_exam_columns(session)
+
     try:
         data = request.json or {}
         exam_id = data.get("exam_id")
@@ -6167,6 +6248,9 @@ def process_single_student_answer_sheet(
                                 "max_marks": float(q.marks or 1.0),
                                 "model_answer": model_ans,
                             }
+                            q_ms = _parse_marking_scheme(getattr(q, "marking_scheme", None))
+                            if q_ms:
+                                q_entry["marking_scheme"] = q_ms
                             if (
                                 q.question_type in ("choose", "multi", "scq", "mcq")
                                 and options
@@ -6242,6 +6326,9 @@ def process_single_student_answer_sheet(
                         "max_marks": float(q.marks or 1.0),
                         "model_answer": model_ans,
                     }
+                    q_ms = _parse_marking_scheme(getattr(q, "marking_scheme", None))
+                    if q_ms:
+                        q_entry["marking_scheme"] = q_ms
                     if q.question_type in ("choose", "multi", "scq", "mcq") and options:
                         formatted_options = []
                         correct_letters = []
@@ -7640,6 +7727,8 @@ def remove_answer_sheet(request, current_user=None):
     session = db.connect()
     if not session:
         return {"statusMessage": "Error connecting to database", "status": False}, 500
+
+    ensure_exam_columns(session)
 
     try:
         from db.models import ExamReviewCommentsHistory, MarksHistory, PaperSchedule, ExamSchedule

@@ -1120,6 +1120,10 @@
                                         <span class="ans-value" *ngIf="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"><app-math-render [text]="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"></app-math-render></span>
                                         <em class="no-answer" *ngIf="!(item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex))">Answer not set yet</em>
                                     </div>
+                                    <div class="paper-q-marking-scheme" *ngIf="!item.hideAnswer && !item.isAnswerContinuation && getMarkingSchemeSummary(item.question)">
+                                        <span class="ms-preview-title">Marking Scheme ({{ item.question.marking_scheme?.total_marks || item.question.marks || 1 }} {{ (item.question.marking_scheme?.total_marks || item.question.marks || 1) === 1 ? 'Mark' : 'Marks' }}):</span>
+                                        <span class="ms-preview-text">{{ getMarkingSchemeSummary(item.question) }}</span>
+                                    </div>
                                 </div>
                             </ng-container>
 
@@ -2094,7 +2098,62 @@
                                 <img [src]="item.image_url" alt="Question Diagram" />
                             </div>
 
-                            <!-- Multiple Choice: Select Option -->
+                            <!-- 1. AI Fine-Tuning / AI Finished Tuning Box (Visible ONLY for Descriptive Questions) -->
+                            <div class="ak-fine-tune-box" *ngIf="!item.options || item.options.length === 0">
+                                <div class="fine-tune-header">
+                                    <mat-icon class="ft-sparkle-icon">auto_awesome</mat-icon>
+                                    <span class="ft-title">AI Fine-Tuning</span>
+                                    <span class="ft-finished-badge" *ngIf="item.fineTuned">
+                                        <mat-icon>check_circle</mat-icon>
+                                        <span>AI Finished Tuning</span>
+                                    </span>
+                                </div>
+                                <div class="fine-tune-input-row">
+                                    <input type="text" class="qp-input fine-tune-input"
+                                        [(ngModel)]="item.fineTunePrompt"
+                                        [placeholder]="(item.options && item.options.length > 0) ? 'Prompt AI to re-evaluate (e.g. check standard key, clarify ambiguity)...' : 'Prompt AI to refine answer (e.g. summarize in 3 points, include formulas)...'"
+                                        (keydown.enter)="fineTuneAnswer(item)"
+                                        [disabled]="item.fineTuningLoading" />
+                                    <button type="button" class="btn-fine-tune-action"
+                                        (click)="fineTuneAnswer(item)"
+                                        [disabled]="item.fineTuningLoading || !item.fineTunePrompt?.trim()">
+                                        <mat-icon [class.spin-icon]="item.fineTuningLoading">{{ item.fineTuningLoading ? 'sync' : 'auto_awesome' }}</mat-icon>
+                                        <span>{{ item.fineTuningLoading ? 'Refining...' : 'Fine-Tune' }}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 2. Marking Scheme Section (Positioned between AI Fine-Tuning / Finished Tuning and Answers Box) -->
+                            <div class="ak-marking-scheme-box" *ngIf="item.marking_scheme">
+                                <div class="ms-header">
+                                    <div class="ms-title-wrap">
+                                        <mat-icon class="ms-icon">fact_check</mat-icon>
+                                        <span class="ms-title">Marking Scheme</span>
+                                        <span class="ms-total-badge">{{ item.marking_scheme.total_marks || item.marks || 1 }} {{ (item.marking_scheme.total_marks || item.marks || 1) === 1 ? 'Mark' : 'Marks' }}</span>
+                                    </div>
+                                    <button type="button" class="btn-ms-add-step" (click)="addMarkingSchemeStep(item)">
+                                        <mat-icon>add</mat-icon>
+                                        <span>Add Step</span>
+                                    </button>
+                                </div>
+
+                                <div class="ms-steps-list" *ngIf="item.marking_scheme.steps?.length">
+                                    <div class="ms-step-row" *ngFor="let step of item.marking_scheme.steps; let sIdx = index">
+                                        <input type="text" class="qp-input ms-marks-input" [(ngModel)]="step.marks" placeholder="e.g. ½ mark" />
+                                        <input type="text" class="qp-input ms-criterion-input" [(ngModel)]="step.criterion" placeholder="Evaluation criterion / step..." />
+                                        <button type="button" class="btn-ms-remove" (click)="removeMarkingSchemeStep(item, sIdx)" title="Remove step">
+                                            <mat-icon>close</mat-icon>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="ms-note-row">
+                                    <input type="text" class="qp-input ms-note-input" [(ngModel)]="item.marking_scheme.note"
+                                        placeholder="Optional evaluation note (e.g. OR alternative, full mark rule)..." />
+                                </div>
+                            </div>
+
+                            <!-- 3. Answers Box: Multiple Choice Options OR Model Solution -->
                             <div class="ak-review-options-section" *ngIf="item.options && item.options.length > 0">
                                 <span class="ak-field-tag">Select Correct Option:</span>
                                 <div class="ak-options-select-grid">
@@ -2110,32 +2169,10 @@
                                 </div>
                             </div>
 
-                            <!-- Answer Text / Model Solution (Visible ONLY for Descriptive Questions) -->
                             <div class="ak-review-answer-section" *ngIf="!item.options || item.options.length === 0">
                                 <span class="ak-field-tag">Model Answer / Solution:</span>
                                 <textarea class="qp-textarea ak-ans-textarea" [(ngModel)]="item.answer" cdkTextareaAutosize cdkAutosizeMinRows="3" cdkAutosizeMaxRows="18"
                                     placeholder="Enter or refine the model solution..."></textarea>
-                            </div>
-
-                            <!-- AI Fine-Tuning Box (Visible ONLY for Descriptive Questions) -->
-                            <div class="ak-fine-tune-box" *ngIf="!item.options || item.options.length === 0">
-                                <div class="fine-tune-header">
-                                    <mat-icon class="ft-sparkle-icon">auto_awesome</mat-icon>
-                                    <span class="ft-title">AI Fine-Tuning</span>
-                                </div>
-                                <div class="fine-tune-input-row">
-                                    <input type="text" class="qp-input fine-tune-input"
-                                        [(ngModel)]="item.fineTunePrompt"
-                                        [placeholder]="(item.options && item.options.length > 0) ? 'Prompt AI to re-evaluate (e.g. check standard key, clarify ambiguity)...' : 'Prompt AI to refine answer (e.g. summarize in 3 points, include formulas)...'"
-                                        (keydown.enter)="fineTuneAnswer(item)"
-                                        [disabled]="item.fineTuningLoading" />
-                                    <button type="button" class="btn-fine-tune-action"
-                                        (click)="fineTuneAnswer(item)"
-                                        [disabled]="item.fineTuningLoading || !item.fineTunePrompt?.trim()">
-                                        <mat-icon [class.spin-icon]="item.fineTuningLoading">{{ item.fineTuningLoading ? 'sync' : 'auto_awesome' }}</mat-icon>
-                                        <span>{{ item.fineTuningLoading ? 'Refining...' : 'Fine-Tune' }}</span>
-                                    </button>
-                                </div>
                             </div>
                         </div>
                     </div>
