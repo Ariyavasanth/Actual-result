@@ -62,6 +62,14 @@ export class MathService {
       return `\uE000CODEBLOCK_${idx}\uE000`;
     });
 
+    // Keep standalone OR / -- OR -- on its own line above alternative sub-parts (e.g. "OR B. ..." -> "OR\nB. ...")
+    str = str.replace(
+      /^([ \t]*(?:\*\*)?(?:--\s*)?OR(?:\s*--)?(?:\*\*)?)[ \t]+(?=(?:\*\*)?(?:[A-Z]\.|\([a-zA-Z0-9]+\)|[a-zA-Z0-9]+\)|Alternative\b))/gm,
+      '$1\n'
+    );
+    // Bold standalone "OR" lines
+    str = str.replace(/^([ \t]*)OR([ \t]*)$/gm, '$1**OR**$2');
+
     let rendered = this.renderSegment(str, subject);
 
     if (codeBlocks.length > 0) {

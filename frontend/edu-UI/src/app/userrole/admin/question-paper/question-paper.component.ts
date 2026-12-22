@@ -1717,19 +1717,38 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
             const ms = q.marking_scheme;
             let msSummary = '';
             if (ms && typeof ms === 'object') {
-              const note = String(ms.note ?? '').trim();
-              if (note) {
-                msSummary = note;
-              } else if (Array.isArray(ms.steps) && ms.steps.length) {
-                msSummary = ms.steps
-                  .map((st: any) => {
-                    const m = String(st?.marks ?? '').trim();
-                    const c = String(st?.criterion ?? '').trim();
-                    if (m && c) return `${m} for ${c}`;
-                    return c || m;
-                  })
-                  .filter(Boolean)
-                  .join(', ');
+              if (Array.isArray(ms.steps) && ms.steps.length) {
+                const optASteps: string[] = [];
+                const optBSteps: string[] = [];
+                const generalSteps: string[] = [];
+                for (const st of ms.steps) {
+                  const m = String(st?.marks ?? '').trim();
+                  let c = String(st?.criterion ?? '').trim();
+                  if (!m && !c) continue;
+                  const optAMatch = c.match(/^\[(?:Option|Choice)\s*A\]\s*:?\s*/i);
+                  const optBMatch = c.match(/^\[(?:Option|Choice)\s*B\]\s*:?\s*/i);
+                  if (optAMatch) {
+                    c = c.slice(optAMatch[0].length).trim();
+                    optASteps.push(m && c ? `${m} for ${c}` : c || m);
+                  } else if (optBMatch) {
+                    c = c.slice(optBMatch[0].length).trim();
+                    optBSteps.push(m && c ? `${m} for ${c}` : c || m);
+                  } else {
+                    generalSteps.push(m && c ? `${m} for ${c}` : c || m);
+                  }
+                }
+                if (optASteps.length || optBSteps.length) {
+                  const parts: string[] = [];
+                  if (optASteps.length) parts.push(`Option A: ${optASteps.join('; ')}`);
+                  if (optBSteps.length) parts.push(`Option B: ${optBSteps.join('; ')}`);
+                  if (generalSteps.length) parts.push(generalSteps.join('; '));
+                  msSummary = parts.join(' | OR ');
+                } else if (generalSteps.length) {
+                  msSummary = generalSteps.join('; ');
+                }
+              }
+              if (!msSummary) {
+                msSummary = String(ms.note ?? '').trim();
               }
             }
             const msTotal = ms?.total_marks || q.marks || 1;
@@ -1909,7 +1928,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
                 align-items: baseline;
                 gap: 6px;
                 margin-top: 4px;
-                margin-left: 28px;
+                margin-left: 0;
                 font-size: 13px;
                 line-height: 1.35;
               }
@@ -1924,7 +1943,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
                 word-break: break-word;
               }
               .paper-q-marking-scheme {
-                margin: 4px 0 6px 28px;
+                margin: 4px 0 6px 0;
                 font-size: 13px;
                 line-height: 1.35;
                 color: #000;

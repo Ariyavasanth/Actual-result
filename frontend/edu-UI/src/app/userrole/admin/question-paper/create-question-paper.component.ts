@@ -101,6 +101,7 @@ export interface PaperPageItem {
   hideQuestionMedia?: boolean;
   hideOptions?: boolean;
   hideAnswer?: boolean;
+  hideMarkingScheme?: boolean;
   isQuestionContinuation?: boolean;
   isAnswerContinuation?: boolean;
 }
@@ -3106,10 +3107,17 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       remaining = remaining.replace(mdTableRegex, '\n');
     }
 
-    // Account for fenced code block padding/borders
+    // Account for fenced code block padding/borders/margin (~32px) and narrower ~68-char code wrap
     const codeMatches = [...remaining.matchAll(/```[a-zA-Z0-9_-]*[ \t]*\r?\n([\s\S]*?)```/g)];
     if (codeMatches.length > 0) {
-      extraHeight += codeMatches.length * 18;
+      for (const cm of codeMatches) {
+        extraHeight += 32;
+        const codeLines = cm[1].split(/\r?\n/);
+        for (const cl of codeLines) {
+          extraHeight += Math.max(1, Math.ceil(cl.length / 68)) * 18;
+        }
+      }
+      remaining = remaining.replace(/```[a-zA-Z0-9_-]*[ \t]*\r?\n[\s\S]*?```/g, '');
     }
 
     const rawLines = remaining.split(/\r?\n/);
@@ -3119,15 +3127,25 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       const line = rawLine.trim();
       if (!line) {
         if (!prevBlank) {
-          totalLines += 0.4;
+          totalLines += 0.45;
           prevBlank = true;
         }
       } else {
-        totalLines += Math.max(1, Math.ceil(line.length / 85));
+        totalLines += Math.max(1, Math.ceil(line.length / 76));
         prevBlank = false;
       }
     }
-    return Math.ceil(Math.max(1, totalLines) * 18) + extraHeight;
+    return Math.ceil(totalLines * 19) + extraHeight;
+  }
+
+  private estimateMarkingSchemeHeight(q: PaperQuestion): number {
+    const summary = this.getMarkingSchemeSummary(q);
+    if (!summary) return 0;
+    const total = q?.marking_scheme?.total_marks || q?.marks || 1;
+    const unit = total === 1 ? 'Mark' : 'Marks';
+    const fullText = `Marking Scheme (${total} ${unit}): ${summary}`;
+    const lines = Math.max(1, Math.ceil(fullText.length / 78));
+    return lines * 18 + 10;
   }
 
   estimateQuestionHeight(q: PaperQuestion, sec: PaperSection, isAnswerKey: boolean): number {
@@ -3168,10 +3186,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       }
     } else {
       const ansText = this.getCorrectAnswerText(q, this.sections?.indexOf(sec)) || 'Answer not set yet';
-      optionsOrAnsHeight = this.estimateRichTextHeight(ansText) + 6;
+      optionsOrAnsHeight = this.estimateRichTextHeight(ansText) + 8 + this.estimateMarkingSchemeHeight(q);
     }
 
-    return textHeight + optionsOrAnsHeight + 6;
+    return textHeight + optionsOrAnsHeight + 10;
   }
 
   /**
@@ -3260,6 +3278,18 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     return blocks;
   }
 
+  private isAtomicMediaOrTableBlock(blk: string): boolean {
+    const t = (blk || '').trim();
+    return t.startsWith('```') || (/\|[^\r\n]+\|\r?\n\|[-:\s|]+\|/.test(t));
+  }
+
+  private isHeadingLeadBlock(blk: string): boolean {
+    const t = (blk || '').trim();
+    if (!t || this.isAtomicMediaOrTableBlock(t)) return false;
+    const lines = t.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    return lines.length <= 2 && (t.endsWith(':') || t.endsWith(':**') || /^(?:\*\*)?(?:\([ivxIVX0-9a-zA-Z]+\)|OR\b)/.test(t));
+  }
+
   private packBlocksAcrossPages(
     blocks: string[],
     currentUsed: number,
@@ -3272,9 +3302,16 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     let used = currentUsed;
     let cap = currentCap;
 
-    for (const blk of blocks) {
+    for (let i = 0; i < blocks.length; i++) {
+      const blk = blocks[i];
       const h = this.estimateRichTextHeight(blk) + 6;
-      if (buf.length > 0 && used + h > cap) {
+      const nextBlk = i + 1 < blocks.length ? blocks[i + 1] : '';
+      const keepWithNextH =
+        nextBlk && this.isHeadingLeadBlock(blk) && this.isAtomicMediaOrTableBlock(nextBlk)
+          ? this.estimateRichTextHeight(nextBlk) + 6
+          : 0;
+
+      if (buf.length > 0 && used + h + keepWithNextH > cap) {
         chunks.push(buf.join('\n\n'));
         buf = [blk];
         used = h;
@@ -3298,8 +3335,8 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     // Footer: 24px + 8px margin = 32px.
     // Running header on Page 2+: 30px.
     // Exact usable content height = 1122.5 - 98 - 32 - 30 = 962.5px.
-    // 925px provides a safe buffer so questions and diagrams comfortably break before reaching or overlapping the footer.
-    const USABLE_PAGE_HEIGHT = 925;
+    // 905px provides a safe buffer so questions, marking schemes, and diagrams break cleanly above the footer.
+    const USABLE_PAGE_HEIGHT = 905;
 
     // Estimate Page 1 Examination Header height
     let p1HeaderHeight = 20; // divider + margins
@@ -3322,7 +3359,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     }
     p1HeaderHeight += 18; // Time / Max Marks row
 
-    const runningHeaderHeight = 30;
+    const runningHeaderHeight = 0;
 
     let currentPageItems: PaperPageItem[] = [];
     let currentCapacity = Math.max(400, USABLE_PAGE_HEIGHT - p1HeaderHeight);
@@ -3461,6 +3498,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               hideQuestionMedia: !isLastQChunk,
               hideOptions: !isLastQChunk,
               hideAnswer: true,
+              hideMarkingScheme: true,
             });
             currentUsedHeight += chunkH;
           }
@@ -3484,8 +3522,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
           // 2. Pack answer blocks across pages (Answer Key mode)
           if (isAnswerKey) {
+            const msH = this.estimateMarkingSchemeHeight(q);
             const firstAnsH = ansBlocks.length ? this.estimateRichTextHeight(ansBlocks[0]) + 16 : 24;
-            if (currentUsedHeight + firstAnsH > currentCapacity) {
+            const firstAnsNeedsMs = ansBlocks.length <= 1 ? msH : 0;
+            if (currentUsedHeight + firstAnsH + firstAnsNeedsMs > currentCapacity) {
               commitPage();
             }
 
@@ -3495,9 +3535,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
             for (let ai = 0; ai < ansChunks.length; ai++) {
               const aChunk = ansChunks[ai];
-              const aChunkH = this.estimateRichTextHeight(aChunk) + 12;
+              const isLastAnsChunk = ai === ansChunks.length - 1;
+              const aChunkH = this.estimateRichTextHeight(aChunk) + 12 + (isLastAnsChunk ? msH : 0);
 
-              if (ai > 0) {
+              if (ai > 0 || (isLastAnsChunk && currentPageItems.length > 0 && currentUsedHeight + aChunkH > currentCapacity)) {
                 commitPage();
               }
 
@@ -3513,6 +3554,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
                 lastItem.hideAnswer = false;
                 lastItem.answerTextOverride = aChunk;
                 lastItem.isAnswerContinuation = false;
+                lastItem.hideMarkingScheme = !isLastAnsChunk;
               } else {
                 currentPageItems.push({
                   type: 'question',
@@ -3524,6 +3566,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
                   hideQuestionMedia: true,
                   hideOptions: true,
                   hideAnswer: false,
+                  hideMarkingScheme: !isLastAnsChunk,
                   answerTextOverride: aChunk,
                   isAnswerContinuation: ai > 0,
                 });
@@ -3716,13 +3759,6 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
           </div>
           <hr class="paper-divider">
         `;
-      } else {
-        pageHeaderHtml = `
-          <div class="page-running-header">
-            <span>${testTypeLabel} · ${subj || 'EXAMINATION'}</span>
-            <span>${schoolName}</span>
-          </div>
-        `;
       }
 
       let itemsHtml = '';
@@ -3774,14 +3810,15 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               const ansDisplay = ansText
                 ? `<span class="ans-value">${this.mathService.render(ansText)}</span>`
                 : `<em class="no-answer">Answer not set yet</em>`;
-              const msSummary = !item.isAnswerContinuation ? this.getMarkingSchemeSummary(q) : '';
+              const msSummary = !item.hideMarkingScheme ? this.getMarkingSchemeSummary(q) : '';
               const msTotal = q.marking_scheme?.total_marks || q.marks || 1;
               const msUnit = msTotal === 1 ? 'Mark' : 'Marks';
               const msHtml = msSummary
                 ? `<div class="paper-q-marking-scheme"><span class="ms-preview-title">Marking Scheme (${msTotal} ${msUnit}):</span><span class="ms-preview-text">${this.mathService.render(msSummary)}</span></div>`
                 : '';
+              const ansClass = item.isAnswerContinuation ? 'paper-q-answer is-continuation' : 'paper-q-answer';
               optionsOrAnswerHtml = `
-                <div class="paper-q-answer">
+                <div class="${ansClass}">
                   <span class="ans-badge">${ansBadge}</span>
                   ${ansDisplay}
                 </div>
@@ -3823,7 +3860,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               ${itemsHtml}
             </div>
             <div class="word-page-footer">
-              <span class="page-footer-left">${paperTitle || 'Question Paper'}</span>
+              <span class="page-footer-left"></span>
               <span class="page-footer-right">Page ${page.pageNumber} of ${page.totalPages}</span>
             </div>
           </div>
@@ -3877,6 +3914,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               flex: 1;
             }
             .page-running-header {
+              flex-shrink: 0;
               display: flex;
               justify-content: space-between;
               align-items: center;
@@ -3890,15 +3928,28 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             }
             .word-page-footer {
+              flex-shrink: 0;
               margin-top: auto;
               padding-top: 8px;
               border-top: 1px solid #d1d5db;
               display: flex;
               justify-content: space-between;
               align-items: center;
+              gap: 16px;
               font-size: 11px;
               color: #666;
               font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            }
+            .page-footer-left {
+              min-width: 0;
+              font-style: italic;
+              color: #777;
+            }
+            .page-footer-right {
+              white-space: nowrap;
+              flex-shrink: 0;
+              font-weight: 600;
+              color: #444;
             }
             .paper-school-name {
               text-align: center;
@@ -4108,9 +4159,13 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               align-items: flex-start;
               gap: 6px;
               margin-top: 4px;
-              margin-left: 28px;
+              margin-left: 0;
               font-size: 13px;
               line-height: 1.35;
+            }
+            .paper-q-answer.is-continuation {
+              flex-direction: column;
+              gap: 4px;
             }
             .ans-badge {
               font-weight: 700;
@@ -4129,7 +4184,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               font-style: italic;
             }
             .paper-q-marking-scheme {
-              margin: 4px 0 6px 28px;
+              margin: 4px 0 6px 0;
               font-size: 13px;
               line-height: 1.35;
               color: #000;
@@ -4177,6 +4232,25 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
             @media print {
               body {
                 background: #fff !important;
+              }
+              .paper-section-heading-wrap,
+              .paper-section-instructions,
+              .paper-q-header {
+                break-after: avoid !important;
+                page-break-after: avoid !important;
+              }
+              .paper-code-block,
+              .paper-data-table,
+              .paper-match-table,
+              .paper-q-marking-scheme,
+              .paper-q-media {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+              .paper-q-text,
+              .ans-value {
+                orphans: 3;
+                widows: 3;
               }
               .word-page {
                 margin: 0 !important;
@@ -5803,26 +5877,47 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     }
   }
 
-  /** Build a single-line marking scheme summary for the Answer Key preview. */
+  /** Build a marking scheme summary for the Answer Key preview and PDF, preferring exact step marks. */
   getMarkingSchemeSummary(question: any): string {
     const ms = question?.marking_scheme;
     if (!ms) return '';
 
-    const note = String(ms.note ?? '').trim();
-    if (note) return note;
-
     if (Array.isArray(ms.steps) && ms.steps.length) {
-      const parts = ms.steps
-        .map((st: any) => {
-          const marks = String(st?.marks ?? '').trim();
-          const criterion = String(st?.criterion ?? '').trim();
-          if (marks && criterion) return `${marks} for ${criterion}`;
-          return criterion || marks;
-        })
-        .filter(Boolean);
-      return parts.join(', ');
+      const optASteps: string[] = [];
+      const optBSteps: string[] = [];
+      const generalSteps: string[] = [];
+
+      for (const st of ms.steps) {
+        const marks = String(st?.marks ?? '').trim();
+        let criterion = String(st?.criterion ?? '').trim();
+        if (!marks && !criterion) continue;
+
+        const optAMatch = criterion.match(/^\[(?:Option|Choice)\s*A\]\s*:?\s*/i);
+        const optBMatch = criterion.match(/^\[(?:Option|Choice)\s*B\]\s*:?\s*/i);
+        if (optAMatch) {
+          criterion = criterion.slice(optAMatch[0].length).trim();
+          optASteps.push(marks && criterion ? `${marks} for ${criterion}` : criterion || marks);
+        } else if (optBMatch) {
+          criterion = criterion.slice(optBMatch[0].length).trim();
+          optBSteps.push(marks && criterion ? `${marks} for ${criterion}` : criterion || marks);
+        } else {
+          generalSteps.push(marks && criterion ? `${marks} for ${criterion}` : criterion || marks);
+        }
+      }
+
+      if (optASteps.length || optBSteps.length) {
+        const sections: string[] = [];
+        if (optASteps.length) sections.push(`Option A: ${optASteps.join('; ')}`);
+        if (optBSteps.length) sections.push(`Option B: ${optBSteps.join('; ')}`);
+        if (generalSteps.length) sections.push(generalSteps.join('; '));
+        return sections.join(' | OR ');
+      }
+      if (generalSteps.length) {
+        return generalSteps.join('; ');
+      }
     }
-    return '';
+
+    return String(ms.note ?? '').trim();
   }
 
   cleanOptionDisplay(text: any, idx?: number): string {

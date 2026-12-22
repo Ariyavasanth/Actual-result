@@ -970,12 +970,6 @@
                             <hr class="paper-divider">
                         </div>
 
-                        <!-- Running Header on Page 2+ -->
-                        <div class="page-running-header" *ngIf="!page.isFirstPage">
-                            <span class="running-header-left">{{ title }} · {{ subject_name }}</span>
-                            <span class="running-header-right">{{ instituteNameDisplay }}</span>
-                        </div>
-
                         <!-- Content Flow -->
                         <div class="page-content-flow">
                             <ng-container *ngFor="let item of page.items">
@@ -1021,7 +1015,7 @@
 
                         <!-- Footer -->
                         <div class="word-page-footer">
-                            <span class="page-footer-left">{{ title || 'Question Paper' }}</span>
+                            <span class="page-footer-left"></span>
                             <span class="page-footer-right">Page {{ page.pageNumber }} of {{ page.totalPages }}</span>
                         </div>
                     </div>
@@ -1079,12 +1073,6 @@
                             <hr class="paper-divider">
                         </div>
 
-                        <!-- Running Header on Page 2+ -->
-                        <div class="page-running-header" *ngIf="!page.isFirstPage">
-                            <span class="running-header-left">{{ title }} (ANSWER KEY)</span>
-                            <span class="running-header-right">{{ instituteNameDisplay }}</span>
-                        </div>
-
                         <!-- Content Flow -->
                         <div class="page-content-flow">
                             <ng-container *ngFor="let item of page.items">
@@ -1115,12 +1103,12 @@
                                     <div class="paper-q-media" *ngIf="!item.hideQuestionMedia && getQuestionImageUrl(item.question) && !hasEmbeddedImage(item.question.question)">
                                         <img [src]="getQuestionImageUrl(item.question)" alt="Question Image" class="paper-question-image" />
                                     </div>
-                                    <div class="paper-q-answer" *ngIf="!item.hideAnswer">
+                                    <div class="paper-q-answer" [class.is-continuation]="item.isAnswerContinuation" *ngIf="!item.hideAnswer">
                                         <span class="ans-badge">{{ item.isAnswerContinuation ? ('Q' + item.globalQuestionIndex + ' Ans (contd.):') : 'Ans:' }}</span>
                                         <span class="ans-value" *ngIf="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"><app-math-render [text]="item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex)"></app-math-render></span>
                                         <em class="no-answer" *ngIf="!(item.answerTextOverride !== undefined ? item.answerTextOverride : getCorrectAnswerText(item.question, item.sectionIndex))">Answer not set yet</em>
                                     </div>
-                                    <div class="paper-q-marking-scheme" *ngIf="!item.hideAnswer && !item.isAnswerContinuation && getMarkingSchemeSummary(item.question)">
+                                    <div class="paper-q-marking-scheme" *ngIf="!item.hideAnswer && !item.hideMarkingScheme && getMarkingSchemeSummary(item.question)">
                                         <span class="ms-preview-title">Marking Scheme ({{ item.question.marking_scheme?.total_marks || item.question.marks || 1 }} {{ (item.question.marking_scheme?.total_marks || item.question.marks || 1) === 1 ? 'Mark' : 'Marks' }}):</span>
                                         <span class="ms-preview-text">{{ getMarkingSchemeSummary(item.question) }}</span>
                                     </div>
@@ -1134,7 +1122,7 @@
 
                         <!-- Footer -->
                         <div class="word-page-footer">
-                            <span class="page-footer-left">{{ title || 'Answer Key' }}</span>
+                            <span class="page-footer-left"></span>
                             <span class="page-footer-right">Page {{ page.pageNumber }} of {{ page.totalPages }}</span>
                         </div>
                     </div>

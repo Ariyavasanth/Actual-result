@@ -3318,7 +3318,9 @@ def extract_and_map_answer_key(request):
             "   - Provide the complete answer text and the 0-based 'correct_option_index'.\n"
             "3. For Descriptive / Short Answer / Long Answer questions:\n"
             "   - Extract the complete model answer, solution key, marking points, or explanation provided in the answer key document.\n"
-            "4. Also extract or generate a concise 'marking_scheme' for EVERY question proportional to its marks (using any marking breakdown in the document if present, or creating a clear step-by-step breakdown summing to the question's marks).\n"
+            "4. Also extract or generate a concise, explicit 'marking_scheme' for EVERY question proportional to its marks (using any marking breakdown in the document if present, or creating a clear step-by-step breakdown summing to the question's marks):\n"
+            "   - ALWAYS state exact numeric marks for every step in 'steps' and 'note' (e.g. '1 mark for X; 1 mark for Y' or '½ mark each for 4 points'). NEVER write vague phrases like 'award marks' without specifying the exact mark value.\n"
+            "   - If the question has '-- OR --' internal choices (Option A / Option B), provide the exact mark breakdown for BOTH choices independently (prefixing steps with '[Option A]' and '[Option B]', each summing to total_marks, and stating both in 'note' as 'Option A: ... | OR Option B: ...').\n"
             "5. Return ONLY a valid JSON object strictly conforming to this schema:\n"
             "{\n"
             "  \"answers\": [\n"
@@ -3658,6 +3660,7 @@ def generate_paper_answers(request):
             "   - NEVER write the answer as a single continuous paragraph. Always format it cleanly for human readability:\n"
             "     * Use **Subheading:** on its own line for distinct sections or parts (do NOT use markdown '#' or '###' headings).\n"
             "     * Use '• ' bullet points or '1. ', '2. ' numbered points, each starting on a new line (\\n), with **Bold Lead-in:** for key terms.\n"
+            "     * For '-- OR --' questions, put '**OR**' on its own line (\\n\\n**OR**\\n) before the second alternative (e.g. '**OR**\\n**B. ...**'), never 'OR B. ...' on the same line.\n"
             "     * Separate sections and groups of points with a blank line (\\n\\n) for clean visual alignment.\n"
             "     * For math/science formulas, ALWAYS wrap EVERY mathematical expression, exponent, fraction, root, and equation in standard LaTeX delimiters ($...$ for inline, $$...$$ for standalone step lines)—NEVER write raw '^' or '/' outside $...$ (e.g., write $2^4$, $3^{-5}$, $\\frac{3^{-5} \\times 10^{-5} \\times 125}{5^{-7} \\times 6^{-5}}$).\n"
             "     * For multi-step calculations, put each calculation step on its own line (\\n) instead of one long paragraph.\n"
@@ -3666,7 +3669,8 @@ def generate_paper_answers(request):
             "4. Answer EVERY question in the list sequentially, preserving each question's exact 'question_id' and 'question_index'.\n"
             "5. Also generate a concise, subject-agnostic 'marking_scheme' for EVERY question proportional to its marks:\n"
             "   - For 1-mark / Objective ('choose') questions: set 'total_marks' to the question marks, 'note' to a concise single sentence (e.g. 'Full 1 mark is awarded if the student writes either the correct option letter or the correct answer value.'), and 'steps' to [{ \"criterion\": \"Correct option/answer\", \"marks\": \"1 mark\" }].\n"
-            "   - For Descriptive / Numerical / Coding / Language questions (2+ marks): break down the total marks into clear step-by-step evaluation criteria in 'steps' (using fractional/whole marks like '½ mark', '1 mark', '1½ marks' that sum to the question's marks), AND always write a concise single-sentence summary of that mark distribution in 'note' (e.g. '½ mark for identifying and correcting each of the 4 errors (len(L), L[i] % 2 != 0, L[i] = L[i] * 2, and indentation of print(L) outside the loop).').\n"
+            "   - For Descriptive / Numerical / Coding / Language questions (2+ marks): break down the total marks into clear step-by-step evaluation criteria in 'steps' (using exact numeric marks like '½ mark', '1 mark', '1½ marks' that sum to the question's marks), AND always write an explicit mark breakdown in 'note' stating the exact mark value for every part (NEVER write vague phrases like 'award marks for X' without stating how many marks).\n"
+            "   - For '-- OR --' questions (two internal choices / Option A and Option B): provide the exact mark breakdown for BOTH Option A and Option B independently! Prefix each step's criterion with '[Option A]' or '[Option B]' (each option's steps must sum to total_marks), and in 'note' write both clearly separated (e.g. 'Option A: 1 mark for explanation + 1 mark for example | OR Option B: 1 mark for Natural Join + 1 mark for Equi Join').\n"
             "6. Return ONLY a valid JSON object strictly conforming to this schema:\n"
             "{\n"
             "  \"answers\": [\n"
@@ -3880,6 +3884,7 @@ User Fine-Tuning Instruction:
 "{instruction}"
 
 Refine the model answer and update its step-by-step marking scheme according to the user instruction while maintaining academic accuracy and appropriate depth for {marks} marks.
+Always state exact numeric marks (e.g. '1 mark', '½ mark') for every criterion in both 'steps' and 'note' (never vague 'award marks' without numbers). If the question has '-- OR --' choices (Option A and Option B), prefix steps with '[Option A]' and '[Option B]' (each summing to {marks}) and state both in 'note' ('Option A: ... | OR Option B: ...').
 Keep the output cleanly structured and aligned (never a single block paragraph): use **Subheading:** on its own line (no '#' headings), '• ' or '1. ' points on new lines (\n), and blank lines (\n\n) between sections, while keeping any LaTeX math delimiters intact.
 Return ONLY valid JSON matching this schema:
 {{
