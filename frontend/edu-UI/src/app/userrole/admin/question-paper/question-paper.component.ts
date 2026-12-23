@@ -1153,7 +1153,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
 
         if (examId) {
           this.http
-            .get<any>(`${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(examId)}&test_mode=paper`)
+            .get<any>(this.buildExamDetailsUrl(examId, e))
             .subscribe({
               next: (res) => {
                 const item =
@@ -1541,7 +1541,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
     this.loader.show();
     if (examId) {
       this.http
-        .get<any>(`${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(examId)}&test_mode=paper`)
+        .get<any>(this.buildExamDetailsUrl(examId, e))
         .subscribe({
           next: (res) => {
             const item =
@@ -1993,7 +1993,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
     this.loader.show();
     if (examId) {
       this.http
-        .get<any>(`${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(examId)}&test_mode=paper`)
+        .get<any>(this.buildExamDetailsUrl(examId, e))
         .subscribe({
           next: (res) => {
             const item =
@@ -2986,12 +2986,30 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
     } catch (e) {}
   }
 
+  /** Build `/get-exams-details` URL including the paper's `institute_id` when available. */
+  private buildExamDetailsUrl(examId: any, e?: any, testMode: string | null = 'paper'): string {
+    const params: string[] = [`exam_id=${encodeURIComponent(String(examId))}`];
+    if (testMode) {
+      params.push(`test_mode=${encodeURIComponent(testMode)}`);
+    }
+    const instId =
+      e?.institute?.institute_id ||
+      e?.institute_id ||
+      (this.selectedInstitutes && this.selectedInstitutes.length === 1
+        ? this.selectedInstitutes[0]
+        : '');
+    if (instId) {
+      params.push(`institute_id=${encodeURIComponent(String(instId))}`);
+    }
+    return `${API_BASE}/get-exams-details?${params.join('&')}`;
+  }
+
   onEdit(e: any) {
     this.loader.show();
     // If we have an id for the exam, fetch the full exam details from the API
     const examId = e?.master_exam_id || e?.exam_id || e?.test_id || e?.id;
     if (examId) {
-      const url = `${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(examId)}&test_mode=paper`;
+      const url = this.buildExamDetailsUrl(examId, e);
       this.http.get<any>(url).subscribe({
         next: (res) => {
           let item =
@@ -3151,7 +3169,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
     this.loader.show();
     const examId = e?.master_exam_id || e?.exam_id || e?.test_id || e?.id;
     if (examId) {
-      const url = `${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(examId)}&test_mode=paper`;
+      const url = this.buildExamDetailsUrl(examId, e);
       this.http.get<any>(url).subscribe({
         next: (res) => {
           let item =
@@ -3374,7 +3392,7 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
     // fetch full exam details from API when available, then show modal
     const examId = e?.master_exam_id || e?.exam_id || e?.test_id || e?.id;
     if (examId) {
-      const url = `${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(examId)}`;
+      const url = this.buildExamDetailsUrl(examId, e, null);
       this.loader.show();
       this.http.get<any>(url).subscribe({
         next: (res) => {

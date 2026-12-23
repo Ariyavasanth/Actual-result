@@ -3533,6 +3533,21 @@ def extract_and_map_answer_key(request):
         raw_text = choice0.get("message", {}).get("content", "").strip()
         parsed_data = _parse_llm_json(raw_text) or {}
         answers_list = parsed_data.get("answers") or []
+        print(
+            "[GENERATE_ANSWERS_MARKING_SCHEME]",
+            json.dumps(
+                [
+                    {
+                        "question_id": a.get("question_id"),
+                        "question_index": a.get("question_index"),
+                        "marking_scheme": a.get("marking_scheme"),
+                    }
+                    for a in answers_list
+                ],
+                indent=2,
+            ),
+            flush=True,
+        )
 
         has_valid_answers = isinstance(answers_list, list) and any(
             isinstance(a, dict) and (
@@ -3932,6 +3947,21 @@ def generate_paper_answers(request):
         raw_text = choice0.get("message", {}).get("content", "").strip()
         parsed_data = _parse_llm_json(raw_text) or {}
         answers_list = parsed_data.get("answers") or []
+        print(
+            "[GENERATE_ANSWERS_MARKING_SCHEME]",
+            json.dumps(
+                [
+                    {
+                        "question_id": a.get("question_id"),
+                        "question_index": a.get("question_index"),
+                        "marking_scheme": a.get("marking_scheme"),
+                    }
+                    for a in answers_list
+                ],
+                indent=2,
+            ),
+            flush=True,
+        )
 
         has_valid_answers = isinstance(answers_list, list) and any(
             isinstance(a, dict) and (
