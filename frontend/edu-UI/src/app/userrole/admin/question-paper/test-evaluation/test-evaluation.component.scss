@@ -8951,3 +8951,359 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
     padding: 0.125rem 0.5rem;
   }
 }
+
+
+// ─── Multi-PDF Batch Manager (Image 2 Design) ───
+.combined-dropzone.drag-over,
+.multi-pdf-top-dropzone.drag-over {
+  border-color: #2563eb !important;
+  background: #eff6ff !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.multi-pdf-manager-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.multi-pdf-top-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  background: #f8fafc;
+  border: 1.5px dashed #93c5fd;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+  flex-wrap: wrap;
+
+  .top-dropzone-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 240px;
+    flex: 1;
+
+    .compact-badge {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      margin: 0;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #eff6ff;
+      color: #2563eb;
+
+      .cloud-icon {
+        font-size: 22px;
+        width: 22px;
+        height: 22px;
+      }
+    }
+
+    .top-dropzone-copy {
+      .top-dropzone-title {
+        margin: 0 0 3px;
+        font-size: 14.5px;
+        font-weight: 600;
+        color: #111827;
+      }
+
+      .top-dropzone-sub {
+        margin: 0;
+        font-size: 12.5px;
+        color: #6b7280;
+      }
+    }
+  }
+
+  .top-dropzone-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+
+    .multi-pdf-summary-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #e0edff;
+      color: #1d4ed8;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .btn-add-pdfs-solid {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      background: #2563eb;
+      color: #ffffff;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.15s ease;
+      margin: 0;
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+
+      &:hover {
+        background: #1d4ed8;
+        transform: translateY(-1px);
+      }
+    }
+  }
+}
+
+.multi-pdf-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.multi-pdf-batch-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 14px 18px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+  }
+
+  .batch-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+
+    .batch-card-file-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+
+      .batch-pdf-icon {
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+        color: #475569;
+        flex-shrink: 0;
+      }
+
+      .batch-file-name {
+        font-size: 14px;
+        font-weight: 600;
+        color: #111827;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .batch-file-meta {
+        font-size: 12.5px;
+        color: #6b7280;
+        white-space: nowrap;
+      }
+    }
+
+    .batch-card-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+
+      .batch-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+
+        &.pill-detected {
+          background: #dcfce7;
+          color: #15803d;
+        }
+
+        &.pill-scanning {
+          background: #eff6ff;
+          color: #1d4ed8;
+
+          .mini-spin-icon {
+            font-size: 14px;
+            width: 14px;
+            height: 14px;
+            animation: spin 1s linear infinite;
+          }
+        }
+
+        &.pill-error {
+          background: #fee2e2;
+          color: #b91c1c;
+        }
+      }
+
+      .btn-remove-batch-card {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border: none;
+        background: transparent;
+        color: #6b7280;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+
+        mat-icon {
+          font-size: 18px;
+          width: 18px;
+          height: 18px;
+        }
+
+        &:hover {
+          background: #f3f4f6;
+          color: #111827;
+        }
+      }
+    }
+  }
+
+  .batch-student-chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #f1f5f9;
+  }
+
+  .batch-student-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    font-size: 12.5px;
+    color: #334155;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      background: #eff6ff;
+      border-color: #93c5fd;
+    }
+
+    &.chip-unmatched {
+      background: #fff7ed;
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+
+    .chip-student-name {
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .chip-sep {
+      color: #94a3b8;
+    }
+
+    .chip-student-id,
+    .chip-student-pages {
+      color: #475569;
+    }
+  }
+}
+
+.multi-pdf-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 10px;
+  margin-top: 2px;
+  border-top: 1px solid #e5e7eb;
+  flex-wrap: wrap;
+
+  .footer-summary-text {
+    font-size: 13px;
+    color: #4b5563;
+    font-weight: 500;
+  }
+
+  .footer-actions-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    .btn-clear-all-batches {
+      background: transparent;
+      border: none;
+      color: #4b5563;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 8px 12px;
+      border-radius: 8px;
+      transition: background 0.15s ease, color 0.15s ease;
+
+      &:hover {
+        background: #f3f4f6;
+        color: #111827;
+      }
+    }
+
+    .btn-split-evaluate-all {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 18px;
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.15s ease;
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+
+      &:hover:not(:disabled) {
+        background: #1d4ed8;
+        transform: translateY(-1px);
+      }
+
+      &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+    }
+  }
+}

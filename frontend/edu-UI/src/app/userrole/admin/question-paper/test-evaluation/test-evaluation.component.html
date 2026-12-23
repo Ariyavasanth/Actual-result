@@ -359,7 +359,7 @@
             <button type="button" class="bulk-mode-btn" [class.active]="bulkUploadMode === 'combined_pdf'"
               (click)="setBulkMode('combined_pdf')">
               <mat-icon>picture_as_pdf</mat-icon>
-              <span>Single Multi-Student PDF</span>
+              <span>Multi-Student PDFs</span>
               <span class="mode-badge-new">NEW</span>
             </button>
             <button type="button" class="bulk-mode-btn" [class.active]="bulkUploadMode === 'individual'"
@@ -369,54 +369,141 @@
             </button>
           </div>
 
-          <!-- Mode 1: Single Combined PDF Upload Dropzone -->
-          <div class="bulk-dropzone-container combined-dropzone"
-            *ngIf="bulkUploadMode === 'combined_pdf'">
-            <div class="cloud-badge-circle combined-cloud-badge">
-              <mat-icon class="cloud-icon">auto_awesome</mat-icon>
-            </div>
-            <h3 class="dropzone-title">Upload Single Multi-Student Answer Sheets PDF</h3>
-            <p class="dropzone-subtitle">
-              Upload 1 PDF containing multiple students' papers (e.g. 50 pages for 50 students).
-              AI will automatically detect student boundaries, identify each student, split the PDF, and evaluate each
-              paper.
-            </p>
+          <!-- Mode 1: Multi-Student PDFs Upload Dropzone & Batch Cards -->
+          <ng-container *ngIf="bulkUploadMode === 'combined_pdf'">
+            <div class="multi-pdf-manager-wrap">
+              <!-- Compact Top Dropzone Bar (Always shown in Multi-Student PDFs mode) -->
+              <div class="multi-pdf-top-dropzone"
+                [class.drag-over]="isMultiPdfDragOver"
+                (dragover)="onCombinedPdfDragOver($event)"
+                (dragleave)="onCombinedPdfDragLeave($event)"
+                (drop)="onCombinedPdfDrop($event)">
+                <div class="top-dropzone-left">
+                  <div class="cloud-badge-circle combined-cloud-badge compact-badge">
+                    <mat-icon class="cloud-icon">auto_awesome</mat-icon>
+                  </div>
+                  <div class="top-dropzone-copy">
+                    <h4 class="top-dropzone-title">Upload Answer Sheet PDFs — Drop multi-student PDFs here or browse</h4>
+                    <p class="top-dropzone-sub">
+                      Add 1 or multiple PDFs (e.g., 30 students across 4 batch PDFs) &bull; AI auto-detects &amp; splits each student paper
+                    </p>
+                  </div>
+                </div>
+                <div class="top-dropzone-right">
+                  <span class="multi-pdf-summary-pill" *ngIf="multiPdfBatches.length > 0">
+                    {{ multiPdfBatches.length }} PDF{{ multiPdfBatches.length > 1 ? 's' : '' }} &bull; {{ totalMultiPdfStudents }} Students Detected
+                  </span>
+                  <label class="btn-add-pdfs-solid">
+                    <mat-icon>add</mat-icon>
+                    <span>Add PDFs</span>
+                    <input type="file" multiple accept=".pdf" (change)="onCombinedPdfSelected($event)" hidden />
+                  </label>
+                </div>
+              </div>
 
-            <div class="split-upload-actions-wrap">
-              <label class="btn-upload-files combined-upload-btn" [class.btn-disabled]="isSplittingPdf">
-                <mat-icon *ngIf="!isSplittingPdf">upload_file</mat-icon>
-                <mat-icon *ngIf="isSplittingPdf" class="spin-icon">sync</mat-icon>
-                <span>{{ isSplittingPdf ? 'Analyzing & Splitting PDF...' : 'Select Multi-Student PDF' }}</span>
-                <input type="file" accept=".pdf" (change)="onCombinedPdfSelected($event)" [disabled]="isSplittingPdf"
-                  hidden />
-              </label>
-              <button type="button" class="btn-stop-split-scan" *ngIf="isSplittingPdf" (click)="stopSplittingPdf($event)"
-                matTooltip="Cancel and stop scanning this PDF">
-                <mat-icon>stop</mat-icon>
-                <span>Stop Scanning</span>
-              </button>
-            </div>
-          </div>
+              <!-- Uploaded Batch PDF Cards -->
+              <div class="multi-pdf-cards-list" *ngIf="multiPdfBatches.length > 0">
+                <div class="multi-pdf-batch-card" *ngFor="let card of multiPdfBatches">
+                  <div class="batch-card-header">
+                    <div class="batch-card-file-info">
+                      <mat-icon class="batch-pdf-icon">picture_as_pdf</mat-icon>
+                      <span class="batch-file-name" [title]="card.fileName">{{ card.fileName }}</span>
+                      <span class="batch-file-meta">
+                        <ng-container *ngIf="card.totalPages > 0">&bull; {{ card.totalPages }} pages</ng-container>
+                        &bull; {{ card.fileSizeLabel }}
+                      </span>
+                    </div>
+                    <div class="batch-card-actions">
+                      <span class="batch-status-pill pill-scanning" *ngIf="card.status === 'scanning' || card.status === 'queued'">
+                        <mat-icon class="mini-spin-icon">sync</mat-icon>
+                        <span>Scanning...</span>
+                      </span>
+                      <span class="batch-status-pill pill-detected" *ngIf="card.status === 'completed'">
+                        {{ card.segments.length }} Student{{ card.segments.length !== 1 ? 's' : '' }} Detected
+                      </span>
+                      <span class="batch-status-pill pill-error" *ngIf="card.status === 'error'" [title]="card.errorMessage || 'Scan failed'">
+                        Failed
+                      </span>
+                      <button type="button" class="btn-remove-batch-card" (click)="removeMultiPdfBatch(card, $event)"
+                        matTooltip="Remove this PDF">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </div>
+                  </div>
 
-          <!-- Mode 2: Traditional Individual Files Dropzone -->
-          <div class="bulk-dropzone-container" *ngIf="bulkUploadMode === 'individual'">
-            <div class="cloud-badge-circle">
-              <mat-icon class="cloud-icon">cloud_upload</mat-icon>
+                  <!-- Detected Student Chips inside Batch Card -->
+                  <div class="batch-student-chips-wrap" *ngIf="card.segments && card.segments.length > 0">
+                    <button type="button" class="batch-student-chip"
+                      *ngFor="let seg of card.segments"
+                      [class.chip-unmatched]="!seg.is_matched"
+                      (click)="previewSplitSegment(card, seg)"
+                      matTooltip="Click to preview student sheet">
+                      <span class="chip-student-name">{{ seg.student_name || 'Unmatched' }}</span>
+                      <span class="chip-sep">&bull;</span>
+                      <span class="chip-student-id">ID {{ seg.roll_no || seg.user_id || '—' }}</span>
+                      <span class="chip-sep">&bull;</span>
+                      <span class="chip-student-pages">{{ seg.total_pages }}p</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bottom Summary & Action Footer -->
+              <div class="multi-pdf-footer-bar" *ngIf="multiPdfBatches.length > 0">
+                <div class="footer-summary-text">
+                  Total: {{ multiPdfBatches.length }} PDF{{ multiPdfBatches.length > 1 ? 's' : '' }}
+                  &bull; {{ totalMultiPdfPages }} pages
+                  &bull; {{ totalMultiPdfReadyCount }} student papers ready
+                </div>
+                <div class="footer-actions-group">
+                  <button type="button" class="btn-clear-all-batches" (click)="clearAllBulkFiles()">
+                    Clear All
+                  </button>
+                  <button type="button" class="btn-split-evaluate-all"
+                    [disabled]="isSplittingPdf || totalMultiPdfReadyCount === 0"
+                    (click)="splitAndEvaluateAllBatches()">
+                    <span>Split &amp; Evaluate All ({{ totalMultiPdfReadyCount }})</span>
+                    <mat-icon>arrow_forward</mat-icon>
+                  </button>
+                </div>
+              </div>
             </div>
-            <h3 class="dropzone-title">Drag and drop individual answer sheets</h3>
-            <p class="dropzone-subtitle">
-              PDF, JPG, JPEG or PNG. Upload one file per student (e.g. <strong>scan_01.pdf</strong>, <strong>sheet_1.jpg</strong>). AI will automatically scan and identify each student directly from their answer sheet.
-            </p>
-            <label class="btn-upload-files">
-              <mat-icon>add</mat-icon>
-              <span>Upload Files</span>
-              <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg" (change)="onBulkFilesSelected($event)" hidden />
-            </label>
+          </ng-container>
+
+          <!-- Mode 2: Traditional Individual Files Dropzone (Compact Bar) -->
+          <div class="multi-pdf-manager-wrap" *ngIf="bulkUploadMode === 'individual'">
+            <div class="multi-pdf-top-dropzone"
+              [class.drag-over]="isIndividualBulkDragOver"
+              (dragover)="onIndividualBulkDragOver($event)"
+              (dragleave)="onIndividualBulkDragLeave($event)"
+              (drop)="onIndividualBulkDrop($event)">
+              <div class="top-dropzone-left">
+                <div class="cloud-badge-circle combined-cloud-badge compact-badge">
+                  <mat-icon class="cloud-icon">cloud_upload</mat-icon>
+                </div>
+                <div class="top-dropzone-copy">
+                  <h4 class="top-dropzone-title">Drag and drop individual answer sheets</h4>
+                  <p class="top-dropzone-sub">
+                    PDF, JPG, JPEG or PNG &bull; Upload one file per student (e.g. scan_01.pdf, sheet_1.jpg) &bull; AI auto-scans &amp; identifies each student
+                  </p>
+                </div>
+              </div>
+              <div class="top-dropzone-right">
+                <span class="multi-pdf-summary-pill" *ngIf="bulkFiles.length > 0">
+                  {{ bulkFiles.length }} File{{ bulkFiles.length > 1 ? 's' : '' }} &bull; {{ matchedCount }} Matched
+                </span>
+                <label class="btn-add-pdfs-solid">
+                  <mat-icon>add</mat-icon>
+                  <span>Upload Files</span>
+                  <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg" (change)="onBulkFilesSelected($event)" hidden />
+                </label>
+              </div>
+            </div>
           </div>
 
           <!-- Uploaded Files Manager Tray (Quick View & Delete Mistakes) -->
           <div class="uploaded-files-tray"
-            *ngIf="bulkFiles.length > 0 && (!hasStartedEvaluation || unmatchedCount > 0)">
+            *ngIf="(bulkUploadMode === 'individual' || multiPdfBatches.length === 0) && bulkFiles.length > 0 && (!hasStartedEvaluation || unmatchedCount > 0)">
             <div class="uploaded-tray-header">
               <div class="tray-title-group">
                 <mat-icon class="tray-header-icon">folder_open</mat-icon>

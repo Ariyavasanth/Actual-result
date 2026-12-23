@@ -9069,42 +9069,72 @@ def confirm_and_enqueue_split_evaluations(request, current_user=None):
     batch_id = req_data.get("batch_id")
     exam_id = req_data.get("exam_id")
     confirmed_mappings = req_data.get("mappings") or []
+    batches_payload = req_data.get("batches") or []
+
+    # Normalize single-batch and multi-batch payloads into a unified mapping list
+    normalized_mappings = []
+    batch_ids_to_clean = set()
+
+    if isinstance(batches_payload, list) and len(batches_payload) > 0:
+        for b_item in batches_payload:
+            if not isinstance(b_item, dict):
+                continue
+            b_id = b_item.get("batch_id") or batch_id
+            if not b_id:
+                continue
+            batch_ids_to_clean.add(str(b_id))
+            for m in (b_item.get("mappings") or []):
+                if isinstance(m, dict):
+                    m_copy = dict(m)
+                    m_copy.setdefault("batch_id", b_id)
+                    normalized_mappings.append(m_copy)
+    elif batch_id:
+        batch_ids_to_clean.add(str(batch_id))
+        for m in confirmed_mappings:
+            if isinstance(m, dict):
+                m_copy = dict(m)
+                m_copy.setdefault("batch_id", batch_id)
+                normalized_mappings.append(m_copy)
 
     # Support partial queuing if selected by user
     allowed_uids = req_data.get("allowed_user_ids")
     if allowed_uids and isinstance(allowed_uids, list):
         allowed_set = set(str(uid) for uid in allowed_uids if uid)
-        confirmed_mappings = [m for m in confirmed_mappings if str(m.get("user_id") or "") in allowed_set]
+        normalized_mappings = [m for m in normalized_mappings if str(m.get("user_id") or "") in allowed_set]
     elif req_data.get("limit") and int(req_data.get("limit")) > 0:
-        confirmed_mappings = confirmed_mappings[:int(req_data.get("limit"))]
+        normalized_mappings = normalized_mappings[:int(req_data.get("limit"))]
 
-    if not batch_id or not exam_id:
-        return {"status": False, "statusMessage": "batch_id and exam_id are required"}, 400
+    if not batch_ids_to_clean or not exam_id:
+        return {"status": False, "statusMessage": "batch_id (or batches) and exam_id are required"}, 400
 
     from others.gcs_service import gcs_storage
 
     with _SPLIT_JOBS_LOCK:
-        ram_segments = _SPLIT_JOB_SEGMENT_BYTES.get(str(batch_id), {})
+        ram_segments_by_batch = {
+            b_id: _SPLIT_JOB_SEGMENT_BYTES.get(b_id, {})
+            for b_id in batch_ids_to_clean
+        }
 
     student_tasks = []
-    for mapping in confirmed_mappings:
+    for mapping in normalized_mappings:
         user_id = str(mapping.get("user_id") or "")
         student_name = mapping.get("student_name") or "Student"
         roll_no = str(mapping.get("roll_no") or mapping.get("rollNo") or "")
         seg_idx = mapping.get("segment_index")
+        item_batch_id = str(mapping.get("batch_id") or batch_id or "")
 
-        if not user_id or user_id.lower() in ("null", "none", "choose student"):
+        if not user_id or user_id.lower() in ("null", "none", "choose student") or not item_batch_id:
             continue
 
         pdf_filename = f"segment_{seg_idx}.pdf"
         pdf_bytes = None
         if gcs_storage.is_gcs_active():
             try:
-                pdf_bytes = gcs_storage.download_media_bytes(f"split_batches/{exam_id}/{batch_id}/{pdf_filename}")
+                pdf_bytes = gcs_storage.download_media_bytes(f"split_batches/{exam_id}/{item_batch_id}/{pdf_filename}")
             except Exception:
                 pdf_bytes = None
         if not pdf_bytes:
-            pdf_bytes = ram_segments.get(seg_idx)
+            pdf_bytes = ram_segments_by_batch.get(item_batch_id, {}).get(seg_idx)
 
         if pdf_bytes:
             target_filename = f"{student_name.replace(' ', '_')}_answersheet.pdf"
@@ -9136,7 +9166,8 @@ def confirm_and_enqueue_split_evaluations(request, current_user=None):
     )
 
     with _SPLIT_JOBS_LOCK:
-        _SPLIT_JOB_SEGMENT_BYTES.pop(str(batch_id), None)
+        for b_id in batch_ids_to_clean:
+            _SPLIT_JOB_SEGMENT_BYTES.pop(b_id, None)
 
     try:
         if gcs_storage.is_gcs_active():

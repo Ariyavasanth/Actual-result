@@ -991,7 +991,12 @@ def delete_exam_route():
 def get_exams():
     current_user = get_current_user_from_request()
     if not is_super_admin(current_user):
-        if not (check_admin_page_permission(current_user, 'Exams', 'view') or check_admin_page_permission(current_user, 'Create/Edit Paper Test', 'view')):
+        if not (
+            check_admin_page_permission(current_user, 'Exams', 'view')
+            or check_admin_page_permission(current_user, 'Create/Edit Paper Test', 'view')
+            or check_admin_page_permission(current_user, 'Schedule Paper Test', 'view')
+            or check_admin_page_permission(current_user, 'Schedule Exam', 'view')
+        ):
             return jsonify({"status": False, "statusMessage": "Permission denied: Cannot view exam details"}), 403
     response_data, status_code = get_exam_details(request)
     if request.args.get('exam_id') and not request.args.get('summary_only'):

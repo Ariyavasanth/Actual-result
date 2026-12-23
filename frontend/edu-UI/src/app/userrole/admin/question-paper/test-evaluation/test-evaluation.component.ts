@@ -86,6 +86,24 @@ export interface MultiStudentSplitSegment {
   thumbnail_url: string;
   sub_pdf_file?: string;
   gcs_path?: string;
+  batch_id?: string;
+}
+
+export interface MultiPdfBatchCard {
+  id: string;
+  file: File;
+  fileName: string;
+  fileSizeBytes: number;
+  fileSizeLabel: string;
+  batchId?: string;
+  status: 'queued' | 'scanning' | 'completed' | 'error';
+  errorMessage?: string;
+  totalPages: number;
+  segments: MultiStudentSplitSegment[];
+  identifiedCount: number;
+  unmatchedCount: number;
+  pollInterval?: any;
+  uploadSub?: Subscription | null;
 }
 
 export interface MultiStudentSplitBatch {
@@ -356,7 +374,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   availableStudents: string[] = ['Choose student'];
   bulkFiles: BulkFileItem[] = [];
 
-  // ─── Multi-Student Single PDF Bulk Upload State ───
+  // ─── Multi-Student PDF Bulk Upload State ───
   bulkUploadMode: 'individual' | 'combined_pdf' = 'combined_pdf';
   isSplittingPdf = false;
   splitPdfSubscription: Subscription | null = null;
@@ -364,6 +382,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   activeSplitBatchId: string | null = null;
   splitBatchData: MultiStudentSplitBatch | null = null;
   combinedPdfFileName = '';
+  multiPdfBatches: MultiPdfBatchCard[] = [];
+  isMultiPdfDragOver = false;
+  isIndividualBulkDragOver = false;
 
   // ─── Camera & Scanner State ───
   mediaStream: MediaStream | null = null;
@@ -784,6 +805,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.splitPollInterval) {
       clearInterval(this.splitPollInterval);
       this.splitPollInterval = null;
+    }
+    for (const card of this.multiPdfBatches) {
+      if (card.pollInterval) {
+        clearInterval(card.pollInterval);
+        card.pollInterval = null;
+      }
+      if (card.uploadSub) {
+        card.uploadSub.unsubscribe();
+        card.uploadSub = null;
+      }
     }
     if (this.authSubscription) {
       this.authSubscription.unsubscribe();
@@ -4274,6 +4305,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       clearInterval(this.splitPollInterval);
       this.splitPollInterval = null;
     }
+    for (const card of this.multiPdfBatches) {
+      if (card.pollInterval) {
+        clearInterval(card.pollInterval);
+        card.pollInterval = null;
+      }
+      if (card.uploadSub) {
+        card.uploadSub.unsubscribe();
+        card.uploadSub = null;
+      }
+    }
   }
 
   closeAttachModal(): void {
@@ -4284,6 +4325,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.splitPollInterval) {
       clearInterval(this.splitPollInterval);
       this.splitPollInterval = null;
+    }
+    for (const card of this.multiPdfBatches) {
+      if (card.pollInterval) {
+        clearInterval(card.pollInterval);
+        card.pollInterval = null;
+      }
+      if (card.uploadSub) {
+        card.uploadSub.unsubscribe();
+        card.uploadSub = null;
+      }
     }
     this.isAttachModalOpen = false;
     this.selectedStudentForAttach = null;
@@ -4436,6 +4487,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.splitPollInterval) {
       clearInterval(this.splitPollInterval);
       this.splitPollInterval = null;
+    }
+    for (const card of this.multiPdfBatches) {
+      if (card.pollInterval) {
+        clearInterval(card.pollInterval);
+        card.pollInterval = null;
+      }
+      if (card.uploadSub) {
+        card.uploadSub.unsubscribe();
+        card.uploadSub = null;
+      }
     }
     if (this.singleEvalEventSource) {
       this.singleEvalEventSource.close();
@@ -5056,6 +5117,28 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     });
   }
 
+  onIndividualBulkDragOver(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isIndividualBulkDragOver = true;
+  }
+
+  onIndividualBulkDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isIndividualBulkDragOver = false;
+  }
+
+  onIndividualBulkDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isIndividualBulkDragOver = false;
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      this.onBulkFilesSelected({ target: { files } });
+    }
+  }
+
   onBulkFilesSelected(event: any): void {
     this.hasStartedEvaluation = false;
     const files: FileList = event.target?.files;
@@ -5244,33 +5327,68 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   onCombinedPdfSelected(event: any): void {
-    const file = event.target?.files?.[0];
-    if (!file) return;
+    const fileList: File[] = Array.from(event.target?.files || []);
+    if (event.target) {
+      event.target.value = '';
+    }
+    if (!fileList.length) return;
+    this.handleMultiPdfFilesInput(fileList);
+  }
 
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      notify('Please upload a valid PDF document.', 'error');
+  onCombinedPdfDragOver(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isMultiPdfDragOver = true;
+  }
+
+  onCombinedPdfDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isMultiPdfDragOver = false;
+  }
+
+  onCombinedPdfDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isMultiPdfDragOver = false;
+    const files: File[] = Array.from(event.dataTransfer?.files || []);
+    if (!files.length) return;
+    this.handleMultiPdfFilesInput(files);
+  }
+
+  private handleMultiPdfFilesInput(files: File[]): void {
+    const pdfFiles = files.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
+    if (pdfFiles.length === 0) {
+      notify('Please upload valid PDF documents.', 'error');
       return;
     }
-
+    if (pdfFiles.length < files.length) {
+      notify('Some non-PDF files were skipped. Only PDF files are supported here.', 'info');
+    }
     if (!this.selectedExamId) {
       notify('Please select an exam first.', 'info');
       return;
     }
 
-    this.processMultiStudentPdf(file);
+    this.processMultiStudentPdfs(pdfFiles);
   }
 
   processMultiStudentPdf(file: File): void {
+    this.processMultiStudentPdfs([file]);
+  }
+
+  processMultiStudentPdfs(files: File[]): void {
     if (!this.selectedExamId) {
       notify('Please select an exam first.', 'info');
       return;
     }
+    if (!files.length) return;
 
-    // Pre-flight AI credit quota check before uploading large multi-student PDF
+    // Pre-flight AI credit quota check before uploading multi-student PDFs
     const targetInstId = this.getTargetInstituteId();
     this.http.post<any>(`${API_BASE}/test-evaluation/estimate-credits`, {
-      pages: 1,
-      student_count: 1,
+      pages: files.length,
+      student_count: files.length,
       institute_id: targetInstId,
       exam_id: this.selectedExamId
     }).subscribe({
@@ -5289,17 +5407,71 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           }, 'Student Paper Identification');
           return;
         }
-        this.executeMultiStudentPdfSplit(file);
+        files.forEach((file) => this.enqueueMultiPdfCard(file));
       },
       error: (err) => {
         if (err && (err.status === 402 || err.status === 403 || err?.error?.credit_error)) {
           this.aiCreditAlert.handleAiError(err, 'Student Paper Identification');
           return;
         }
-        // Fallback: continue with split if estimate returned non-credit error
-        this.executeMultiStudentPdfSplit(file);
+        files.forEach((file) => this.enqueueMultiPdfCard(file));
       }
     });
+  }
+
+  formatFileSize(bytes: number): string {
+    if (!bytes || bytes <= 0) return '0 KB';
+    if (bytes < 1024 * 1024) {
+      return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  get totalMultiPdfPages(): number {
+    return this.multiPdfBatches.reduce((sum, b) => sum + (b.totalPages || 0), 0);
+  }
+
+  get totalMultiPdfStudents(): number {
+    return this.multiPdfBatches.reduce((sum, b) => sum + (b.segments?.length || 0), 0);
+  }
+
+  get totalMultiPdfReadyCount(): number {
+    const seen = new Set<string>();
+    let count = 0;
+    for (const card of this.multiPdfBatches) {
+      for (const seg of card.segments || []) {
+        if (!seg.user_id || !seg.is_matched) continue;
+        const st = this.students.find((row) => String(row.user_id) === String(seg.user_id));
+        if (this.isStudentAlreadyEvaluated(st)) continue;
+        const uid = String(seg.user_id);
+        if (!seen.has(uid)) {
+          seen.add(uid);
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  private updateIsSplittingFlag(): void {
+    this.isSplittingPdf = this.multiPdfBatches.some((b) => b.status === 'scanning' || b.status === 'queued');
+  }
+
+  private enqueueMultiPdfCard(file: File): void {
+    const card: MultiPdfBatchCard = {
+      id: `mpdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      file,
+      fileName: file.name,
+      fileSizeBytes: file.size || 0,
+      fileSizeLabel: this.formatFileSize(file.size || 0),
+      status: 'scanning',
+      totalPages: 0,
+      segments: [],
+      identifiedCount: 0,
+      unmatchedCount: 0
+    };
+    this.multiPdfBatches.push(card);
+    this.executeMultiStudentPdfSplitForCard(card);
   }
 
   private syncSplitSegments(res: any, file: File, isFinal: boolean): number {
@@ -5375,7 +5547,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         selectedUserId: foundStudent ? foundStudent.user_id : undefined,
         thumbnailUrl: seg.thumbnail_url,
         subPdfFile: seg.sub_pdf_file,
-        segmentData: seg,
+        segmentData: { ...seg, batch_id: res.batch_id },
         splitBatchId: res.batch_id,
         file: file
       };
@@ -5406,15 +5578,18 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   executeMultiStudentPdfSplit(file: File): void {
-    this.hasStartedEvaluation = false;
-    this.combinedPdfFileName = file.name;
-    this.isSplittingPdf = true;
+    this.enqueueMultiPdfCard(file);
+  }
 
-    // Create a temporary scanning file item in bulkFiles so top chip shows "Scanning..." immediately
-    const tempScanId = Date.now();
+  private executeMultiStudentPdfSplitForCard(card: MultiPdfBatchCard): void {
+    this.hasStartedEvaluation = false;
+    this.combinedPdfFileName = card.fileName;
+    this.updateIsSplittingFlag();
+
+    const tempScanId = Date.now() + Math.floor(Math.random() * 10000);
     const tempScanItem: BulkFileItem = {
       id: tempScanId,
-      fileName: file.name,
+      fileName: card.fileName,
       studentName: 'Analyzing & Splitting Multi-Student PDF...',
       matchedBy: 'AI scanning student boundaries & pages...',
       isMatched: false,
@@ -5425,16 +5600,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       evaluation: 'Ready for evaluation',
       actionText: 'Scanning...',
       actionClass: 'btn-disabled',
-      file: file
+      file: card.file
     };
     this.bulkFiles.push(tempScanItem);
     this.recalculateKpiTotals();
     this.filterStudents();
 
-    notify(`Analyzing multi-student PDF "${file.name}"... AI is scanning pages and identifying students.`, 'info');
+    notify(`Analyzing multi-student PDF "${card.fileName}"... AI is scanning pages and identifying students.`, 'info');
 
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', card.file);
     formData.append('exam_id', this.selectedExamId);
     const targetInstId = this.getTargetInstituteId();
     if (targetInstId) {
@@ -5448,53 +5623,72 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     }));
     formData.append('students', JSON.stringify(studentRoster));
 
-    this.splitPdfSubscription = this.http.post<any>(`${API_BASE}/test-evaluation/split-multi-student-pdf`, formData).subscribe({
+    card.uploadSub = this.http.post<any>(`${API_BASE}/test-evaluation/split-multi-student-pdf`, formData).subscribe({
       next: (startRes) => {
-        this.splitPdfSubscription = null;
+        card.uploadSub = null;
 
         // Backward-compatible fallback if backend ever returns synchronous segments
         if (startRes && startRes.segments && startRes.segments.length > 0 && startRes.job_status !== 'scanning') {
-          this.isSplittingPdf = false;
           this.bulkFiles = this.bulkFiles.filter((b) => b.id !== tempScanId);
-          const matchedCount = this.syncSplitSegments(startRes, file, true);
-          notify(`Detected ${startRes.segments.length} student answer sheets (${matchedCount} identified automatically).`, 'success');
+          card.batchId = startRes.batch_id;
+          card.totalPages = startRes.total_pages || 0;
+          const matchedCount = this.syncSplitSegments(startRes, card.file, true);
+          card.segments = (startRes.segments || []).map((s: MultiStudentSplitSegment) => ({ ...s, batch_id: startRes.batch_id }));
+          card.identifiedCount = matchedCount;
+          card.unmatchedCount = card.segments.length - matchedCount;
+          card.status = 'completed';
+          this.updateIsSplittingFlag();
+          notify(`Detected ${startRes.segments.length} student answer sheets in "${card.fileName}" (${matchedCount} identified).`, 'success');
           return;
         }
 
         if (!startRes?.status || !startRes?.batch_id) {
-          this.isSplittingPdf = false;
           this.bulkFiles = this.bulkFiles.filter((b) => b.id !== tempScanId);
+          card.status = 'error';
+          card.errorMessage = startRes?.statusMessage || 'Failed to start multi-student PDF scan.';
+          this.updateIsSplittingFlag();
           this.recalculateKpiTotals();
           this.filterStudents();
-          notify(startRes?.statusMessage || 'Failed to start multi-student PDF scan.', 'error');
+          notify(card.errorMessage!, 'error');
           return;
         }
 
+        card.batchId = startRes.batch_id;
         this.activeSplitBatchId = startRes.batch_id;
-        if (this.splitPollInterval) {
-          clearInterval(this.splitPollInterval);
+        if (card.pollInterval) {
+          clearInterval(card.pollInterval);
         }
 
-        this.splitPollInterval = setInterval(() => {
-          const batchId = this.activeSplitBatchId;
+        card.pollInterval = setInterval(() => {
+          const batchId = card.batchId;
           if (!batchId) return;
 
           this.http.get<any>(`${API_BASE}/test-evaluation/split-status/${batchId}`).subscribe({
             next: (res) => {
+              if (res?.total_pages) {
+                card.totalPages = res.total_pages;
+              }
               if (res?.job_status === 'scanning') {
-                this.syncSplitSegments(res, file, false);
+                const matched = this.syncSplitSegments(res, card.file, false);
+                card.segments = (res.segments || []).map((s: MultiStudentSplitSegment) => ({ ...s, batch_id: batchId }));
+                card.identifiedCount = matched;
+                card.unmatchedCount = card.segments.length - matched;
                 return;
               }
 
-              if (this.splitPollInterval) {
-                clearInterval(this.splitPollInterval);
-                this.splitPollInterval = null;
+              if (card.pollInterval) {
+                clearInterval(card.pollInterval);
+                card.pollInterval = null;
               }
-              this.activeSplitBatchId = null;
-              this.isSplittingPdf = false;
+              if (this.activeSplitBatchId === batchId) {
+                this.activeSplitBatchId = null;
+              }
               this.bulkFiles = this.bulkFiles.filter((b) => b.id !== tempScanId);
 
               if ((!res?.segments || res?.segments.length === 0) && (res?.credit_error || (res?.credit_estimation?.has_allocation && res?.credit_estimation?.available_credits <= 0))) {
+                card.status = 'error';
+                card.errorMessage = res?.statusMessage || 'AI Credit limit reached.';
+                this.updateIsSplittingFlag();
                 this.recalculateKpiTotals();
                 this.filterStudents();
                 notify(res?.statusMessage || 'AI Credit limit reached. Please recharge your AI credits.', 'info');
@@ -5502,43 +5696,60 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               }
 
               if (res && res.status && res.segments && res.segments.length > 0) {
-                const matchedCount = this.syncSplitSegments(res, file, true);
+                const matchedCount = this.syncSplitSegments(res, card.file, true);
+                card.segments = (res.segments || []).map((s: MultiStudentSplitSegment) => ({ ...s, batch_id: batchId }));
+                card.totalPages = res.total_pages || card.totalPages || card.segments.reduce((acc, s) => acc + (s.total_pages || 1), 0);
+                card.identifiedCount = matchedCount;
+                card.unmatchedCount = card.segments.length - matchedCount;
+                card.status = 'completed';
+                this.updateIsSplittingFlag();
                 if (res?.credit_exhausted_midway) {
                   notify(
-                    `Scanned ${res.segments.length} student sheets (${matchedCount} matched). Remaining sheets marked as Unmatched due to AI credits.`,
+                    `Scanned ${res.segments.length} student sheets in "${card.fileName}" (${matchedCount} matched). Remaining sheets marked as Unmatched due to AI credits.`,
                     'info'
                   );
                 } else {
                   notify(
-                    `Detected ${res.segments.length} student answer sheets (${matchedCount} identified automatically).`,
+                    `Detected ${res.segments.length} student answer sheets in "${card.fileName}" (${matchedCount} identified automatically).`,
                     'success'
                   );
                 }
               } else if (res?.job_status !== 'cancelled') {
+                card.status = 'error';
+                card.errorMessage = res?.statusMessage || 'Failed to split and identify multi-student PDF.';
+                this.updateIsSplittingFlag();
                 this.recalculateKpiTotals();
                 this.filterStudents();
-                notify(res?.statusMessage || 'Failed to split and identify multi-student PDF.', 'error');
+                notify(card.errorMessage!, 'error');
+              } else {
+                this.updateIsSplittingFlag();
               }
             },
             error: (pollErr) => {
-              if (this.splitPollInterval) {
-                clearInterval(this.splitPollInterval);
-                this.splitPollInterval = null;
+              if (card.pollInterval) {
+                clearInterval(card.pollInterval);
+                card.pollInterval = null;
               }
-              this.activeSplitBatchId = null;
-              this.isSplittingPdf = false;
+              if (this.activeSplitBatchId === batchId) {
+                this.activeSplitBatchId = null;
+              }
+              card.status = 'error';
+              card.errorMessage = pollErr?.error?.statusMessage || 'Error checking multi-student PDF scan status.';
+              this.updateIsSplittingFlag();
               this.bulkFiles = this.bulkFiles.filter((b) => b.id !== tempScanId);
               this.recalculateKpiTotals();
               this.filterStudents();
               console.error('Error polling multi-student PDF status:', pollErr);
-              notify(pollErr?.error?.statusMessage || 'Error checking multi-student PDF scan status.', 'error');
+              notify(card.errorMessage!, 'error');
             }
           });
         }, 1500);
       },
       error: (err) => {
-        this.splitPdfSubscription = null;
-        this.isSplittingPdf = false;
+        card.uploadSub = null;
+        card.status = 'error';
+        card.errorMessage = err?.error?.statusMessage || 'Error analyzing and splitting multi-student PDF.';
+        this.updateIsSplittingFlag();
         const scanIdx = this.bulkFiles.findIndex((b) => b.id === tempScanId);
         if (scanIdx !== -1) {
           this.bulkFiles.splice(scanIdx, 1);
@@ -5546,9 +5757,60 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         this.recalculateKpiTotals();
         this.filterStudents();
         console.error('Error splitting multi-student PDF:', err);
-        notify(err?.error?.statusMessage || 'Error analyzing and splitting multi-student PDF.', 'error');
+        notify(card.errorMessage!, 'error');
       }
     });
+  }
+
+  removeMultiPdfBatch(card: MultiPdfBatchCard, event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    if (card.uploadSub) {
+      card.uploadSub.unsubscribe();
+      card.uploadSub = null;
+    }
+    if (card.pollInterval) {
+      clearInterval(card.pollInterval);
+      card.pollInterval = null;
+    }
+    if (card.batchId && (card.status === 'scanning' || card.status === 'queued')) {
+      this.http.post(`${API_BASE}/test-evaluation/split-cancel/${card.batchId}`, {}).subscribe({ error: () => {} });
+    }
+
+    if (card.batchId) {
+      this.bulkFiles = this.bulkFiles.filter((b) => b.splitBatchId !== card.batchId && b.file !== card.file);
+      for (const s of this.students) {
+        if (s.splitBatchId === card.batchId) {
+          this.resetStudentEvaluationFile(s);
+        }
+      }
+    } else {
+      this.bulkFiles = this.bulkFiles.filter((b) => b.file !== card.file);
+    }
+
+    this.multiPdfBatches = this.multiPdfBatches.filter((b) => b.id !== card.id);
+    this.updateIsSplittingFlag();
+    this.recalculateKpiTotals();
+    this.filterStudents();
+    notify(`Removed "${card.fileName}"`, 'info');
+  }
+
+  previewSplitSegment(card: MultiPdfBatchCard, seg: MultiStudentSplitSegment): void {
+    const matchedItem = this.bulkFiles.find(
+      (b) => b.splitBatchId === card.batchId && b.segmentData?.segment_index === seg.segment_index
+    );
+    if (matchedItem) {
+      this.openAnswerSheetPreview(matchedItem);
+    }
+  }
+
+  splitAndEvaluateAllBatches(): void {
+    if (this.isSplittingPdf) {
+      notify('Please wait until all PDF scans finish.', 'info');
+      return;
+    }
+    this.evaluateAllMatchedBulk();
   }
 
   onSegmentStudentChange(segment: MultiStudentSplitSegment, newUserId: string): void {
@@ -5681,12 +5943,30 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       }
     }
 
+    // Group segments by batch_id so single-batch and multi-batch payloads both work cleanly
+    const groupedBatches = new Map<string, MultiStudentSplitSegment[]>();
+    for (const seg of segmentsToQueue) {
+      const bId = seg.batch_id || this.splitBatchData.batch_id;
+      if (!bId) continue;
+      if (!groupedBatches.has(bId)) {
+        groupedBatches.set(bId, []);
+      }
+      groupedBatches.get(bId)!.push(seg);
+    }
+
     const payload: any = {
-      batch_id: this.splitBatchData.batch_id,
       exam_id: this.selectedExamId,
-      institute_id: this.getTargetInstituteId(),
-      mappings: segmentsToQueue
+      institute_id: this.getTargetInstituteId()
     };
+    if (groupedBatches.size > 1) {
+      payload.batches = Array.from(groupedBatches.entries()).map(([bId, segs]) => ({
+        batch_id: bId,
+        mappings: segs
+      }));
+    } else {
+      payload.batch_id = this.splitBatchData.batch_id;
+      payload.mappings = segmentsToQueue;
+    }
     if (allowedUids && allowedUids.length > 0) {
       payload.allowed_user_ids = allowedUids;
     }
@@ -5704,6 +5984,13 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               this.splitBatchData = null;
             }
           }
+          // Remove queued segments from multiPdfBatches cards
+          for (const card of this.multiPdfBatches) {
+            card.segments = card.segments.filter(
+              (seg) => !seg.user_id || !queuedSet.has(String(seg.user_id))
+            );
+          }
+          this.multiPdfBatches = this.multiPdfBatches.filter((c) => c.status === 'scanning' || c.segments.length > 0);
           this.startEvaluationEventStream(res.job_id);
           notify(`Enqueued ${res.total} students for evaluation. Streaming live results...`, 'success');
         } else {
@@ -5791,6 +6078,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         s.splitSegment.student_name = s.name;
         s.splitSegment.roll_no = s.rollNo || '';
         s.splitSegment.is_matched = true;
+        if (s.splitBatchId) {
+          s.splitSegment.batch_id = s.splitBatchId;
+        }
         if (!resolvedSplitBatchId && s.splitBatchId) {
           resolvedSplitBatchId = s.splitBatchId;
         }
@@ -5818,6 +6108,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         bf.segmentData.student_name = targetStudent.name;
         bf.segmentData.roll_no = targetStudent.rollNo || '';
         bf.segmentData.is_matched = true;
+        if (bf.splitBatchId) {
+          bf.segmentData.batch_id = bf.splitBatchId;
+        }
         seenSplitUids.add(uid);
         pendingSplitSegments.push(bf.segmentData);
       }
@@ -6042,6 +6335,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.splitPollInterval) {
       clearInterval(this.splitPollInterval);
       this.splitPollInterval = null;
+    }
+    for (const card of this.multiPdfBatches) {
+      if (card.pollInterval) {
+        clearInterval(card.pollInterval);
+        card.pollInterval = null;
+      }
+      if (card.uploadSub) {
+        card.uploadSub.unsubscribe();
+        card.uploadSub = null;
+      }
     }
 
     const token = sessionStorage.getItem('token') || '';
@@ -6993,11 +7296,35 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       clearInterval(this.splitPollInterval);
       this.splitPollInterval = null;
     }
+    for (const card of this.multiPdfBatches) {
+      if (card.pollInterval) {
+        clearInterval(card.pollInterval);
+        card.pollInterval = null;
+      }
+      if (card.uploadSub) {
+        card.uploadSub.unsubscribe();
+        card.uploadSub = null;
+      }
+    }
     if (this.activeSplitBatchId) {
       const cancelId = this.activeSplitBatchId;
       this.activeSplitBatchId = null;
       this.http.post(`${API_BASE}/test-evaluation/split-cancel/${cancelId}`, {}).subscribe({ error: () => {} });
     }
+    for (const card of this.multiPdfBatches) {
+      if (card.uploadSub) {
+        card.uploadSub.unsubscribe();
+        card.uploadSub = null;
+      }
+      if (card.pollInterval) {
+        clearInterval(card.pollInterval);
+        card.pollInterval = null;
+      }
+      if (card.batchId && (card.status === 'scanning' || card.status === 'queued')) {
+        this.http.post(`${API_BASE}/test-evaluation/split-cancel/${card.batchId}`, {}).subscribe({ error: () => {} });
+      }
+    }
+    this.multiPdfBatches = this.multiPdfBatches.filter((c) => c.status === 'completed');
     this.isSplittingPdf = false;
     this.bulkFiles = this.bulkFiles.filter((b) => !b.isScanning);
     const fileInputs = document.querySelectorAll('input[type="file"]') as NodeListOf<HTMLInputElement>;
@@ -7057,6 +7384,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
     this.closeAnswerSheetPreview();
     this.bulkFiles = [];
+    this.multiPdfBatches = [];
     this.splitBatchData = null;
     if (this.selectedExamId) {
       this.http.delete(`${API_BASE}/test-evaluation/pending-split-batch?exam_id=${this.selectedExamId}`).subscribe();

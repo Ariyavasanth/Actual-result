@@ -8598,8 +8598,17 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.selectedQuestionPaperTemplateId = templateId;
     if (!templateId) return;
 
+    const chosenPaper = (this.availableQuestionPaperTemplates || []).find(
+      (p: any) => String(p.exam_id || p.test_id || p.id) === String(templateId)
+    );
+    const resolvedInst = chosenPaper?.institute_id || this.filterPaperInstituteId || this.institute;
+    let url = `${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(templateId)}&test_mode=paper`;
+    if (resolvedInst) {
+      url += `&institute_id=${encodeURIComponent(String(resolvedInst))}`;
+    }
+
     this.loader.show();
-    this.http.get<any>(`${API_BASE}/get-exams-details?exam_id=${encodeURIComponent(templateId)}&test_mode=paper`).subscribe({
+    this.http.get<any>(url).subscribe({
       next: (res) => {
         this.loader.hide();
         const item = Array.isArray(res?.data) && res.data.length ? res.data[0] : res?.data || res;
@@ -8716,9 +8725,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
         this.cdr.detectChanges();
       },
-      error: () => {
+      error: (err) => {
         this.loader.hide();
-        notify('Failed to load question paper details', 'error');
+        notify(err?.error?.statusMessage || 'Failed to load question paper details', 'error');
       }
     });
   }
