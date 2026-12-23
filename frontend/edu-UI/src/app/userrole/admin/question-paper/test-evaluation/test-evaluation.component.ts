@@ -426,7 +426,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   panY = 0;
   private dragStartX = 0;
   private dragStartY = 0;
-  evaluationCategoryFilter: 'all' | 'needs_attention' | 'reviewed' = 'all';
+  evaluationCategoryFilter: 'all' | 'needs_attention' | 'marks_lost' = 'all';
   aiConfidenceThreshold = 80;
   categoryThresholds: Record<string, number> = {
     handwriting_readability: 80,
@@ -3606,8 +3606,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     }
     if (this.evaluationCategoryFilter === 'needs_attention') {
       return questions.filter((q) => this.isQuestionNeedsAttention(q));
-    } else if (this.evaluationCategoryFilter === 'reviewed') {
-      return questions.filter((q) => !this.isQuestionNeedsAttention(q));
+    } else if (this.evaluationCategoryFilter === 'marks_lost') {
+      return questions.filter((q) => this.isQuestionMarksLost(q));
     }
     return questions;
   }
@@ -3618,10 +3618,18 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     return questions.filter((q) => this.isQuestionNeedsAttention(q)).length;
   }
 
-  get reviewedQuestionsCount(): number {
+  isQuestionMarksLost(q: any): boolean {
+    if (!q || this.isStudentNotEvaluated) return false;
+    const maxMarks = Number(q.max_marks);
+    const awarded = q.marks_awarded != null ? Number(q.marks_awarded) : 0;
+    if (Number.isNaN(maxMarks) || maxMarks <= 0) return false;
+    return awarded < maxMarks;
+  }
+
+  get marksLostQuestionsCount(): number {
     if (this.isStudentNotEvaluated) return 0;
-    const total = this.evaluationDetails?.questions?.length || 0;
-    return Math.max(0, total - this.needsAttentionQuestionsCount);
+    const questions: any[] = this.evaluationDetails?.questions || [];
+    return questions.filter((q) => this.isQuestionMarksLost(q)).length;
   }
 
   hasConfidenceBreakdown(q: any): boolean {
@@ -3663,7 +3671,11 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       { key: 'answer_page_continuity', label: 'Answer Page Identification & Continuity', weight: 15 },
       { key: 'question_number_identification', label: 'Question Number Identification', weight: 20 },
     ];
-    return defs.map((d) => {
+    const isDesc = this.isDescriptive(q);
+    const visibleDefs = isDesc
+      ? defs.filter((d) => d.key !== 'mcq_option_text_consistency' && d.key !== 'mcq_option_matching')
+      : defs;
+    return visibleDefs.map((d) => {
       const raw = bd[d.key];
       const isApplicable = raw !== null && raw !== undefined && !Number.isNaN(Number(raw));
       return {

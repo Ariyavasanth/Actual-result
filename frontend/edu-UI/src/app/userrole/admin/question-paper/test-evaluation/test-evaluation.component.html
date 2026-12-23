@@ -903,7 +903,7 @@
             <thead>
               <tr>
                 <th>S.NO</th>
-                <th>STUDENT NAME</th>
+                <th>STUDENT NAME & ID</th>
                 <th class="text-center">ANSWER SHEET PAGES</th>
                 <th>EVALUATION STATUS</th>
                 <th class="text-center">MARKS</th>
@@ -1452,7 +1452,7 @@
 
         <!-- ─── RIGHT COLUMN: Question Evaluation Cards (Exact Test Reports Design) ─── -->
         <div class="questions-evaluation-column-card" *ngIf="splitMode !== 'viewer-expanded'">
-          <!-- Evaluation Top Filter Tabs (Needs Attention, All, AI evaluated Question) -->
+          <!-- Evaluation Top Filter Tabs (Need Review, All, Marks Lost) -->
           <div class="eval-filter-tabs-row">
             <div class="eval-title-text">Evaluation</div>
             <div class="eval-category-tabs">
@@ -1464,7 +1464,7 @@
                 (focus)="showNeedsAttentionHelp = true"
                 (blur)="showNeedsAttentionHelp = false"
                 (click)="evaluationCategoryFilter = 'needs_attention'; showNeedsAttentionHelp = false">
-                <span>Needs Attention</span>
+                <span>Need Review</span>
                 <span class="count-badge count-warn">{{ needsAttentionQuestionsCount }}</span>
               </button>
 
@@ -1479,7 +1479,7 @@
                   { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -8 }
                 ]">
                 <div class="needs-attention-hover-card" role="tooltip">
-                  <div class="nahc-title">What comes under Needs Attention?</div>
+                  <div class="nahc-title">What comes under Need Review?</div>
                   <ul class="nahc-list">
                     <li><strong>Unreadable handwriting</strong> &mdash; blurry, faint, or hard to read.</li>
                     <li><strong>Crossed-out answers</strong> &mdash; scratched out or rewritten, so the final answer is unclear.</li>
@@ -1499,10 +1499,10 @@
               </button>
 
               <button type="button" class="eval-filter-pill-btn"
-                [class.active]="evaluationCategoryFilter === 'reviewed'"
-                (click)="evaluationCategoryFilter = 'reviewed'">
-                <span>AI Evaluated Question</span>
-                <span class="count-badge count-ok">{{ reviewedQuestionsCount }}</span>
+                [class.active]="evaluationCategoryFilter === 'marks_lost'"
+                (click)="evaluationCategoryFilter = 'marks_lost'">
+                <span>Marks Lost</span>
+                <span class="count-badge count-warn">{{ marksLostQuestionsCount }}</span>
               </button>
             </div>
           </div>
@@ -1540,7 +1540,7 @@
                         <mat-icon>auto_awesome</mat-icon>
                         <span>AI Confidence: {{ q.ai_confidence }}%</span>
                         <button type="button" class="ai-confidence-info-btn" #aiConfidenceTooltip="matTooltip"
-                          matTooltip="AI Confidence shows how sure the AI is about reading and evaluating the student's answer. The AI Confidence Threshold setting determines which answers need manual review. Answers at or below the threshold are marked as Needs Attention. It is not the student's score."
+                          matTooltip="AI Confidence shows how sure the AI is about reading and evaluating the student's answer. The AI Confidence Threshold setting determines which answers need manual review. Answers at or below the threshold are marked as Need Review. It is not the student's score."
                           matTooltipClass="ai-confidence-tooltip" matTooltipPosition="right"
                           (click)="$event.stopPropagation(); aiConfidenceTooltip.show()"
                           aria-label="AI Confidence explanation">
@@ -1706,15 +1706,6 @@
               <!-- Contextual Attention Explanation (Descriptive & MCQ) -->
               <div class="attention-reason-card" *ngIf="getAttentionDetails(q) as attn"
                 [class.is-reviewed]="attn.isReviewed">
-                <div class="attention-header">
-                  <div class="attention-title-wrap">
-                    <mat-icon class="attention-hdr-icon">{{ attn.isReviewed ? 'verified' : 'warning_amber' }}</mat-icon>
-                    <span class="attention-title">WHY DOES THIS QUESTION NEED ATTENTION?</span>
-                  </div>
-                  <span class="attention-status-pill" [class.reviewed]="attn.isReviewed">
-                    {{ attn.isReviewed ? 'Reviewed' : 'Review required' }}
-                  </span>
-                </div>
                 <div class="attention-subtitle">
                   {{ attn.isReviewed
                     ? 'A teacher review has been recorded for this flagged question.'
