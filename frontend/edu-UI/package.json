@@ -1,6 +1,6 @@
 {
   "name": "edu-ui",
-  "version": "2.6.17",
+  "version": "2.6.18",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",

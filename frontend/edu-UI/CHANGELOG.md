@@ -1,4 +1,14 @@
 # Changelog
+## [2.6.18] - 2026-12-23
+
+### Features & Enhancements
+- **Exam Details Retrieval (`backend/others/questions.py`, `question-paper.component.ts`)**:
+  - Enhanced exam details retrieval by building a dynamic URL with `institute_id` in `QuestionPaperComponent` and updated backend question handling.
+
+### Version Tracking
+- Bumped application patch version to `2.6.18` across `version.ts`, `package.json`, `package-lock.json`, and changelog.
+
+---
 ## [2.6.17] - 2026-12-23
 
 ### Features & Enhancements
