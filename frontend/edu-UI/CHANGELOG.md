@@ -1,4 +1,21 @@
 # Changelog
+## [2.6.17] - 2026-12-23
+
+### Features & Enhancements
+- **Evaluation PDF Export & Score Display (`backend/others/exams.py`, `backend/others/llm.py`, `test-evaluation.component.ts/.html/.scss`)**:
+  - Added `downloadEvaluationPdf` and a PDF export button in `TestEvaluationComponent` to download evaluation reports.
+  - Enhanced score display, evaluation layout/styling, and backend LLM/exam evaluation handling.
+- **Question Paper Answer Mapping (`backend/others/questions.py`, `create-question-paper.component.ts`)**:
+  - Improved answer mapping logic in `CreateQuestionPaperComponent` to handle fallback scenarios.
+
+### Refactoring & Cleanup
+- **Frontend Cleanup**:
+  - Removed unused `web.config` from the frontend.
+
+### Version Tracking
+- Bumped application patch version to `2.6.17` across `version.ts`, `package.json`, `package-lock.json`, and changelog.
+
+---
 ## [2.6.16] - 2026-12-22
 
 ### Features & Enhancements
