@@ -6015,11 +6015,18 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   populateReviewAnswersList(answersList: any[]) {
+    const totalQuestions = this.sections.reduce((sum, s) => sum + (s.questions?.length || 0), 0);
+    const canFallbackToSeq = Array.isArray(answersList) && answersList.length === totalQuestions;
+
     const ansMap = new Map<string, any>();
     (answersList || []).forEach((a, idx) => {
       if (a.question_id) ansMap.set(String(a.question_id), a);
-      if (a.question_index !== undefined) ansMap.set(`idx_${a.question_index}`, a);
-      ansMap.set(`seq_${idx}`, a);
+      if (a.question_index !== undefined && a.question_index !== null) {
+        ansMap.set(`idx_${a.question_index}`, a);
+      }
+      if (canFallbackToSeq) {
+        ansMap.set(`seq_${idx}`, a);
+      }
     });
 
     this.reviewAnswersList = [];
@@ -6027,7 +6034,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.sections.forEach((sec, secIdx) => {
       (sec.questions || []).forEach((q, qIdx) => {
         const qId = String(q.id || `q_${globalIdx}`);
-        const matched = ansMap.get(qId) || ansMap.get(`idx_${globalIdx}`) || ansMap.get(`seq_${globalIdx}`);
+        const matched =
+          ansMap.get(qId) ||
+          ansMap.get(`idx_${globalIdx}`) ||
+          (canFallbackToSeq ? ansMap.get(`seq_${globalIdx}`) : undefined);
         const qType = String(q.type || (q as any).question_type || 'descriptive').toLowerCase();
         const rawOpts = q.options && Array.isArray(q.options) ? q.options : [];
         const isChoose = qType === 'choose' || qType === 'multi' || rawOpts.length > 0;

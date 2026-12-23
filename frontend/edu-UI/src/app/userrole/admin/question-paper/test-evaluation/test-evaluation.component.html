@@ -1181,47 +1181,57 @@
           </div>
 
           <div class="student-right-actions">
-            <!-- Score & Status Pill -->
-            <div class="score-summary-badge">
-              <span class="score-lbl">Total Score:</span>
-              <ng-container *ngIf="isLoadingEvaluation">
-                <span class="score-val score-loading">
-                  <mat-icon class="score-spin">sync</mat-icon> Loading marks...
-                </span>
-              </ng-container>
-              <ng-container *ngIf="!isLoadingEvaluation">
-                <ng-container *ngIf="isStudentNotEvaluated">
-                  <span class="score-val">— / {{ evaluationDetails?.summary?.total_marks || 0 }}</span>
-                  <span class="score-pct">(Not marked)</span>
+            <div class="student-right-badges">
+              <!-- Score & Status Pill -->
+              <div class="score-summary-badge">
+                <span class="score-lbl">Total Score:</span>
+                <ng-container *ngIf="isLoadingEvaluation">
+                  <span class="score-val score-loading">
+                    <mat-icon class="score-spin">sync</mat-icon> Loading marks...
+                  </span>
                 </ng-container>
-                <ng-container *ngIf="!isStudentNotEvaluated">
-                  <span class="score-val">{{ evaluationDetails?.summary?.marks_awarded != null ? evaluationDetails.summary.marks_awarded : '—' }} / {{
-                    evaluationDetails?.summary?.total_marks || 0 }}</span>
-                  <span class="score-pct" *ngIf="evaluationDetails?.summary?.percentage != null">({{ evaluationDetails.summary.percentage }}%)</span>
+                <ng-container *ngIf="!isLoadingEvaluation">
+                  <ng-container *ngIf="isStudentNotEvaluated">
+                    <span class="score-val">— / {{ evaluationDetails?.summary?.total_marks || 0 }}</span>
+                    <span class="score-pct">(Not marked)</span>
+                  </ng-container>
+                  <ng-container *ngIf="!isStudentNotEvaluated">
+                    <span class="score-val">{{ evaluationDetails?.summary?.marks_awarded != null ? evaluationDetails.summary.marks_awarded : '—' }} / {{
+                      evaluationDetails?.summary?.total_marks || 0 }}</span>
+                    <span class="score-pct" *ngIf="evaluationDetails?.summary?.percentage != null">({{ evaluationDetails.summary.percentage }}%)</span>
+                  </ng-container>
                 </ng-container>
-              </ng-container>
+              </div>
+
+              <!-- Pass / Fail Badge -->
+              <span *ngIf="!isLoadingEvaluation && !isStudentNotEvaluated && evaluationDetails?.summary?.percentage !== undefined"
+                class="result-badge-pill"
+                [ngClass]="isStudentPassed ? 'result-badge-pill--pass' : 'result-badge-pill--fail'"
+                [matTooltip]="'Required to pass: ≥ ' + effectivePassMark + '%'">
+                <mat-icon class="badge-icon">{{ isStudentPassed ? 'check_circle' : 'cancel' }}</mat-icon>
+                <span>{{ isStudentPassed ? 'PASS' : 'FAIL' }}</span>
+              </span>
+
+              <span class="status-pill" [ngClass]="{
+                  'pill-manual-review': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Manual Reviewed',
+                  'pill-ai-evaluated': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'AI Evaluated' || (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Completed' || (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'evaluated',
+                  'pill-need-check': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Need to Check',
+                  'pill-not-evaluated': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Not Evaluated'
+                }">
+                <span class="status-dot">●</span> {{ (evaluationDetails?.summary?.status === 'Completed' ||
+                evaluationDetails?.summary?.status === 'evaluated') ? 'AI Evaluated' : ((evaluationDetails?.summary?.status
+                || evaluatingStudent?.status) === 'Manual Reviewed' ? 'Manually Reviewed' : (evaluationDetails?.summary?.status
+                || evaluatingStudent?.status || 'Not Evaluated')) }}
+              </span>
             </div>
 
-            <!-- Pass / Fail Badge -->
-            <span *ngIf="!isLoadingEvaluation && !isStudentNotEvaluated && evaluationDetails?.summary?.percentage !== undefined"
-              class="result-badge-pill"
-              [ngClass]="isStudentPassed ? 'result-badge-pill--pass' : 'result-badge-pill--fail'"
-              [matTooltip]="'Required to pass: ≥ ' + effectivePassMark + '%'">
-              <mat-icon class="badge-icon">{{ isStudentPassed ? 'check_circle' : 'cancel' }}</mat-icon>
-              <span>{{ isStudentPassed ? 'PASS' : 'FAIL' }}</span>
-            </span>
-
-            <span class="status-pill" [ngClass]="{
-                'pill-manual-review': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Manual Reviewed',
-                'pill-ai-evaluated': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'AI Evaluated' || (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Completed' || (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'evaluated',
-                'pill-need-check': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Need to Check',
-                'pill-not-evaluated': (evaluationDetails?.summary?.status || evaluatingStudent?.status) === 'Not Evaluated'
-              }">
-              <span class="status-dot">●</span> {{ (evaluationDetails?.summary?.status === 'Completed' ||
-              evaluationDetails?.summary?.status === 'evaluated') ? 'AI Evaluated' : ((evaluationDetails?.summary?.status
-              || evaluatingStudent?.status) === 'Manual Reviewed' ? 'Manually Reviewed' : (evaluationDetails?.summary?.status
-              || evaluatingStudent?.status || 'Not Evaluated')) }}
-            </span>
+            <button type="button" class="btn-download-eval-pdf"
+              *ngIf="!isLoadingEvaluation && evaluationDetails?.questions?.length"
+              (click)="downloadEvaluationPdf()"
+              matTooltip="Download the complete AI evaluation report for this student as PDF">
+              <mat-icon>picture_as_pdf</mat-icon>
+              <span>Download as PDF</span>
+            </button>
           </div>
         </div>
 
@@ -1506,7 +1516,10 @@
                   <div class="q-index">{{ q.question_number || (qi + 1) }}</div>
                   <div class="q-body">
                     <div class="q-meta">
-                      <div class="detected-page-locator-row" *ngIf="q.detected_on_page && q.detected_on_page.length > 0">
+                      <div class="detected-page-locator-row" *ngIf="q.detected_on_page && q.detected_on_page.length > 0"
+                        (click)="jumpToPage(q.detected_on_page[0], q)"
+                        style="cursor: pointer;"
+                        [title]="'Jump & highlight Q' + (q.question_number || (qi + 1)) + ' on Page ' + q.detected_on_page[0]">
                         <span class="locator-label">
                           <mat-icon class="locator-icon">visibility</mat-icon>
                           <span>Located on Page:</span>
@@ -1514,7 +1527,7 @@
                         <div class="page-chips-group">
                           <button type="button" class="page-chip-btn" *ngFor="let p of q.detected_on_page"
                             [class.is-active]="activeLocatorQuestionId === q.question_id && isSheetPageActive(p)"
-                            (click)="jumpToPage(p, q)"
+                            (click)="jumpToPage(p, q); $event.stopPropagation()"
                             [title]="'Jump & zoom to Q' + (q.question_number || (qi + 1)) + ' on Page ' + p">
                             {{ p }}
                           </button>
@@ -1915,8 +1928,11 @@
                         <div class="ri-body">
                           <div class="comment-text-display" *ngIf="!rc._editing">
                             <ng-container *ngIf="rc.topic || rc.statement; else parsedRcIncorr">
-                              <div class="point-issue">
-                                <strong *ngIf="rc.topic">{{ rc.topic }}: </strong>
+                              <div class="point-topic" *ngIf="rc.topic">
+                                <strong>{{ rc.topic }}</strong>
+                              </div>
+                              <div class="point-issue" style="margin-top: 4px;">
+                                <strong style="color: #b45309;">Error in the Answer: </strong>
                                 <span>{{ rc.issue || rc.comment_text }}</span>
                               </div>
                               <div class="point-solution" style="color: #16a34a; font-weight: 600; margin-top: 6px;"
@@ -1926,7 +1942,10 @@
                             </ng-container>
                             <ng-template #parsedRcIncorr>
                               <ng-container *ngIf="parseCard(rc.comment_text) as card; else plainRcIncorr">
-                                <div class="point-issue" *ngIf="card.issue">{{ card.issue }}</div>
+                                <div class="point-issue" *ngIf="card.issue">
+                                  <strong style="color: #b45309;">Error in the Answer: </strong>
+                                  <span>{{ card.issue }}</span>
+                                </div>
                                 <div class="point-solution" style="color: #16a34a; font-weight: 600; margin-top: 6px;">
                                   {{ card.label }} : <span style="font-weight: 400;">{{ card.solution }}</span>
                                 </div>

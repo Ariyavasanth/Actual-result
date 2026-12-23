@@ -4434,8 +4434,49 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
     .student-right-actions {
       display: flex;
       align-items: center;
+      justify-content: flex-end;
       gap: 0.75rem;
       flex-wrap: wrap;
+      margin-left: auto;
+
+      .student-right-badges {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .btn-download-eval-pdf {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        border: 1px solid #2563eb;
+        background: #2563eb;
+        color: #ffffff;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+        box-shadow: 0 1px 2px rgba(37, 99, 235, 0.18);
+
+        mat-icon {
+          font-size: 1.125rem;
+          width: 1.125rem;
+          height: 1.125rem;
+        }
+
+        &:hover {
+          background: #1d4ed8;
+          border-color: #1d4ed8;
+          box-shadow: 0 2px 6px rgba(29, 78, 216, 0.28);
+        }
+
+        &:active {
+          transform: translateY(1px);
+        }
+      }
 
       .score-summary-badge {
         display: flex;

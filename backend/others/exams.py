@@ -6504,6 +6504,7 @@ def process_single_student_answer_sheet(
                 from others.llm import (
                     calculate_weighted_ai_confidence,
                     vision_detect_question_anchors,
+                    vision_transcribe_answersheet,
                     vision_evaluate_answersheet,
                     openai_client,
                 )
@@ -6954,34 +6955,69 @@ def process_single_student_answer_sheet(
                     if not eval_sections and already_evaluated_qids:
                         ai_eval_result = {"status": True, "evaluations": [], "usage": {}}
                     else:
-                        has_p2_acc, p2_msg, p2_code, _ = AICreditManager.check_and_reserve(
+                        transcriptions_by_qnum = None
+                        trans_res = vision_transcribe_answersheet(
+                            client,
+                            ai_page_inputs,
+                            exam_question_numbers=eval_target_q_nums or all_exam_q_nums,
+                            is_math=is_math_exam,
+                            timeout=paper_eval_timeout,
                             institute_id=auth_inst_id,
-                            user_id=user_id,
-                            estimated_tokens=max(1000, len(ai_page_inputs) * TOKENS_PER_EVAL_PAGE),
-                            feature_name="Paper Evaluation",
+                            feature_name="Answer Sheet Transcription",
+                            endpoint="/test-evaluation/upload-answer-sheet",
                             exam_id=eff_exam_id,
                             schedule_id=eff_sched_id,
-                            enforce_reserve=True,
+                            test_type="paper",
+                            cancel_check=cancel_check,
                         )
-                        if not has_p2_acc:
-                            ai_failure_msg = p2_msg or "Insufficient AI credits to continue evaluation."
-                            ai_failure_code = p2_code or 403
+                        if trans_res and trans_res.get("status"):
+                            transcriptions_by_qnum = trans_res.get("transcriptions_by_qnum") or None
+                            print(
+                                f"[BLIND_TRANSCRIPTION_OUTPUT] Exam: {exam_id} | Student: {user_id} | transcribed_q_nums={sorted(list((transcriptions_by_qnum or {}).keys()))}",
+                                flush=True,
+                            )
+                        elif trans_res and trans_res.get("credit_exhausted"):
+                            ai_failure_msg = trans_res.get("error") or "Insufficient AI credits to continue transcription."
+                            ai_failure_code = 403
                             ai_eval_result = {
                                 "status": False,
-                                "status_code": ai_failure_code,
+                                "status_code": 403,
                                 "credit_exhausted": True,
                                 "error": ai_failure_msg,
                                 "evaluations": [],
                             }
-                        else:
-                            ai_eval_result = vision_evaluate_answersheet(
-                                client, eval_rubric, ai_page_inputs,
-                                timeout=paper_eval_timeout,
-                                institute_id=auth_inst_id, feature_name="Paper Evaluation", endpoint="/test-evaluation/upload-answer-sheet",
-                                exam_id=eff_exam_id, schedule_id=eff_sched_id, test_type="paper",
-                                on_question_evaluated=_on_ai_question_done,
-                                cancel_check=cancel_check,
+                            transcriptions_by_qnum = False
+
+                        if transcriptions_by_qnum is not False:
+                            has_p2_acc, p2_msg, p2_code, _ = AICreditManager.check_and_reserve(
+                                institute_id=auth_inst_id,
+                                user_id=user_id,
+                                estimated_tokens=max(1000, len(ai_page_inputs) * TOKENS_PER_EVAL_PAGE),
+                                feature_name="Paper Evaluation",
+                                exam_id=eff_exam_id,
+                                schedule_id=eff_sched_id,
+                                enforce_reserve=True,
                             )
+                            if not has_p2_acc:
+                                ai_failure_msg = p2_msg or "Insufficient AI credits to continue evaluation."
+                                ai_failure_code = p2_code or 403
+                                ai_eval_result = {
+                                    "status": False,
+                                    "status_code": ai_failure_code,
+                                    "credit_exhausted": True,
+                                    "error": ai_failure_msg,
+                                    "evaluations": [],
+                                }
+                            else:
+                                ai_eval_result = vision_evaluate_answersheet(
+                                    client, eval_rubric, ai_page_inputs,
+                                    timeout=paper_eval_timeout,
+                                    institute_id=auth_inst_id, feature_name="Paper Evaluation", endpoint="/test-evaluation/upload-answer-sheet",
+                                    exam_id=eff_exam_id, schedule_id=eff_sched_id, test_type="paper",
+                                    on_question_evaluated=_on_ai_question_done,
+                                    cancel_check=cancel_check,
+                                    transcriptions=transcriptions_by_qnum,
+                                )
                     print(
                         f"[ANSWER_EVALUATION_OUTPUT] Exam: {exam_id} | Student: {user_id} | {json.dumps(ai_eval_result, ensure_ascii=False, default=str)}",
                         flush=True,
@@ -8192,9 +8228,9 @@ def _group_multi_student_pages(total_pages, inspections_by_pnum, students_roster
             active_student = student_page_groups[st_key]
             continue
 
-        # 3. Rule 4: Page has NO name and NO roll number -> continuation of active student (unless it starts a new sheet)
+        # 3. Rule 4: Page has NO name and NO roll number -> continuation of active student
         has_any_id = bool(uid or roll or name)
-        if not has_any_id and not insp.get("is_start"):
+        if not has_any_id:
             if active_student and active_key:
                 student_page_groups[active_key]["pages"].append(p_idx)
                 current_unmatched_key = None
@@ -8524,7 +8560,7 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
                 "   - Missing Roll Number: If no roll number is written on the sheet, still set 'matched': true and 'user_id' when the handwritten name (accounting for initials and name order) unambiguously matches a single student in the roster.\n"
                 "   - Only set 'matched': true and 'user_id' when the handwritten name/roll number unambiguously matches that roster student.\n"
                 "   - If the student is not in the roster, multiple roster students match ambiguously, or the roll number does not match anyone in the roster, set 'matched': false, 'user_id': null, and still put the exact transcribed name and roll number in 'student_name', 'roll_no', and 'detected_text'.\n"
-                "3. Boundary Detection (is_start): Set 'is_start': true ONLY if this page clearly begins a NEW student's answer paper (e.g., cover/title block, 'Section-A', or Question 1). If it only repeats a student's name or roll number in a top header while continuing later questions (e.g., Q4, Q5), set 'is_start': false.\n\n"
+                "3. Boundary Detection (is_start): Set 'is_start': true ONLY if this page clearly begins a NEW student's answer paper (e.g., cover/title block). If it only repeats a student's name or roll number in a top header while continuing later questions (e.g., Q4, Q5), set 'is_start': false.\n\n"
                 f"Candidate Students Roster:\n{json.dumps(roster_summary, ensure_ascii=False)}\n\n"
                 "Return ONLY a valid JSON object (no markdown, no backticks):\n"
                 '{\n'

@@ -1362,6 +1362,244 @@ def calculate_weighted_ai_confidence(confidence_breakdown, is_objective=True):
     return overall, normalized, True, None
 
 
+def _build_page_image_content(page_images):
+    """Convert a list of page image inputs (bytes, paths, URLs, base64, or dicts) into Vision API content blocks."""
+    import base64
+
+    content_blocks = []
+    for idx, page in enumerate(page_images or [], 1):
+        data_uri = ""
+        page_num = idx
+        if isinstance(page, bytes):
+            b64_data = base64.b64encode(page).decode("utf-8")
+            data_uri = f"data:image/jpeg;base64,{b64_data}"
+        elif isinstance(page, str):
+            if os.path.isfile(page):
+                with open(page, "rb") as img_f:
+                    b64_data = base64.b64encode(img_f.read()).decode("utf-8")
+                mime = "image/png" if page.lower().endswith(".png") else "image/jpeg"
+                data_uri = f"data:{mime};base64,{b64_data}"
+            elif page.startswith(("data:image", "http://", "https://")):
+                data_uri = page
+            else:
+                data_uri = f"data:image/jpeg;base64,{page}"
+        elif isinstance(page, dict):
+            page_num = page.get("page_number") or page.get("order") or idx
+            url_target = page.get("signed_url") or page.get("url") or page.get("file_url") or ""
+            if isinstance(url_target, str) and url_target.startswith(("http://", "https://")):
+                data_uri = url_target
+            else:
+                raw_bytes = page.get("image_bytes")
+                if raw_bytes and isinstance(raw_bytes, bytes):
+                    b64_data = base64.b64encode(raw_bytes).decode("utf-8")
+                    mime = page.get("mime_type") or "image/jpeg"
+                    data_uri = f"data:{mime};base64,{b64_data}"
+                else:
+                    b64_data = page.get("image_base64") or page.get("data") or page.get("dataUrl") or ""
+                    mime = page.get("mime_type") or "image/jpeg"
+                    if isinstance(b64_data, bytes):
+                        data_uri = f"data:{mime};base64,{base64.b64encode(b64_data).decode('utf-8')}"
+                    elif str(b64_data).startswith(("data:image", "http://", "https://")):
+                        data_uri = str(b64_data)
+                    elif os.path.isfile(str(b64_data)):
+                        with open(str(b64_data), "rb") as img_f:
+                            raw_b64 = base64.b64encode(img_f.read()).decode("utf-8")
+                        mime = "image/png" if str(b64_data).lower().endswith(".png") else "image/jpeg"
+                        data_uri = f"data:{mime};base64,{raw_b64}"
+                    elif b64_data:
+                        data_uri = f"data:{mime};base64,{b64_data}"
+        else:
+            continue
+
+        if not data_uri:
+            continue
+
+        content_blocks.append({"type": "text", "text": f"--- ANSWER SHEET PAGE {page_num} ---"})
+        content_blocks.append({"type": "image_url", "image_url": {"url": data_uri, "detail": "high"}})
+    return content_blocks
+
+
+def vision_transcribe_answersheet(
+    api_client,
+    page_images,
+    exam_question_numbers=None,
+    is_math=False,
+    timeout=120.0,
+    user_name=None,
+    institute_id=None,
+    feature_name="Answer Sheet Transcription",
+    endpoint="/test-evaluation/upload-answer-sheet",
+    exam_id=None,
+    schedule_id=None,
+    test_type="paper",
+    cancel_check=None,
+):
+    """
+    Performs pure blind optical transcription of handwritten student answers from page images.
+    Receives NO model answers, NO MCQ options, and NO marking schemes so transcription
+    cannot be biased by expected keywords.
+    """
+    if not page_images:
+        return {
+            "status": False,
+            "error": "No answer sheet page images provided for transcription.",
+            "transcriptions_by_qnum": {},
+        }
+
+    q_nums_hint = ""
+    if exam_question_numbers:
+        q_nums_hint = f"\nExpected exam question numbers: {sorted(list(set(int(q) for q in exam_question_numbers if q is not None)))}"
+
+    math_rule = (
+        "Keep simple arithmetic/equations as plain text or inline '$...$' on their own '\\n'-separated lines; "
+        "use inline '$...$' only for fractions, roots, exponents, or special math symbols (never '$$...$$')."
+        if is_math
+        else "Preserve natural-language answers as normal text with exact '\\n' line breaks; do not wrap ordinary text or units in math delimiters."
+    )
+
+    system_prompt = f"""You are a BLIND OPTICAL HANDWRITING TRANSCRIBER for student exam answer sheets.
+You have NOT been given any question text, model answers, options, or marking schemes.
+Your ONLY job is to transcribe what the student physically wrote on the uploaded page images for each question number.
+
+STRICT TRANSCRIPTION RULES:
+1. ZERO AUTO-CORRECTION & ZERO GUESSING:
+   - Transcribe the EXACT words, letters, numbers, signs, typos, and misspellings visible in the handwriting (e.g., if the student wrote "extera water", transcribe "extera water", NOT "extra nutrients").
+   - NEVER solve, simplify, balance, or correct the student's grammar or math.
+   - If a word is genuinely illegible, write "[unclear]" instead of guessing.
+   - If the student crossed out or scribbled an answer and wrote another next to it, transcribe the final intended answer.
+2. EXACT LAYOUT & LINE BREAKS:
+   - Preserve line-by-line format, numbering/bullets (e.g. "1)", "2)", "3)"), and vertical steps using "\\n".
+   - NEVER merge separate handwritten lines with semicolons or commas.
+   - {math_rule}
+3. QUESTION ISOLATION & PAGE LOCATION:
+   - Group transcribed text strictly by its handwritten question number.
+   - Ignore question numbers peeking from an adjacent facing notebook page in a two-page spread.
+   - For each transcribed question, include "detected_on_pages" and "answer_regions" (normalized 0-1000 [ymin, xmin, ymax, xmax]).
+{q_nums_hint}
+
+Return ONLY a valid JSON object (no markdown, no backticks):
+{{
+  "transcriptions": [
+    {{
+      "question_number": <integer question number>,
+      "student_answer_snippet": "<exact verbatim line-by-line transcription>",
+      "detected_on_pages": [<int page numbers>],
+      "answer_regions": [{{"page": <int>, "box_2d": [<ymin>, <xmin>, <ymax>, <xmax>]}}]
+    }}
+  ]
+}}"""
+
+    user_content = _build_page_image_content(page_images)
+    if not user_content:
+        return {
+            "status": False,
+            "error": "No valid answer sheet images could be encoded for transcription.",
+            "transcriptions_by_qnum": {},
+        }
+    user_content.append({
+        "type": "text",
+        "text": f"Transcribe every handwritten answer visible across the {len(page_images)} page(s) above verbatim.",
+    })
+
+    t_start = time.perf_counter()
+    try:
+        response = api_client.chat_completion(
+            system_message=system_prompt,
+            InputData=user_content,
+            aimodel=1,
+            max_tokens=None,
+            temperature=0.0,
+            timeout=timeout,
+            response_format={"type": "json_object"},
+            institute_id=institute_id,
+            user_name=user_name,
+            feature_name=feature_name or "Answer Sheet Transcription",
+            endpoint=endpoint or "/test-evaluation/upload-answer-sheet",
+            exam_id=exam_id,
+            schedule_id=schedule_id,
+            test_type=test_type or "paper",
+            cancel_check=cancel_check,
+            estimated_tokens=max(1000, len(page_images) * 4000),
+        )
+
+        if not response or getattr(response, "status_code", None) != 200:
+            resp_status = getattr(response, "status_code", 502)
+            err_msg = "Failed to connect to AI vision transcription service."
+            if hasattr(response, "json"):
+                try:
+                    raw_err = response.json().get("error", err_msg)
+                    err_msg = str(raw_err.get("message") or raw_err) if isinstance(raw_err, dict) else str(raw_err or err_msg)
+                except Exception:
+                    pass
+            return {
+                "status": False,
+                "status_code": resp_status,
+                "credit_exhausted": resp_status == 403,
+                "error": err_msg,
+                "transcriptions_by_qnum": {},
+            }
+
+        resp_json = response.json()
+        raw_content = (
+            resp_json.get("choices", [{}])[0]
+            .get("message", {})
+            .get("content", "")
+            .strip()
+        )
+        clean_json = raw_content.strip()
+        if clean_json.startswith("```"):
+            clean_json = clean_json.split("```")[1]
+            if clean_json.startswith("json"):
+                clean_json = clean_json[4:]
+            clean_json = clean_json.strip()
+
+        first_brace = clean_json.find("{")
+        last_brace = clean_json.rfind("}")
+        if first_brace != -1 and last_brace != -1 and last_brace >= first_brace:
+            clean_json = clean_json[first_brace : last_brace + 1]
+        clean_json = re.sub(r",\s*([\]}])", r"\1", clean_json)
+
+        try:
+            parsed = json.loads(clean_json)
+        except Exception:
+            parsed = json.loads(clean_json, strict=False)
+
+        transcriptions_by_qnum = {}
+        for item in parsed.get("transcriptions", []) or []:
+            if not isinstance(item, dict):
+                continue
+            q_num_raw = item.get("question_number")
+            if q_num_raw is None:
+                continue
+            try:
+                q_num_int = int(q_num_raw)
+            except (ValueError, TypeError):
+                continue
+            transcriptions_by_qnum[q_num_int] = {
+                "student_answer_snippet": str(item.get("student_answer_snippet") or ""),
+                "detected_on_pages": item.get("detected_on_pages") or [],
+                "answer_regions": item.get("answer_regions") or [],
+            }
+
+        t_dur = time.perf_counter() - t_start
+        print(
+            f"[PERF] [OPENAI_VISION_TRANSCRIBE] status=success duration={t_dur:.4f}s page_count={len(page_images)} questions_transcribed={len(transcriptions_by_qnum)}",
+            flush=True,
+        )
+        return {
+            "status": True,
+            "transcriptions_by_qnum": transcriptions_by_qnum,
+            "usage": resp_json.get("usage") or {},
+        }
+    except Exception as e:
+        print(f"Error in vision_transcribe_answersheet: {e}", flush=True)
+        return {
+            "status": False,
+            "error": str(e),
+            "transcriptions_by_qnum": {},
+        }
+
+
 def vision_evaluate_answersheet(
     api_client,
     exam_rubric,
@@ -1376,6 +1614,7 @@ def vision_evaluate_answersheet(
     test_type="paper",
     on_question_evaluated=None,
     cancel_check=None,
+    transcriptions=None,
 ):
     """
     Evaluates student handwritten answer sheet page images directly using OpenAI Vision API.
@@ -1430,7 +1669,15 @@ EVALUATION RULES:
    - NEVER invent, infer, extrapolate, or assume information that is not explicitly present in the handwriting. Treat unwritten concepts as absent.
    - NEVER borrow or use words, concepts, or sentences from adjacent question answers to award marks.
    - "student_answer_snippet": Extract a faithful, verbatim transcription of what the student physically wrote under that question.
+     * BLIND OPTICAL TRANSCRIPTION (ANTI-SUBSTITUTION RULES):
+       When generating "student_answer_snippet", treat it strictly as blind optical capture—as if you have NEVER seen the question, model answer, or marking scheme:
+       - NEVER use the model answer to guess, complete, or interpret a handwritten word.
+       - NEVER use the marking scheme or expected keywords to fill in unclear handwriting.
+       - NEVER correct the student's grammar, spelling, or phrasing (e.g., preserve typos/misspellings exactly as written).
+       - NEVER replace unclear or unexpected words with expected scientific or subject terms (e.g., if the handwriting looks like "water", transcribe "water" even if the model answer says "nutrients").
+       - If a word is genuinely illegible, write "[unclear]" instead of guessing from context.
      * LOGICAL SEPARATION OF TRANSCRIPTION & SCORING:
+       Transcribe "student_answer_snippet" FIRST based purely on visual ink on the page, and only THEN compare that locked transcription against the rubric to score.
        Transcription is strictly optical capture and must NEVER alter rubric evaluation, scoring criteria, or awarded marks.
      * ZERO CORRECTION (STRICT VERBATIM FIDELITY FOR ALL SUBJECTS):
        NEVER solve, correct, simplify, calculate, balance, or normalize the student's work.
@@ -1525,14 +1772,17 @@ EVALUATION RULES:
      * IMPORTANT: If a criterion does not apply (the two MCQ criteria on descriptive/paragraph questions), you MUST set its value to null (never 0). Use 0 only when an applicable criterion has zero confidence.
    - "manual_review_required": Set to 1 ONLY when:
      * handwriting or the student's answer is illegible, unreadable, or truly ambiguous, OR
+     * any word(s) in the student's transcribed answer have unusual spelling (garbled/misspelled/unclear words) or irrelevant/out-of-context wording that does not fit the sentence or subject context, OR
      * there is an unconfirmed strike-out or scribbled correction, OR
      * an MCQ has an option-letter vs. written-text conflict/ambiguity, OR
      * an MCQ answer text written by the student does not match any of the given options.
-     Otherwise set "manual_review_required": 0 (do NOT set it to 1 merely because rubric points are missing, incomplete, incorrect, or off-topic/unrelated on a readable descriptive answer or cleanly unattempted answer; readable off-topic descriptive answers must get suggested_marks=0.0, is_correct=0, and manual_review_required=0).
+     Otherwise set "manual_review_required": 0 (do NOT set it to 1 merely because rubric points are missing, incomplete, incorrect, or off-topic/unrelated on a readable descriptive answer with clear standard words, or on a cleanly unattempted answer; readable off-topic descriptive answers must get suggested_marks=0.0, is_correct=0, and manual_review_required=0).
      * Consistency rule: If an MCQ is awarded full marks ("is_correct": 1, "suggested_marks": max_marks) and handwriting/selection is clear with no strike-out, you MUST set "manual_review_required": 0 and "attention_reasons": [] (never emit "mcq_conflict" when "is_correct": 1).
    - "attention_reasons": An array of crisp, teacher-friendly objects explaining why this answer needs review. Whenever "manual_review_required" is 1, "attention_reasons" MUST NOT be empty—include EVERY applicable reason (do not stop at one). Use ONLY these exact templates and plain language (zero technical jargon):
      * If handwriting or the answer is illegible or unclear:
      {"code": "unclear_handwriting", "title": "Unclear Handwriting", "reason": "<AI-generated explanation of what is unclear in the student's handwriting or answer>", "action": "<AI-generated instruction explaining what the teacher should verify>"}
+     * If any word(s) have unusual spelling, garbled text, or irrelevant/out-of-context wording:
+     {"code": "doubted_words", "title": "Doubted Words / Unusual Spelling or Context", "reason": "Doubted word(s) identified: <quote each doubted word, e.g. 'extera', 'photosen'> — <concise explanation of why the spelling or context is unusual or irrelevant>.", "action": "Check the highlighted doubted word(s) (<quote each doubted word>) on the handwritten answer sheet and confirm the intended meaning and awarded marks.", "doubted_words": ["<word1>", "<word2>"]}
      * If the answer could not be detected or is ambiguous/missing where scribbles exist:{"code": "answer_not_detected", "title": "Answer Not Detected", "reason": "<AI-generated explanation of why the answer could not be identified or which part is ambiguous>", "action": "<AI-generated instruction explaining what the teacher should inspect on the answer sheet>"}
      * If there is an unconfirmed strike-out or scribbled correction:
      {"code": "strike_out", "title": "Crossed-Out Answer", "reason": "<AI-generated explanation identifying the crossed-out, rewritten, or corrected content and why the intended answer is uncertain>", "action": "<AI-generated instruction explaining which version of the answer the teacher needs to confirm>"}
@@ -1610,103 +1860,79 @@ OUTPUT JSON STRUCTURE:
 }
 """
 
-    # Build multimodal user content
-    user_content = []
+    # Build multimodal user content: place answer sheet images BEFORE the rubric
+    # so visual transcription is grounded in the handwriting before rubric priming.
+    locked_by_qnum = {}
+    if isinstance(transcriptions, dict):
+        for k, v in transcriptions.items():
+            if not isinstance(v, dict):
+                continue
+            try:
+                locked_by_qnum[int(k)] = v
+            except (ValueError, TypeError):
+                pass
+
+    rubric_for_prompt = exam_rubric
+    if locked_by_qnum and isinstance(exam_rubric, dict):
+        import copy
+        rubric_for_prompt = copy.deepcopy(exam_rubric)
+        for sec in rubric_for_prompt.get("sections", []):
+            for q in sec.get("questions", []):
+                qn = q.get("question_number")
+                try:
+                    qn_int = int(qn) if qn is not None else None
+                except (ValueError, TypeError):
+                    qn_int = None
+                if qn_int is not None and qn_int in locked_by_qnum:
+                    q["locked_student_transcription"] = locked_by_qnum[qn_int].get("student_answer_snippet", "")
+
+    user_content = _build_page_image_content(page_images)
     rubric_json = json.dumps(
-        exam_rubric,
+        rubric_for_prompt,
         ensure_ascii=False,
         separators=(",", ":"),
     )
 
-    rubric_text = (
-        f"QUESTION PAPER BLUEPRINT & MARKING SCHEME:\n{rubric_json}"
-        f"\n\nPlease evaluate all questions across the attached "
-        f"{len(page_images)} answer sheet page(s):"
-    )   
+    if locked_by_qnum:
+        rubric_text = (
+            f"QUESTION PAPER BLUEPRINT & MARKING SCHEME:\n{rubric_json}"
+            f"\n\nBlind optical transcriptions ('locked_student_transcription') have already been extracted for the questions above. "
+            f"Evaluate each question strictly against its locked_student_transcription and the {len(page_images)} answer sheet page(s), "
+            f"and preserve locked_student_transcription verbatim in 'student_answer_snippet':"
+        )
+    else:
+        rubric_text = (
+            f"QUESTION PAPER BLUEPRINT & MARKING SCHEME:\n{rubric_json}"
+            f"\n\nFirst transcribe each answer verbatim from the {len(page_images)} answer sheet page(s) above "
+            f"without substituting words from the model answer or marking scheme, then evaluate all questions:"
+        )
     user_content.append({"type": "text", "text": rubric_text})
-
-    for idx, page in enumerate(page_images, 1):
-        data_uri = ""
-        page_num = idx
-        if isinstance(page, bytes):
-            b64_data = base64.b64encode(page).decode("utf-8")
-            data_uri = f"data:image/jpeg;base64,{b64_data}"
-        elif isinstance(page, str):
-            # File path or base64 string or HTTP URL
-            if os.path.isfile(page):
-                with open(page, "rb") as img_f:
-                    b64_data = base64.b64encode(img_f.read()).decode("utf-8")
-                mime = "image/png" if page.lower().endswith(".png") else "image/jpeg"
-                data_uri = f"data:{mime};base64,{b64_data}"
-            elif page.startswith("data:image"):
-                data_uri = page
-            elif page.startswith(("http://", "https://")):
-                data_uri = page
-            else:
-                data_uri = f"data:image/jpeg;base64,{page}"
-        elif isinstance(page, dict):
-            page_num = page.get("page_number") or page.get("order") or idx
-            url_target = (
-                page.get("signed_url")
-                or page.get("url")
-                or page.get("file_url")
-                or ""
-            )
-            if isinstance(url_target, str) and url_target.startswith(("http://", "https://")):
-                data_uri = url_target
-            else:
-                raw_bytes = page.get("image_bytes")
-                if raw_bytes and isinstance(raw_bytes, bytes):
-                    b64_data = base64.b64encode(raw_bytes).decode("utf-8")
-                    mime = page.get("mime_type") or "image/jpeg"
-                    data_uri = f"data:{mime};base64,{b64_data}"
-                else:
-                    b64_data = (
-                        page.get("image_base64")
-                        or page.get("data")
-                        or page.get("dataUrl")
-                        or ""
-                    )
-                    mime = page.get("mime_type") or "image/jpeg"
-                    if isinstance(b64_data, bytes):
-                        b64_str = base64.b64encode(b64_data).decode("utf-8")
-                        data_uri = f"data:{mime};base64,{b64_str}"
-                    elif str(b64_data).startswith("data:image"):
-                        data_uri = str(b64_data)
-                    elif str(b64_data).startswith(("http://", "https://")):
-                        data_uri = str(b64_data)
-                    elif os.path.isfile(str(b64_data)):
-                        with open(str(b64_data), "rb") as img_f:
-                            raw_b64 = base64.b64encode(img_f.read()).decode("utf-8")
-                        mime = (
-                            "image/png"
-                            if str(b64_data).lower().endswith(".png")
-                            else "image/jpeg"
-                        )
-                        data_uri = f"data:{mime};base64,{raw_b64}"
-                    elif b64_data:
-                        data_uri = f"data:{mime};base64,{b64_data}"
-
-        else:
-            continue
-
-        if not data_uri:
-            continue
-
-        user_content.append(
-            {"type": "text", "text": f"--- ANSWER SHEET PAGE {page_num} ---"}
-        )
-        user_content.append(
-            {"type": "text", "text": f"--- ANSWER SHEET PAGE {page_num} ---"}
-        )
-        user_content.append(
-            {"type": "image_url", "image_url": {"url": data_uri, "detail": "high"}}
-        )
 
     q_rubrics = {}
     for sec in exam_rubric.get("sections", []):
         for q in sec.get("questions", []):
             q_rubrics[str(q.get("question_id"))] = q
+
+    def _apply_locked_transcription(ev_item):
+        if not locked_by_qnum or not isinstance(ev_item, dict):
+            return
+        qn_val = ev_item.get("question_number")
+        if qn_val is None:
+            qid_val = str(ev_item.get("question_id", ""))
+            matched_q = q_rubrics.get(qid_val)
+            if matched_q is not None:
+                qn_val = matched_q.get("question_number")
+        try:
+            qn_int = int(qn_val) if qn_val is not None else None
+        except (ValueError, TypeError):
+            qn_int = None
+        if qn_int is not None and qn_int in locked_by_qnum:
+            locked = locked_by_qnum[qn_int]
+            ev_item["student_answer_snippet"] = locked.get("student_answer_snippet", "")
+            if not ev_item.get("detected_on_pages") and locked.get("detected_on_pages"):
+                ev_item["detected_on_pages"] = locked["detected_on_pages"]
+            if not ev_item.get("answer_regions") and locked.get("answer_regions"):
+                ev_item["answer_regions"] = locked["answer_regions"]
 
     def _normalize_eval_confidence(ev_item):
         if not isinstance(ev_item, dict):
@@ -1742,6 +1968,7 @@ OUTPUT JSON STRUCTURE:
         effective_exam_id = exam_id or (exam_rubric.get("exam_id") if isinstance(exam_rubric, dict) else None)
 
         def _on_stream_item(ev_obj):
+            _apply_locked_transcription(ev_obj)
             _normalize_eval_confidence(ev_obj)
             if on_question_evaluated:
                 on_question_evaluated(ev_obj)
@@ -1897,6 +2124,7 @@ OUTPUT JSON STRUCTURE:
             ev["suggested_marks"] = max(0.0, min(max_m, round(s_marks, 2)))
             ev["is_correct"] = 1 if ev["suggested_marks"] >= max_m and max_m > 0 else 0
 
+            _apply_locked_transcription(ev)
             _normalize_eval_confidence(ev)
 
             if not ev.get("relevance_classification"):

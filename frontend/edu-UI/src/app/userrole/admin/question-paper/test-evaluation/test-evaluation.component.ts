@@ -3197,6 +3197,11 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   jumpToPage(pageNum: number, question?: any): void {
+    if (this.splitMode === 'eval-expanded') {
+      this.splitMode = 'split';
+      this.cdr.detectChanges();
+    }
+
     const idx = this.evaluationPages.findIndex((p) => Number(p.page_number) === Number(pageNum));
     const targetIdx = idx >= 0 ? idx : (pageNum > 0 && pageNum <= this.evaluationPages.length ? pageNum - 1 : -1);
     if (targetIdx < 0) return;
@@ -3223,7 +3228,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (!w || !h) return;
 
     const boxWidthFrac = Math.max(0.15, (xmax - xmin) / 1000);
-    const targetZoom = Math.min(225, Math.max(125, Math.round((0.85 / boxWidthFrac) * 100)));
+    const boxHeightFrac = Math.max(0.15, (ymax - ymin) / 1000);
+    const maxDimFrac = Math.max(boxWidthFrac, boxHeightFrac);
+    const targetZoom = Math.min(225, Math.max(110, Math.round((0.85 / maxDimFrac) * 100)));
     this.zoomLevel = targetZoom;
 
     const centerXFrac = (xmin + xmax) / 2000 - 0.5;
@@ -3343,6 +3350,178 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       q.manual_review_required ||
       this.getFailingConfidenceCategories(q).length > 0
     );
+  }
+
+  downloadEvaluationPdf(): void {
+    const details = this.evaluationDetails;
+    if (!details || !details.questions?.length) return;
+
+    const prevFilter = this.evaluationCategoryFilter;
+    const prevSplitMode = this.splitMode;
+    const prevExpandedConfidence = new Set(this.expandedConfidenceQids);
+    const prevModelStates = details.questions.map((q: any) => Boolean(q._showModelAnswer));
+    const prevStudentStates = details.questions.map((q: any) => Boolean(q._showStudentAnswer));
+
+    this.evaluationCategoryFilter = 'all';
+    if (this.splitMode === 'viewer-expanded') {
+      this.splitMode = 'split';
+    }
+    for (const q of details.questions) {
+      const key = this.getConfidenceQuestionKey(q);
+      if (key) this.expandedConfidenceQids.add(key);
+      q._showModelAnswer = true;
+      q._showStudentAnswer = true;
+    }
+    this.cdr.detectChanges();
+
+    const restoreViewState = () => {
+      this.evaluationCategoryFilter = prevFilter;
+      this.splitMode = prevSplitMode;
+      this.expandedConfidenceQids = prevExpandedConfidence;
+      details.questions.forEach((q: any, idx: number) => {
+        q._showModelAnswer = prevModelStates[idx];
+        q._showStudentAnswer = prevStudentStates[idx];
+      });
+      this.cdr.detectChanges();
+    };
+
+    const wrapperEl = document.querySelector('.evaluate-view-wrapper') as HTMLElement | null;
+
+    if (!wrapperEl) {
+      restoreViewState();
+      window.alert('Unable to capture evaluation view for PDF export.');
+      return;
+    }
+
+    const wrapperClone = wrapperEl.cloneNode(true) as HTMLElement;
+    restoreViewState();
+
+    // Remove toolbar, left answer-sheet viewer, filter tabs, and interactive-only buttons
+    const removeSelectors = [
+      '.split-view-toolbar-row',
+      '.answer-sheet-column-card',
+      '.eval-filter-tabs-row',
+      '.btn-back-students',
+      '.btn-download-eval-pdf',
+      '.btn-close-sheet-header',
+      '.eval-missing-alert .alert-actions',
+      '.attention-clear-footer',
+      '.edit-marks-btn',
+      '.marks-edit-inline',
+      '.btn-toggle-answer',
+      '.comment-actions-links',
+      '.cb-chevron',
+    ];
+    for (const sel of removeSelectors) {
+      wrapperClone.querySelectorAll(sel).forEach((el) => el.remove());
+    }
+    wrapperClone.classList.add('pdf-print-root');
+
+    // Collect all active stylesheets & Angular scoped styles from the current page
+    const headStylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((node) => node.outerHTML)
+      .join('\n');
+
+    const studentName = details.student_name || this.evaluatingStudent?.name || 'Student Evaluation';
+    const baseHref = document.querySelector('base')?.href || window.location.origin + '/';
+
+    const printHtml = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <base href="${baseHref}">
+  <title>${String(studentName).replace(/[<>&"]/g, '')} - AI Evaluation Report</title>
+  ${headStylesHtml}
+  <style>
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      height: auto !important;
+      overflow: visible !important;
+    }
+    .pdf-print-root {
+      padding: 12px !important;
+      background: #ffffff !important;
+      display: block !important;
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    .pdf-print-root .evaluation-split-grid {
+      display: block !important;
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    .pdf-print-root .questions-evaluation-column-card {
+      display: block !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+    }
+    .pdf-print-root .eval-questions-scroll-list {
+      display: block !important;
+      max-height: none !important;
+      height: auto !important;
+      overflow: visible !important;
+      padding: 0 !important;
+    }
+    .pdf-print-root .eval-header-top-card {
+      box-shadow: none !important;
+      margin-bottom: 14px !important;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .pdf-print-root .question-review-card {
+      display: block !important;
+      page-break-inside: auto !important;
+      break-inside: auto !important;
+      margin-bottom: 14px !important;
+    }
+    .pdf-print-root .q-head-row,
+    .pdf-print-root .mcq-option-row,
+    .pdf-print-root .attention-inner-box,
+    .pdf-print-root .cb-criterion-row {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .pdf-print-root .page-chip-btn {
+      pointer-events: none !important;
+    }
+    @page {
+      size: A4;
+      margin: 8mm;
+    }
+  </style>
+</head>
+<body>
+  ${wrapperClone.outerHTML}
+  <script>
+    window.onload = function () {
+      setTimeout(function () { window.print(); }, 400);
+    };
+  </script>
+</body>
+</html>`;
+
+    const printWin = window.open('', '_blank', 'width=1100,height=800');
+    if (!printWin) {
+      window.alert('Please allow pop-ups to download the evaluation PDF.');
+      return;
+    }
+    printWin.document.open();
+    printWin.document.write(printHtml);
+    printWin.document.close();
   }
 
   getAttentionDetails(q: any): {

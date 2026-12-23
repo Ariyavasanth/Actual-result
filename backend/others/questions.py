@@ -3422,7 +3422,10 @@ def extract_and_map_answer_key(request):
             q_text = q.get("question") or ""
             q_options = q.get("options") or []
             
-            line = f"Question #{idx + 1} [ID: {q_id}] ({sec_name}, Type: {q_type}, Marks: {q_marks}):\nStatement: {q_text}"
+            line = (
+                f"Question #{idx + 1} [ID: {q_id}, question_index: {idx}] "
+                f"({sec_name}, Type: {q_type}, Marks: {q_marks}):\nStatement: {q_text}"
+            )
             if q_options:
                 opts_str = "\n".join([f"  - Option {chr(65 + o_idx)}: {opt.get('text') if isinstance(opt, dict) else str(opt)}" for o_idx, opt in enumerate(q_options)])
                 line += f"\nOptions:\n{opts_str}"
@@ -3436,13 +3439,15 @@ def extract_and_map_answer_key(request):
             "Your task is to extract all answers from the document and match each answer to its exact corresponding "
             "question from the test paper questions list provided.\n\n"
             "MAPPING RULES:\n"
-            "1. Match answers by question numbering, sequence, section, and question content.\n"
+            "1. Match answers by question numbering, sequence, section, and question content. "
+            "Preserve each question's exact 'question_id' and 0-based 'question_index' as given.\n"
             "2. For Multiple Choice / Objective questions ('choose'):\n"
             "   - Determine which option (e.g. A, B, C, D) is indicated in the answer key.\n"
             "   - Find the matching option in the provided options list.\n"
             "   - Provide the complete answer text and the 0-based 'correct_option_index'.\n"
-            "3. For Descriptive / Short Answer / Long Answer questions:\n"
+            "3. For Descriptive / Short Answer / Long Answer / Multi-part questions:\n"
             "   - Extract the complete model answer, solution key, marking points, or explanation provided in the answer key document.\n"
+            "   - If a question contains multiple sub-parts (e.g. (i), (ii), (iii), (iv), (a)/(b), or '-- OR --'), combine ALL sub-part answers cleanly into 'answer' (and populate 'sub_answers' if the question has numbered sub-questions).\n"
             "4. Also extract or generate a concise, explicit 'marking_scheme' for EVERY question proportional to its marks (using any marking breakdown in the document if present, or creating a clear step-by-step breakdown summing to the question's marks):\n"
             "   - ALWAYS state exact numeric marks for every step in 'steps' and 'note' (e.g. '1 mark for X; 1 mark for Y' or '½ mark each for 4 points'). NEVER write vague phrases like 'award marks' without specifying the exact mark value.\n"
             "   - If the question has '-- OR --' internal choices (Option A / Option B), provide the exact mark breakdown for BOTH choices independently (prefixing steps with '[Option A]' and '[Option B]', each summing to total_marks, and stating both in 'note' as 'Option A: ... | OR Option B: ...').\n"
@@ -3454,6 +3459,9 @@ def extract_and_map_answer_key(request):
             "      \"question_index\": 0,\n"
             "      \"answer\": \"<Extracted model answer or selected option text>\",\n"
             "      \"correct_option_index\": 1,\n"
+            "      \"sub_answers\": [\n"
+            "        { \"index\": 0, \"correct_option_index\": 1, \"answer\": \"<Sub-question answer if applicable>\" }\n"
+            "      ],\n"
             "      \"marking_scheme\": {\n"
             "        \"total_marks\": 2,\n"
             "        \"note\": \"<Concise single-sentence marking scheme summary>\",\n"
@@ -3491,7 +3499,7 @@ def extract_and_map_answer_key(request):
             system_message=system_prompt,
             InputData=user_content,
             aimodel=1,
-            max_tokens=8192,
+            max_tokens=None,
             temperature=0.1,
             timeout=240.0,
             response_format={"type": "json_object"},
@@ -3521,9 +3529,31 @@ def extract_and_map_answer_key(request):
             }, response.status_code
 
         resp_json = response.json()
-        raw_text = resp_json.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+        choice0 = (resp_json.get("choices") or [{}])[0]
+        raw_text = choice0.get("message", {}).get("content", "").strip()
         parsed_data = _parse_llm_json(raw_text) or {}
         answers_list = parsed_data.get("answers") or []
+
+        has_valid_answers = isinstance(answers_list, list) and any(
+            isinstance(a, dict) and (
+                (a.get("answer") is not None and str(a.get("answer")).strip() != "")
+                or a.get("correct_option_index") is not None
+                or (isinstance(a.get("sub_answers"), list) and len(a.get("sub_answers")) > 0)
+            )
+            for a in answers_list
+        )
+        if not has_valid_answers:
+            finish_reason = choice0.get("finish_reason", "")
+            err_detail = (
+                "AI response was truncated before completing the answer key extraction. Please retry."
+                if finish_reason == "length" or not raw_text
+                else "AI could not extract valid answers from the uploaded answer key. Please verify the file and try again."
+            )
+            return {
+                "status": False,
+                "statusMessage": err_detail,
+                "error": err_detail,
+            }, 502
 
         return {
             "status": True,
@@ -3868,7 +3898,7 @@ def generate_paper_answers(request):
             system_message=system_prompt,
             InputData=input_payload,
             aimodel=1,
-            max_tokens=8192,
+            max_tokens=None,
             temperature=0.1,
             timeout=240.0,
             response_format={"type": "json_object"},
