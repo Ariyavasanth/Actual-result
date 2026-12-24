@@ -25,7 +25,8 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
   width: 100%;
   margin-bottom: 0.75rem;
 
-  .applied-filters-container {
+  .applied-filters-container,
+  .test-schedule-selection-card {
     flex: 1;
     min-width: 0;
     margin-bottom: 0;
@@ -227,11 +228,67 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
 }
 
 // ── 2. Test Selection Card (Matching Test Reports) ──
+.test-selection-mode-bar {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.625rem 1rem;
+  margin-bottom: 0.75rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+
+  .selection-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+
+    .header-mode-toggle-group {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+
+      .selection-card-title-main {
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+
+        &::before {
+          content: '';
+          display: inline-block;
+          width: 4px;
+          height: 1.1rem;
+          background: linear-gradient(135deg, #2563eb, #3b82f6);
+          border-radius: 2px;
+        }
+      }
+    }
+
+    .selection-step-hint {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: #2563eb;
+      background: #eff6ff;
+      padding: 0.25rem 0.75rem;
+      border-radius: 1rem;
+      border: 1px solid #dbeafe;
+    }
+  }
+}
+
 .test-schedule-selection-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 0.875rem;
-  padding: 1.25rem 1.5rem;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 
@@ -327,13 +384,13 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
   .selection-card-rows {
     display: flex;
     flex-direction: column;
-    gap: 0.875rem;
+    gap: 0.625rem;
     width: 100%;
   }
 
   .selection-fields-row {
     display: grid;
-    gap: 1rem;
+    gap: 0.75rem;
     width: 100%;
 
     .selection-field {
@@ -347,6 +404,10 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
     &.selection-row-three-col {
       grid-template-columns: repeat(3, minmax(0, 1fr));
 
+      &.four-col-superadmin {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
       &.two-col-admin {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -354,6 +415,10 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
 
     &.selection-row-two-col {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    &.selection-row-single-col {
+      grid-template-columns: minmax(0, 1fr);
     }
 
     @media (max-width: 768px) {
@@ -370,8 +435,18 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
       transition: all 0.2s ease;
     }
 
+    .mat-mdc-form-field-infix {
+      min-height: 36px !important;
+      padding-top: 7px !important;
+      padding-bottom: 7px !important;
+    }
+
     &.mat-focused .mat-mdc-text-field-wrapper {
       background-color: #ffffff;
+    }
+
+    input {
+      font-size: 0.85rem !important;
     }
 
     input::placeholder {

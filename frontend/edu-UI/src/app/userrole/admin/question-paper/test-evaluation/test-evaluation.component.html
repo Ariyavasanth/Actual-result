@@ -1,8 +1,9 @@
 <div class="test-evaluation-page">
   <ng-container *ngIf="currentView === 'list'">
-    <!-- ─── Applied Filters & Top Actions Bar ─── -->
+    <!-- ─── Filter Section: Selection Boxes & Top Actions Bar ─── -->
     <div class="top-filter-bar-row">
-      <div class="applied-filters-container" *ngIf="hasAppliedFilters">
+      <!-- ─── Applied Filters (Hidden by commenting out) ─── -->
+      <!-- <div class="applied-filters-container" *ngIf="hasAppliedFilters">
         <span class="applied-filters-title">APPLIED FILTERS</span>
         <span class="applied-filter-pill" *ngIf="isSuperAdmin && !!selectedInstitute && activeInstituteName">
           <strong>Institute:</strong> {{ activeInstituteName }}
@@ -49,9 +50,65 @@
           title="Clear all applied filters" *ngIf="hasAppliedFilters">
           Clear all
         </button>
+      </div> -->
+
+      <!-- ─── Reused Selection Boxes (Class, Section, Subject, Test) ─── -->
+      <div class="test-schedule-selection-card">
+        <div class="selection-card-rows">
+          <!-- Top Row: 3 Boxes for Admin (Class, Section, Subject) / 4 Boxes for Super Admin -->
+          <div class="selection-fields-row selection-row-three-col" [class.four-col-superadmin]="isSuperAdmin">
+            <!-- Institute Selector Box (Super Admin) -->
+            <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always"
+              subscriptSizing="dynamic" *ngIf="isSuperAdmin">
+              <mat-label>Institute <span class="required-mark">*</span></mat-label>
+              <input matInput type="text" [value]="activeInstituteName" placeholder="Choose Institute from Filter"
+                readonly tabindex="-1" style="cursor: default; user-select: none;" />
+            </mat-form-field>
+
+            <!-- Department / Class Box -->
+            <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always"
+              subscriptSizing="dynamic">
+              <mat-label>{{ terminology.deptLabel }} <span class="required-mark">*</span></mat-label>
+              <input matInput type="text" [value]="selectedClassName" [placeholder]="terminology.deptLabel" readonly
+                tabindex="-1" style="cursor: default; user-select: none;" />
+            </mat-form-field>
+
+            <!-- Team / Section / Year Box -->
+            <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always"
+              subscriptSizing="dynamic">
+              <mat-label>{{ terminology.teamLabel }} <span class="required-mark">*</span></mat-label>
+              <input matInput type="text" [value]="selectedSectionName" [placeholder]="terminology.teamLabel" readonly
+                tabindex="-1" style="cursor: default; user-select: none;" />
+            </mat-form-field>
+
+            <!-- Subject Box -->
+            <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always"
+              subscriptSizing="dynamic">
+              <mat-label>Subject <span class="required-mark">*</span></mat-label>
+              <input matInput type="text" [value]="selectedSubjectName" placeholder="Subject" readonly tabindex="-1"
+                style="cursor: default; user-select: none;" />
+            </mat-form-field>
+          </div>
+
+          <!-- Bottom Row: Single Full-Width Box (Test) -->
+          <div class="selection-fields-row selection-row-single-col">
+            <!-- Test Box -->
+            <mat-form-field appearance="outline" class="selection-field readonly-field readonly-test-field"
+              floatLabel="always" subscriptSizing="dynamic">
+              <mat-label>Test <span class="required-mark">*</span></mat-label>
+              <input matInput type="text" [value]="selectedExamTitle" placeholder="Select Test from Filter" readonly
+                tabindex="-1" style="cursor: default; user-select: none;" />
+              <mat-hint *ngIf="isLoadingExams"
+                style="color: #0284c7; display: inline-flex; align-items: center; gap: 4px;">
+                <mat-icon class="rotating-spinner" style="font-size: 12px; width: 12px; height: 12px;">sync</mat-icon>
+                <span>Loading tests...</span>
+              </mat-hint>
+            </mat-form-field>
+          </div>
+        </div>
       </div>
 
-      <div class="controls" [class.ml-auto]="!hasAppliedFilters">
+      <div class="controls">
         <div class="action-row">
           <button mat-flat-button type="button" (click)="clearAppliedFilters()" class="refresh-icon-btn"
             title="Clear all filters & refresh">
@@ -239,72 +296,22 @@
       </div>
     </div>
 
-    <!-- ─── Test Selection Card (Matching Test Reports Modern Design) ─── -->
-    <div class="test-schedule-selection-card">
+    <!-- ─── Test Selection Mode Header Bar ─── -->
+    <div class="test-selection-mode-bar">
       <div class="selection-card-header">
         <div class="header-mode-toggle-group">
           <h3 class="selection-card-title-main">Test Selection Mode:</h3>
-          <div class="mode-toggle-buttons">
+          <!-- <div class="mode-toggle-buttons">
             <button type="button" class="mode-toggle-btn active">
               <mat-icon>assignment</mat-icon>
               <span>Select Test</span>
             </button>
-          </div>
+          </div> -->
         </div>
         <span class="selection-step-hint">
           Select {{ terminology.deptLabel }} &rarr; Select {{ terminology.teamLabel }} &rarr; Select Subject &rarr;
           Select Test from Filter
         </span>
-      </div>
-
-      <div class="selection-card-rows">
-        <!-- Top Row: 3 Boxes (Expandable / 3 Columns) -->
-        <div class="selection-fields-row selection-row-three-col" [class.two-col-admin]="!isSuperAdmin">
-          <!-- Institute Selector Box (Super Admin) -->
-          <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always"
-            *ngIf="isSuperAdmin">
-            <mat-label>Institute <span class="required-mark">*</span></mat-label>
-            <input matInput type="text" [value]="activeInstituteName" placeholder="Choose Institute from Filter"
-              readonly tabindex="-1" style="cursor: default; user-select: none;" />
-          </mat-form-field>
-
-          <!-- Department / Class Box -->
-          <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always">
-            <mat-label>{{ terminology.deptLabel }} <span class="required-mark">*</span></mat-label>
-            <input matInput type="text" [value]="selectedClassName" [placeholder]="terminology.deptLabel" readonly
-              tabindex="-1" style="cursor: default; user-select: none;" />
-          </mat-form-field>
-
-          <!-- Team / Section / Year Box -->
-          <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always">
-            <mat-label>{{ terminology.teamLabel }} <span class="required-mark">*</span></mat-label>
-            <input matInput type="text" [value]="selectedSectionName" [placeholder]="terminology.teamLabel" readonly
-              tabindex="-1" style="cursor: default; user-select: none;" />
-          </mat-form-field>
-        </div>
-
-        <!-- Bottom Row: 2 Boxes (Subject & Test, Expandable / 2 Columns) -->
-        <div class="selection-fields-row selection-row-two-col">
-          <!-- Subject Box -->
-          <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always">
-            <mat-label>Subject <span class="required-mark">*</span></mat-label>
-            <input matInput type="text" [value]="selectedSubjectName" placeholder="Subject" readonly tabindex="-1"
-              style="cursor: default; user-select: none;" />
-          </mat-form-field>
-
-          <!-- Test Box -->
-          <mat-form-field appearance="outline" class="selection-field readonly-field readonly-test-field"
-            floatLabel="always">
-            <mat-label>Test <span class="required-mark">*</span></mat-label>
-            <input matInput type="text" [value]="selectedExamTitle" placeholder="Select Test from Filter" readonly
-              tabindex="-1" style="cursor: default; user-select: none;" />
-            <mat-hint *ngIf="isLoadingExams"
-              style="color: #0284c7; display: inline-flex; align-items: center; gap: 4px;">
-              <mat-icon class="rotating-spinner" style="font-size: 12px; width: 12px; height: 12px;">sync</mat-icon>
-              <span>Loading tests...</span>
-            </mat-hint>
-          </mat-form-field>
-        </div>
       </div>
     </div>
 
