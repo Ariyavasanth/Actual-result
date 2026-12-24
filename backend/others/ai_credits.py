@@ -807,6 +807,41 @@ def record_ai_usage(
         print(f"[record_ai_usage] Failed to record usage: {db_err}")
 
 
+GPT6_LUNA_INPUT_RATE_PER_M = 0.10
+GPT6_LUNA_OUTPUT_RATE_PER_M = 0.50
+
+
+def calculate_token_cost_usd(input_tokens, output_tokens):
+    """Calculates USD cost for GPT-6-Luna ($0.10 / 1M input, $0.50 / 1M output)."""
+    in_cost = (int(input_tokens or 0) / 1_000_000.0) * GPT6_LUNA_INPUT_RATE_PER_M
+    out_cost = (int(output_tokens or 0) / 1_000_000.0) * GPT6_LUNA_OUTPUT_RATE_PER_M
+    return {
+        "input_cost_usd": round(in_cost, 6),
+        "output_cost_usd": round(out_cost, 6),
+        "total_cost_usd": round(in_cost + out_cost, 6),
+    }
+
+
+def _parse_created_date_range(req):
+    """Parses optional start_date / end_date (YYYY-MM-DD or ISO) from request args."""
+    sd, ed = None, None
+    start_str = (req.args.get("start_date") or "").strip() if req and hasattr(req, "args") else ""
+    end_str = (req.args.get("end_date") or "").strip() if req and hasattr(req, "args") else ""
+    if start_str:
+        try:
+            sd = datetime.datetime.fromisoformat(start_str.replace("Z", ""))
+        except Exception:
+            pass
+    if end_str:
+        try:
+            ed = datetime.datetime.fromisoformat(end_str.replace("Z", ""))
+            if len(end_str) <= 10:
+                ed = ed.replace(hour=23, minute=59, second=59, microsecond=999999)
+        except Exception:
+            pass
+    return sd, ed
+
+
 def get_ai_credits_summary_api():
     """
     GET /edu/api/ai-credits/summary
@@ -822,6 +857,7 @@ def get_ai_credits_summary_api():
         return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
 
     try:
+        sd, ed = _parse_created_date_range(request)
         if str(inst_id).lower() == 'all':
             allocated_credits = session.query(
                 func.coalesce(func.sum(Institute.allocated_credits), 0)
@@ -831,12 +867,17 @@ def get_ai_credits_summary_api():
             allocated_credits = int(allocated_credits)
             alert_threshold = 10
 
-            usage_query = session.query(
+            uq = session.query(
                 func.coalesce(func.sum(openai_requests.total_tokens), 0),
                 func.coalesce(func.sum(openai_requests.prompt_tokens), 0),
                 func.coalesce(func.sum(openai_requests.completion_tokens), 0),
                 func.count(openai_requests.request_id)
-            ).first()
+            )
+            if sd:
+                uq = uq.filter(openai_requests.created_date >= sd)
+            if ed:
+                uq = uq.filter(openai_requests.created_date <= ed)
+            usage_query = uq.first()
 
             used_credits = int(usage_query[0] or 0)
             prompt_tokens = int(usage_query[1] or 0)
@@ -898,12 +939,17 @@ def get_ai_credits_summary_api():
         alert_threshold = int(getattr(inst, "credit_alert_threshold", 10) or 10) if inst else 10
 
         # Aggregate total tokens used by this institute
-        usage_query = session.query(
+        uq = session.query(
             func.coalesce(func.sum(openai_requests.total_tokens), 0),
             func.coalesce(func.sum(openai_requests.prompt_tokens), 0),
             func.coalesce(func.sum(openai_requests.completion_tokens), 0),
             func.count(openai_requests.request_id)
-        ).filter(openai_requests.institute_id == str(inst_id)).first()
+        ).filter(openai_requests.institute_id == str(inst_id))
+        if sd:
+            uq = uq.filter(openai_requests.created_date >= sd)
+        if ed:
+            uq = uq.filter(openai_requests.created_date <= ed)
+        usage_query = uq.first()
 
         used_credits = int(usage_query[0] or 0)
         prompt_tokens = int(usage_query[1] or 0)
@@ -1067,6 +1113,7 @@ def get_ai_feature_breakdown_api():
         return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
 
     try:
+        sd, ed = _parse_created_date_range(request)
         query = session.query(
             openai_requests.feature_name,
             openai_requests.endpoint,
@@ -1078,6 +1125,10 @@ def get_ai_feature_breakdown_api():
         )
         if str(inst_id).lower() != 'all':
             query = query.filter(openai_requests.institute_id == str(inst_id))
+        if sd:
+            query = query.filter(openai_requests.created_date >= sd)
+        if ed:
+            query = query.filter(openai_requests.created_date <= ed)
 
         rows = query.group_by(openai_requests.feature_name, openai_requests.endpoint).all()
 
@@ -2346,6 +2397,20 @@ def get_test_ai_usage_api():
                 )
                 if str(inst_id).lower() != 'all':
                     page_tok_q = page_tok_q.filter(AIPageTokenUsage.institute_id == str(inst_id))
+                if start_date_str:
+                    try:
+                        _psd = datetime.datetime.fromisoformat(start_date_str.replace('Z', ''))
+                        page_tok_q = page_tok_q.filter(AIPageTokenUsage.created_date >= _psd)
+                    except Exception:
+                        pass
+                if end_date_str:
+                    try:
+                        _ped = datetime.datetime.fromisoformat(end_date_str.replace('Z', ''))
+                        if len(end_date_str.strip()) <= 10:
+                            _ped = _ped.replace(hour=23, minute=59, second=59, microsecond=999999)
+                        page_tok_q = page_tok_q.filter(AIPageTokenUsage.created_date <= _ped)
+                    except Exception:
+                        pass
                 page_tok_rows = page_tok_q.all()
 
                 page_agg_by_gk = {}
@@ -2415,23 +2480,36 @@ def get_test_ai_usage_api():
                         pass
 
                 for gk, tv in tests_map.items():
+                    tv.update(calculate_token_cost_usd(tv.get("prompt_tokens", 0), tv.get("completion_tokens", 0)))
+                    for f_data in (tv.get("features") or {}).values():
+                        f_data.update(calculate_token_cost_usd(f_data.get("prompt_tokens", 0), f_data.get("completion_tokens", 0)))
+
                     stu_ids_set = tv.pop("_student_ids", set())
                     tv["student_count"] = len(stu_ids_set)
                     tracked_sum = tv.pop("_tracked_pages_sum", 0)
                     if tv["total_pages"] == 0 and tracked_sum > 0:
                         tv["total_pages"] = tracked_sum
                     p_map = page_agg_by_gk.get(gk, {})
-                    tv["page_usage"] = [p_map[k] for k in sorted(p_map.keys())]
+                    tv["page_usage"] = []
+                    for k in sorted(p_map.keys()):
+                        p_item = p_map[k]
+                        p_item.update(calculate_token_cost_usd(p_item.get("input_tokens", 0), p_item.get("output_tokens", 0)))
+                        tv["page_usage"].append(p_item)
 
                     students_list = []
                     gk_stu_pages = student_page_agg.get(gk, {})
                     gk_attempt_pages = student_pages_from_attempts.get(gk, {})
                     for sid in sorted(stu_ids_set, key=lambda x: stu_name_map.get(x, x).lower()):
                         sp_map = gk_stu_pages.get(sid, {})
-                        pages_sorted = [sp_map[k] for k in sorted(sp_map.keys())]
+                        pages_sorted = []
+                        for k in sorted(sp_map.keys()):
+                            sp_item = sp_map[k]
+                            sp_item.update(calculate_token_cost_usd(sp_item.get("input_tokens", 0), sp_item.get("output_tokens", 0)))
+                            pages_sorted.append(sp_item)
                         s_in = sum(p["input_tokens"] for p in pages_sorted)
                         s_out = sum(p["output_tokens"] for p in pages_sorted)
                         s_tot = sum(p["total_tokens"] for p in pages_sorted)
+                        s_costs = calculate_token_cost_usd(s_in, s_out)
                         s_pages = len(pages_sorted) if pages_sorted else gk_attempt_pages.get(sid, 0)
                         students_list.append({
                             "student_id": sid,
@@ -2441,6 +2519,9 @@ def get_test_ai_usage_api():
                             "output_tokens": s_out,
                             "total_tokens": s_tot,
                             "cost": s_tot,
+                            "input_cost_usd": s_costs["input_cost_usd"],
+                            "output_cost_usd": s_costs["output_cost_usd"],
+                            "total_cost_usd": s_costs["total_cost_usd"],
                             "pages": pages_sorted,
                         })
                     tv["students_usage"] = students_list

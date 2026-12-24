@@ -52,6 +52,29 @@
         </mat-select>
       </mat-form-field>
 
+      <div class="global-date-filter-wrap">
+        <button
+          mat-stroked-button
+          type="button"
+          class="global-date-filter-btn"
+          [class.active]="globalStartDate || globalEndDate"
+          (click)="openGlobalDateRangePicker()"
+        >
+          <mat-icon>date_range</mat-icon>
+          <span>{{ getGlobalDateRangeDisplay() }}</span>
+        </button>
+        <button
+          *ngIf="globalStartDate || globalEndDate"
+          mat-icon-button
+          type="button"
+          class="clear-global-date-btn"
+          matTooltip="Clear date filter"
+          (click)="clearGlobalDateFilter()"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+
       <button mat-stroked-button color="primary" class="refresh-btn" (click)="loadAllData()" [disabled]="isLoading">
         <mat-icon [class.spin]="isLoading">refresh</mat-icon> Refresh
       </button>
@@ -780,9 +803,9 @@
           <tr>
             <th>Test Name & Subject</th>
             <th>Type</th>
-            <th>Total Credits</th>
-            <th>Tokens (In / Out)</th>
-            <th>Evaluations</th>
+            <th>Tokens (In / Out / Total)</th>
+            <th>Token Cost</th>
+            <th>Calls</th>
             <th>Last Activity</th>
             <th class="text-center">Detailed Breakdown</th>
           </tr>
@@ -799,14 +822,15 @@
                   {{ test.test_type === 'paper' ? '📄 Paper Test' : '💻 Online Test' }}
                 </span>
               </td>
-              <td class="credits-bold-cell">
-                {{ test.total_credits | number }}
-              </td>
               <td class="tokens-split-cell">
                 <span class="tok-in">In: {{ test.prompt_tokens | number }}</span>
                 <span class="tok-out">Out: {{ test.completion_tokens | number }}</span>
+                <span class="tok-total">Total: {{ ((test.prompt_tokens || 0) + (test.completion_tokens || 0)) | number }}</span>
               </td>
-              <td>{{ test.operations_count }} operations</td>
+              <td class="credits-bold-cell cost-usd-cell">
+                ${{ getTestTotalCostUsd(test) | number:'1.4-4' }}
+              </td>
+              <td>{{ test.operations_count }} calls</td>
               <td class="small-muted">{{ test.last_activity || '—' }}</td>
               <td class="text-center">
                 <button
@@ -840,7 +864,7 @@
                         <span class="tile-calls">{{ (test.features[fKey]?.count || 0) | number }} calls</span>
                       </div>
                       <div class="tile-credits">
-                        {{ (test.features[fKey]?.credits || 0) | number }} <small>credits</small>
+                        ${{ getFeatureCostUsd(test.features[fKey]) | number:'1.4-4' }} <small>USD</small>
                       </div>
                       <div class="tile-tokens">
                         In: {{ (test.features[fKey]?.prompt_tokens || 0) | number }} | Out: {{ (test.features[fKey]?.completion_tokens || 0) | number }}
@@ -893,7 +917,7 @@
                           <span class="stu-pages-badge">{{ stu.total_pages }} {{ stu.total_pages === 1 ? 'page' : 'pages' }}</span>
                         </div>
                         <div class="stu-credits">
-                          {{ stu.total_tokens | number }} <small>credits</small>
+                          ${{ getStudentCostUsd(stu) | number:'1.4-4' }} <small>USD</small>
                         </div>
                         <div class="stu-tokens">
                           In: {{ stu.input_tokens | number }} | Out: {{ stu.output_tokens | number }}
@@ -919,7 +943,9 @@
                               <th class="text-right">Input Tokens</th>
                               <th class="text-right">Output Tokens</th>
                               <th class="text-right">Total Tokens</th>
-                              <th class="text-right">Cost (Credits)</th>
+                              <th class="text-right">Input Token Cost (USD)</th>
+                              <th class="text-right">Output Token Cost (USD)</th>
+                              <th class="text-right">Total Cost (USD)</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -928,7 +954,9 @@
                               <td class="text-right">{{ pg.input_tokens | number }}</td>
                               <td class="text-right">{{ pg.output_tokens | number }}</td>
                               <td class="text-right font-semibold">{{ pg.total_tokens | number }}</td>
-                              <td class="text-right font-semibold text-primary">{{ (pg.cost ?? pg.total_tokens) | number }}</td>
+                              <td class="text-right">${{ getPageInputCostUsd(pg) | number:'1.4-4' }}</td>
+                              <td class="text-right">${{ getPageOutputCostUsd(pg) | number:'1.4-4' }}</td>
+                              <td class="text-right font-semibold text-primary">${{ getPageTotalCostUsd(pg) | number:'1.4-4' }}</td>
                             </tr>
                           </tbody>
                         </table>

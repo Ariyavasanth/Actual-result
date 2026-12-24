@@ -111,6 +111,50 @@
   font-size: 13px;
 }
 
+.global-date-filter-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  .global-date-filter-btn {
+    height: 38px;
+    border-radius: 8px;
+    border-color: #cbd5e1;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    &.active {
+      border-color: #4f46e5;
+      background: #eef2ff;
+      color: #4f46e5;
+    }
+  }
+
+  .clear-global-date-btn {
+    width: 32px;
+    height: 32px;
+    line-height: 32px;
+    color: #64748b;
+  }
+}
+
+.tok-total {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  margin-top: 2px;
+}
+
+.cost-usd-cell {
+  color: #4f46e5;
+  font-weight: 700;
+}
+
 .quota-pill {
   font-size: 11px;
   font-weight: 600;

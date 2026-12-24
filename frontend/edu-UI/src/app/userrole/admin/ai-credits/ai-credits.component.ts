@@ -180,6 +180,9 @@ export interface TestFeatureItem {
   count: number;
   prompt_tokens: number;
   completion_tokens: number;
+  input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
 }
 
 export interface TestPageUsageItem {
@@ -187,6 +190,9 @@ export interface TestPageUsageItem {
   input_tokens: number;
   output_tokens: number;
   total_tokens: number;
+  input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
   cost?: number;
   calls?: number;
 }
@@ -198,6 +204,9 @@ export interface TestStudentUsageItem {
   input_tokens: number;
   output_tokens: number;
   total_tokens: number;
+  input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
   cost: number;
   pages: TestPageUsageItem[];
 }
@@ -220,6 +229,9 @@ export interface TestUsageItem {
   total_credits: number;
   prompt_tokens: number;
   completion_tokens: number;
+  input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
   transcript_input_tokens?: number;
   student_count?: number;
   total_pages?: number;
@@ -2552,10 +2564,15 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   }
 
   loadSummary(): void {
-    let url = `${API_BASE}/ai-credits/summary`;
+    const params: string[] = [];
     if (this.isSuperAdmin && this.selectedInstituteId) {
-      url += `?institute_id=${encodeURIComponent(this.selectedInstituteId)}`;
+      params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
     }
+    const gStart = this.formatIsoDateParam(this.globalStartDate);
+    if (gStart) params.push(`start_date=${encodeURIComponent(gStart)}`);
+    const gEnd = this.formatIsoDateParam(this.globalEndDate);
+    if (gEnd) params.push(`end_date=${encodeURIComponent(gEnd)}`);
+    const url = `${API_BASE}/ai-credits/summary${params.length ? '?' + params.join('&') : ''}`;
 
     this.http
       .get<{ status: boolean; data: CreditSummary }>(url, {
@@ -2591,10 +2608,15 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   }
 
   loadBreakdown(): void {
-    let url = `${API_BASE}/ai-credits/feature-breakdown`;
+    const params: string[] = [];
     if (this.isSuperAdmin && this.selectedInstituteId) {
-      url += `?institute_id=${encodeURIComponent(this.selectedInstituteId)}`;
+      params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
     }
+    const gStart = this.formatIsoDateParam(this.globalStartDate);
+    if (gStart) params.push(`start_date=${encodeURIComponent(gStart)}`);
+    const gEnd = this.formatIsoDateParam(this.globalEndDate);
+    if (gEnd) params.push(`end_date=${encodeURIComponent(gEnd)}`);
+    const url = `${API_BASE}/ai-credits/feature-breakdown${params.length ? '?' + params.join('&') : ''}`;
 
     this.http
       .get<{
@@ -2775,6 +2797,14 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     if (endIso) {
       params.push(`created_end_date=${encodeURIComponent(endIso)}`);
     }
+    const gStart = this.formatIsoDateParam(this.globalStartDate);
+    if (gStart) {
+      params.push(`start_date=${encodeURIComponent(gStart)}`);
+    }
+    const gEnd = this.formatIsoDateParam(this.globalEndDate);
+    if (gEnd) {
+      params.push(`end_date=${encodeURIComponent(gEnd)}`);
+    }
 
     const url = `${API_BASE}/ai-credits/test-usage?${params.join('&')}`;
 
@@ -2821,6 +2851,89 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   toggleTestExpand(test: TestUsageItem): void {
     test.expanded = !test.expanded;
+  }
+
+  globalStartDate: Date | null = null;
+  globalEndDate: Date | null = null;
+
+  getGlobalDateRangeDisplay(): string {
+    const startStr = this.formatDisplayDate(this.globalStartDate);
+    const endStr = this.formatDisplayDate(this.globalEndDate);
+    if (startStr && endStr) return `${startStr} – ${endStr}`;
+    if (startStr) return `From ${startStr}`;
+    if (endStr) return `Until ${endStr}`;
+    return 'All Dates';
+  }
+
+  openGlobalDateRangePicker(): void {
+    const dialogRef = this.dialog.open(DateRangePickerDialogComponent, {
+      panelClass: 'date-range-dialog-panel',
+      data: {
+        startDate: this.globalStartDate,
+        endDate: this.globalEndDate,
+      },
+    });
+    dialogRef.afterClosed().subscribe((res: DateRangeDialogResult | undefined) => {
+      if (res) {
+        this.globalStartDate = res.startDate;
+        this.globalEndDate = res.endDate;
+        this.loadAllData();
+      }
+    });
+  }
+
+  clearGlobalDateFilter(): void {
+    this.globalStartDate = null;
+    this.globalEndDate = null;
+    this.loadAllData();
+  }
+
+  calculateInputCostUsd(inputTokens: number): number {
+    return ((Number(inputTokens) || 0) / 1000000) * 0.1;
+  }
+
+  calculateOutputCostUsd(outputTokens: number): number {
+    return ((Number(outputTokens) || 0) / 1000000) * 0.5;
+  }
+
+  getTestTotalCostUsd(test: TestUsageItem): number {
+    if (test.total_cost_usd !== undefined && test.total_cost_usd !== null) {
+      return test.total_cost_usd;
+    }
+    return this.calculateInputCostUsd(test.prompt_tokens) + this.calculateOutputCostUsd(test.completion_tokens);
+  }
+
+  getFeatureCostUsd(feat: TestFeatureItem | undefined): number {
+    if (!feat) return 0;
+    if (feat.total_cost_usd !== undefined && feat.total_cost_usd !== null) {
+      return feat.total_cost_usd;
+    }
+    return this.calculateInputCostUsd(feat.prompt_tokens) + this.calculateOutputCostUsd(feat.completion_tokens);
+  }
+
+  getStudentCostUsd(stu: TestStudentUsageItem): number {
+    if (stu.total_cost_usd !== undefined && stu.total_cost_usd !== null) {
+      return stu.total_cost_usd;
+    }
+    return this.calculateInputCostUsd(stu.input_tokens) + this.calculateOutputCostUsd(stu.output_tokens);
+  }
+
+  getPageInputCostUsd(pg: TestPageUsageItem): number {
+    return pg.input_cost_usd !== undefined && pg.input_cost_usd !== null
+      ? pg.input_cost_usd
+      : this.calculateInputCostUsd(pg.input_tokens);
+  }
+
+  getPageOutputCostUsd(pg: TestPageUsageItem): number {
+    return pg.output_cost_usd !== undefined && pg.output_cost_usd !== null
+      ? pg.output_cost_usd
+      : this.calculateOutputCostUsd(pg.output_tokens);
+  }
+
+  getPageTotalCostUsd(pg: TestPageUsageItem): number {
+    return pg.total_cost_usd !== undefined && pg.total_cost_usd !== null
+      ? pg.total_cost_usd
+      : this.getPageInputCostUsd(pg) + this.getPageOutputCostUsd(pg);
   }
 
   getFeatureKeys(features: { [key: string]: TestFeatureItem }, testType?: string): string[] {
