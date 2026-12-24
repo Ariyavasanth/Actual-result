@@ -628,8 +628,27 @@ class openai_requests(Base):
      exam_id = Column(String(64), nullable=True)
      schedule_id = Column(String(64), nullable=True)
      test_type = Column(String(32), nullable=True)
+     student_id = Column(String(64), nullable=True)
+     attempt_id = Column(String(64), nullable=True)
+     page_count = Column(Integer, nullable=True)
      created_by = Column(String)
      created_date = Column(DateTime, default=datetime.datetime.now)
+
+class AIPageTokenUsage(Base):
+     __tablename__ = 'ai_page_token_usage'
+     id = Column(UNIQUEIDENTIFIER, primary_key=True, default=generate_uuid)
+     request_id = Column(String(64), nullable=False)
+     institute_id = Column(String(64), nullable=True)
+     exam_id = Column(String(64), nullable=True)
+     schedule_id = Column(String(64), nullable=True)
+     student_id = Column(String(64), nullable=True)
+     attempt_id = Column(String(64), nullable=True)
+     feature_name = Column(String(100), nullable=True)
+     page_number = Column(Integer, nullable=False)
+     input_tokens = Column(Integer, default=0)
+     output_tokens = Column(Integer, default=0)
+     total_tokens = Column(Integer, default=0)
+     created_date = Column(DateTime, default=datetime.datetime.utcnow)
 
 class DemoRequest(Base):
      """

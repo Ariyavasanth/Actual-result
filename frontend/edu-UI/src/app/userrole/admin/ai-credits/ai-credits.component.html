@@ -816,7 +816,7 @@
                   (click)="$event.stopPropagation(); toggleTestExpand(test)"
                 >
                   {{ test.expanded ? 'Hide Breakdown' : 'View Breakdown' }}
-                  <mat-icon>{{ test.expanded ? 'expand_less' : 'expand_more' }}</mat-icon>
+                  <mat-icon iconPositionEnd>{{ test.expanded ? 'expand_less' : 'expand_more' }}</mat-icon>
                 </button>
                 <ng-template #noBreakdownLbl>
                   <span class="small-muted">No AI usage yet</span>
@@ -832,18 +832,110 @@
                     <mat-icon>insights</mat-icon>
                     <h4>AI Operation Breakdown for: {{ test.title }}</h4>
                   </div>
+
                   <div class="detail-features-grid">
-                    <div class="feature-detail-tile" *ngFor="let fKey of getFeatureKeys(test.features)">
+                    <div class="feature-detail-tile" *ngFor="let fKey of getFeatureKeys(test.features, test.test_type)">
                       <div class="tile-header">
                         <span class="tile-name">{{ fKey }}</span>
-                        <span class="tile-calls">{{ test.features[fKey].count }} calls</span>
+                        <span class="tile-calls">{{ (test.features[fKey]?.count || 0) | number }} calls</span>
                       </div>
                       <div class="tile-credits">
-                        {{ test.features[fKey].credits | number }} <small>credits</small>
+                        {{ (test.features[fKey]?.credits || 0) | number }} <small>credits</small>
                       </div>
                       <div class="tile-tokens">
-                        In: {{ test.features[fKey].prompt_tokens | number }} | Out: {{ test.features[fKey].completion_tokens | number }}
+                        In: {{ (test.features[fKey]?.prompt_tokens || 0) | number }} | Out: {{ (test.features[fKey]?.completion_tokens || 0) | number }}
                       </div>
+                    </div>
+
+                    <!-- Split Students & Pages Card in the same grid -->
+                    <div class="feature-detail-tile students-pages-tile">
+                      <div class="tile-header">
+                        <span class="tile-name">Students &amp; Pages</span>
+                        <button
+                          type="button"
+                          class="tile-expand-btn"
+                          (click)="$event.stopPropagation(); toggleStudentsExpand(test)"
+                        >
+                          {{ test.studentsExpanded ? 'Collapse' : 'Expand' }}
+                          <mat-icon>{{ test.studentsExpanded ? 'expand_less' : 'expand_more' }}</mat-icon>
+                        </button>
+                      </div>
+                      <div class="split-halves">
+                        <div class="split-half">
+                          <span class="split-label">Students</span>
+                          <span class="split-value">{{ (test.student_count || 0) | number }}</span>
+                        </div>
+                        <div class="split-divider"></div>
+                        <div class="split-half">
+                          <span class="split-label">Pages</span>
+                          <span class="split-value">{{ (test.total_pages || 0) | number }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Expandable Student Cards + Page-wise Token & Cost Table -->
+                  <div class="students-breakdown-card" *ngIf="test.studentsExpanded">
+                    <div class="students-breakdown-header">
+                      <mat-icon>groups</mat-icon>
+                      <span>Students ({{ (test.students_usage?.length || 0) | number }}) — click a student to view page-wise token usage &amp; cost</span>
+                    </div>
+
+                    <div class="students-cards-grid" *ngIf="test.students_usage && test.students_usage.length > 0; else noStudentsMsg">
+                      <div
+                        class="student-usage-card"
+                        *ngFor="let stu of test.students_usage"
+                        [class.selected]="test.selectedStudentId === stu.student_id"
+                        (click)="$event.stopPropagation(); selectStudentForPageBreakdown(test, stu)"
+                      >
+                        <div class="stu-card-top">
+                          <span class="stu-name">{{ stu.student_name }}</span>
+                          <span class="stu-pages-badge">{{ stu.total_pages }} {{ stu.total_pages === 1 ? 'page' : 'pages' }}</span>
+                        </div>
+                        <div class="stu-credits">
+                          {{ stu.total_tokens | number }} <small>credits</small>
+                        </div>
+                        <div class="stu-tokens">
+                          In: {{ stu.input_tokens | number }} | Out: {{ stu.output_tokens | number }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <ng-template #noStudentsMsg>
+                      <div class="no-students-note">No student-level breakdown recorded for this test yet.</div>
+                    </ng-template>
+
+                    <!-- Page-wise Table for Selected Student -->
+                    <div class="student-page-table-box" *ngIf="getSelectedStudent(test) as selStu">
+                      <div class="student-page-table-header">
+                        <mat-icon>description</mat-icon>
+                        <span>Page-wise Token Usage for: <strong>{{ selStu.student_name }}</strong></span>
+                      </div>
+                      <div class="page-usage-table-wrap" *ngIf="selStu.pages && selStu.pages.length > 0; else noStudentPagesMsg">
+                        <table class="page-usage-table">
+                          <thead>
+                            <tr>
+                              <th>Page</th>
+                              <th class="text-right">Input Tokens</th>
+                              <th class="text-right">Output Tokens</th>
+                              <th class="text-right">Total Tokens</th>
+                              <th class="text-right">Cost (Credits)</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr *ngFor="let pg of selStu.pages">
+                              <td>Page {{ pg.page_number }}</td>
+                              <td class="text-right">{{ pg.input_tokens | number }}</td>
+                              <td class="text-right">{{ pg.output_tokens | number }}</td>
+                              <td class="text-right font-semibold">{{ pg.total_tokens | number }}</td>
+                              <td class="text-right font-semibold text-primary">{{ (pg.cost ?? pg.total_tokens) | number }}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                      <ng-template #noStudentPagesMsg>
+                        <div class="no-students-note">No page-wise token records captured for this student yet.</div>
+                      </ng-template>
                     </div>
                   </div>
                 </div>

@@ -1138,7 +1138,9 @@ def _validate_answers_impl(attempt_id):
                         feature_name="AI Evaluation",
                         endpoint=f"/validate-answers/{attempt_id}",
                         exam_id=getattr(attempt_rec, "exam_id", None),
-                        test_type="online"
+                        test_type="online",
+                        student_id=getattr(attempt_rec, "user_id", None),
+                        attempt_id=attempt_id,
                     )
                 else:
                     evaluation = descriptive_evaluation(
@@ -1151,7 +1153,9 @@ def _validate_answers_impl(attempt_id):
                         institute_id=auth_inst_id,
                         endpoint=f"/validate-answers/{attempt_id}",
                         exam_id=getattr(attempt_rec, "exam_id", None),
-                        test_type="online"
+                        test_type="online",
+                        student_id=getattr(attempt_rec, "user_id", None),
+                        attempt_id=attempt_id,
                     )
 
                 if not evaluation.get("status", False):

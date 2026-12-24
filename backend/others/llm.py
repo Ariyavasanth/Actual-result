@@ -95,6 +95,9 @@ class openai_client:
         on_text_chunk=None,
         cancel_check=None,
         estimated_tokens=None,
+        student_id=None,
+        attempt_id=None,
+        page_numbers=None,
     ):
         if not self.api_key:
             return _ErrorResponse(
@@ -305,7 +308,10 @@ class openai_client:
                         endpoint=endpoint or "chat_completion",
                         exam_id=exam_id,
                         schedule_id=schedule_id,
-                        test_type=test_type
+                        test_type=test_type,
+                        student_id=student_id,
+                        attempt_id=attempt_id,
+                        page_numbers=page_numbers,
                     )
                 except Exception as _track_err:
                     print(f"[TOKEN AUDIT] Automatic tracking error: {_track_err}", flush=True)
@@ -321,7 +327,7 @@ class openai_client:
 
 
 def descriptive_evaluation(
-    api_client, question_mark, expected_answer, student_answer, question_text="", user_name=None, institute_id=None, endpoint=None, exam_id=None, test_type="online"
+    api_client, question_mark, expected_answer, student_answer, question_text="", user_name=None, institute_id=None, endpoint=None, exam_id=None, test_type="online", student_id=None, attempt_id=None
 ):
     system_message = """You are an expert academic evaluator. Evaluate the student's descriptive
 answer fairly and accurately against the supplied question, expected answer,
@@ -490,7 +496,9 @@ working, or text outside the JSON object."""
             feature_name="AI Evaluation",
             endpoint=endpoint or "/validate-answers",
             exam_id=exam_id,
-            test_type=test_type or "online"
+            test_type=test_type or "online",
+            student_id=student_id,
+            attempt_id=attempt_id,
         )
         response_json = response.json()
         if response.status_code != 200:
@@ -888,7 +896,7 @@ CRITICAL RULES:
 
 
 def vision_detect_question_anchors(
-    api_client, page_images, exam_question_numbers=None, timeout=45.0, institute_id=None, user_name=None, feature_name="Question Anchor Detection", endpoint="/test-evaluation/upload-answer-sheet", exam_id=None, schedule_id=None, test_type="paper", rubric_sections=None
+    api_client, page_images, exam_question_numbers=None, timeout=45.0, institute_id=None, user_name=None, feature_name="Question Anchor Detection", endpoint="/test-evaluation/upload-answer-sheet", exam_id=None, schedule_id=None, test_type="paper", rubric_sections=None, student_id=None, attempt_id=None
 ):
     """
     Phase 1: Question Detection Engine.
@@ -1088,7 +1096,10 @@ OUTPUT ONLY THIS JSON:
             endpoint=endpoint or "/test-evaluation/upload-answer-sheet",
             exam_id=exam_id,
             schedule_id=schedule_id,
-            test_type=test_type or "paper"
+            test_type=test_type or "paper",
+            student_id=student_id,
+            attempt_id=attempt_id,
+            page_numbers=_extract_page_numbers(page_images),
         )
 
         if not response or getattr(response, "status_code", None) != 200:
@@ -1362,6 +1373,20 @@ def calculate_weighted_ai_confidence(confidence_breakdown, is_objective=True):
     return overall, normalized, True, None
 
 
+def _extract_page_numbers(page_images):
+    """Returns ordered list of 1-based page numbers from page_images items."""
+    nums = []
+    for idx, p in enumerate(page_images or []):
+        if isinstance(p, dict) and p.get("page_number") is not None:
+            try:
+                nums.append(int(p["page_number"]))
+                continue
+            except Exception:
+                pass
+        nums.append(idx + 1)
+    return nums
+
+
 def _build_page_image_content(page_images):
     """Convert a list of page image inputs (bytes, paths, URLs, base64, or dicts) into Vision API content blocks."""
     import base64
@@ -1433,6 +1458,8 @@ def vision_transcribe_answersheet(
     schedule_id=None,
     test_type="paper",
     cancel_check=None,
+    student_id=None,
+    attempt_id=None,
 ):
     """
     Performs pure blind optical transcription of handwritten student answers from page images.
@@ -1520,6 +1547,9 @@ Return ONLY a valid JSON object (no markdown, no backticks):
             test_type=test_type or "paper",
             cancel_check=cancel_check,
             estimated_tokens=max(1000, len(page_images) * 4000),
+            student_id=student_id,
+            attempt_id=attempt_id,
+            page_numbers=_extract_page_numbers(page_images),
         )
 
         if not response or getattr(response, "status_code", None) != 200:
@@ -1615,6 +1645,8 @@ def vision_evaluate_answersheet(
     on_question_evaluated=None,
     cancel_check=None,
     transcriptions=None,
+    student_id=None,
+    attempt_id=None,
 ):
     """
     Evaluates student handwritten answer sheet page images directly using OpenAI Vision API.
@@ -1994,6 +2026,9 @@ OUTPUT JSON STRUCTURE:
             on_text_chunk=extractor.feed if extractor else None,
             cancel_check=cancel_check,
             estimated_tokens=est_eval_tokens,
+            student_id=student_id,
+            attempt_id=attempt_id,
+            page_numbers=_extract_page_numbers(page_images),
         )
 
         if not response or getattr(response, "status_code", None) != 200:
@@ -2229,7 +2264,7 @@ OUTPUT JSON STRUCTURE:
 
 
 def vision_evaluate_question_images(
-    api_client, question_dict, answer_images, written_text=None, timeout=60.0, user_name=None, institute_id=None, feature_name="AI Evaluation", endpoint="/validate-answers"
+    api_client, question_dict, answer_images, written_text=None, timeout=60.0, user_name=None, institute_id=None, feature_name="AI Evaluation", endpoint="/validate-answers", exam_id=None, test_type="online", student_id=None, attempt_id=None
 ):
     """
     Evaluates one question's handwritten answer images (and optional typed text)
@@ -2272,7 +2307,8 @@ def vision_evaluate_question_images(
     }
     res = vision_evaluate_answersheet(
         api_client, exam_rubric, answer_images, timeout=timeout, user_name=user_name,
-        institute_id=institute_id, feature_name=feature_name or "AI Evaluation", endpoint=endpoint or "/validate-answers"
+        institute_id=institute_id, feature_name=feature_name or "AI Evaluation", endpoint=endpoint or "/validate-answers",
+        exam_id=exam_id, test_type=test_type or "online", student_id=student_id, attempt_id=attempt_id
     )
     if res and res.get("status"):
         evals = res.get("evaluations", [])

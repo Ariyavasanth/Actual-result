@@ -182,6 +182,26 @@ export interface TestFeatureItem {
   completion_tokens: number;
 }
 
+export interface TestPageUsageItem {
+  page_number: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cost?: number;
+  calls?: number;
+}
+
+export interface TestStudentUsageItem {
+  student_id: string;
+  student_name: string;
+  total_pages: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cost: number;
+  pages: TestPageUsageItem[];
+}
+
 export interface TestUsageItem {
   id?: string;
   exam_id: string;
@@ -200,10 +220,17 @@ export interface TestUsageItem {
   total_credits: number;
   prompt_tokens: number;
   completion_tokens: number;
+  transcript_input_tokens?: number;
+  student_count?: number;
+  total_pages?: number;
   operations_count: number;
   last_activity?: string;
   features: { [key: string]: TestFeatureItem };
+  page_usage?: TestPageUsageItem[];
+  students_usage?: TestStudentUsageItem[];
   expanded?: boolean;
+  studentsExpanded?: boolean;
+  selectedStudentId?: string | null;
 }
 
 export interface FilterOptionItem {
@@ -2796,8 +2823,46 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     test.expanded = !test.expanded;
   }
 
-  getFeatureKeys(features: { [key: string]: TestFeatureItem }): string[] {
-    return Object.keys(features || {});
+  getFeatureKeys(features: { [key: string]: TestFeatureItem }, testType?: string): string[] {
+    const map = features || {};
+    const keys = Object.keys(map);
+    if (testType === 'paper' && !keys.includes('Answer Sheet Transcription')) {
+      keys.push('Answer Sheet Transcription');
+    }
+    const priorityOrder = [
+      'Question Anchor Detection',
+      'Answer Sheet Transcription',
+      'Paper Evaluation',
+      'AI Evaluation',
+    ];
+    return keys.sort((a, b) => {
+      const idxA = priorityOrder.indexOf(a);
+      const idxB = priorityOrder.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  }
+
+  toggleStudentsExpand(test: TestUsageItem): void {
+    test.studentsExpanded = !test.studentsExpanded;
+    if (!test.studentsExpanded) {
+      test.selectedStudentId = null;
+    }
+  }
+
+  selectStudentForPageBreakdown(test: TestUsageItem, student: TestStudentUsageItem): void {
+    if (test.selectedStudentId === student.student_id) {
+      test.selectedStudentId = null;
+    } else {
+      test.selectedStudentId = student.student_id;
+    }
+  }
+
+  getSelectedStudent(test: TestUsageItem): TestStudentUsageItem | null {
+    if (!test.selectedStudentId || !test.students_usage) return null;
+    return test.students_usage.find((s) => s.student_id === test.selectedStudentId) || null;
   }
 
   formatCompactTokens(val: number): string {
@@ -2973,6 +3038,8 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     if (f.includes('anchor')) return 'pin_drop';
     if (f.includes('student') || f.includes('roster') || f.includes('identity')) return 'person_search';
     if (f.includes('split')) return 'call_split';
+    if (f.includes('structure')) return 'document_scanner';
+    if (f.includes('transcrib') || f.includes('transcription')) return 'text_snippet';
     if (f.includes('paper') || f.includes('sheet')) return 'description';
     if (f.includes('diagnos') || f.includes('misconception')) return 'analytics';
     if (f.includes('subtopic') || f.includes('taxonom')) return 'category';

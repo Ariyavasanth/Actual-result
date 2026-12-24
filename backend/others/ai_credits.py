@@ -15,6 +15,9 @@ from db.models import (
     Country,
     City,
     openai_requests,
+    AIPageTokenUsage,
+    AnswerSheetPage,
+    Exam_Attempt,
     User,
     Exam,
     PaperSchedule,
@@ -437,7 +440,10 @@ class AICreditManager:
         endpoint=None,
         exam_id=None,
         schedule_id=None,
-        test_type=None
+        test_type=None,
+        student_id=None,
+        attempt_id=None,
+        page_numbers=None
     ):
         """
         Atomically records token consumption in openai_requests table.
@@ -450,7 +456,10 @@ class AICreditManager:
             endpoint=endpoint,
             exam_id=exam_id,
             schedule_id=schedule_id,
-            test_type=test_type
+            test_type=test_type,
+            student_id=student_id,
+            attempt_id=attempt_id,
+            page_numbers=page_numbers
         )
 
     @staticmethod
@@ -497,7 +506,8 @@ def infer_test_type(r_test_type, r_feature_name):
     fn = str(r_feature_name or '').lower()
     if any(k in fn for k in [
         "paper", "anchor", "student identification", "student id", "pdf sheet", "splitting",
-        "answer key", "answer generation", "answer fine", "question extraction"
+        "answer key", "answer generation", "answer fine", "question extraction",
+        "structure scan", "transcription"
     ]):
         return "paper"
     elif any(k in fn for k in ["evaluation", "evaluat", "validate"]):
@@ -525,6 +535,40 @@ def ensure_openai_requests_columns(session):
             IF COL_LENGTH('openai_requests', 'test_type') IS NULL
             BEGIN
                 ALTER TABLE openai_requests ADD test_type NVARCHAR(32) NULL;
+            END;
+
+            IF COL_LENGTH('openai_requests', 'student_id') IS NULL
+            BEGIN
+                ALTER TABLE openai_requests ADD student_id NVARCHAR(64) NULL;
+            END;
+
+            IF COL_LENGTH('openai_requests', 'attempt_id') IS NULL
+            BEGIN
+                ALTER TABLE openai_requests ADD attempt_id NVARCHAR(64) NULL;
+            END;
+
+            IF COL_LENGTH('openai_requests', 'page_count') IS NULL
+            BEGIN
+                ALTER TABLE openai_requests ADD page_count INT NULL;
+            END;
+
+            IF OBJECT_ID('ai_page_token_usage', 'U') IS NULL
+            BEGIN
+                CREATE TABLE ai_page_token_usage (
+                    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                    request_id NVARCHAR(64) NOT NULL,
+                    institute_id NVARCHAR(64) NULL,
+                    exam_id NVARCHAR(64) NULL,
+                    schedule_id NVARCHAR(64) NULL,
+                    student_id NVARCHAR(64) NULL,
+                    attempt_id NVARCHAR(64) NULL,
+                    feature_name NVARCHAR(100) NULL,
+                    page_number INT NOT NULL,
+                    input_tokens INT DEFAULT 0,
+                    output_tokens INT DEFAULT 0,
+                    total_tokens INT DEFAULT 0,
+                    created_date DATETIME DEFAULT GETUTCDATE()
+                );
             END;
 
             UPDATE openai_requests
@@ -564,6 +608,31 @@ def ensure_openai_requests_columns(session):
             session.commit()
         except Exception:
             pass
+        for col_sql in (
+            "ALTER TABLE openai_requests ADD COLUMN student_id VARCHAR(64)",
+            "ALTER TABLE openai_requests ADD COLUMN attempt_id VARCHAR(64)",
+            "ALTER TABLE openai_requests ADD COLUMN page_count INTEGER",
+            """CREATE TABLE IF NOT EXISTS ai_page_token_usage (
+                id VARCHAR(36) PRIMARY KEY,
+                request_id VARCHAR(64) NOT NULL,
+                institute_id VARCHAR(64),
+                exam_id VARCHAR(64),
+                schedule_id VARCHAR(64),
+                student_id VARCHAR(64),
+                attempt_id VARCHAR(64),
+                feature_name VARCHAR(100),
+                page_number INTEGER NOT NULL,
+                input_tokens INTEGER DEFAULT 0,
+                output_tokens INTEGER DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0,
+                created_date DATETIME
+            )"""
+        ):
+            try:
+                session.execute(text(col_sql))
+                session.commit()
+            except Exception:
+                pass
         try:
             session.execute(text("""
                 UPDATE openai_requests
@@ -589,7 +658,10 @@ def record_ai_usage(
     endpoint=None,
     exam_id=None,
     schedule_id=None,
-    test_type=None
+    test_type=None,
+    student_id=None,
+    attempt_id=None,
+    page_numbers=None
 ):
     """
     Centralized function to log token usage and feature categorization into openai_requests,
@@ -627,7 +699,8 @@ def record_ai_usage(
             if feature_name in [
                 "Paper Evaluation", "Question Anchor Detection", "Student Identification",
                 "PDF Sheet Splitting", "AI Answer Key Extraction", "AI Answer Generation",
-                "AI Answer Fine-Tuning", "AI Question Extraction"
+                "AI Answer Fine-Tuning", "AI Question Extraction",
+                "AI Paper Structure Scan", "Answer Sheet Transcription"
             ]:
                 test_type = "paper"
             elif feature_name in ["AI Evaluation"]:
@@ -644,6 +717,22 @@ def record_ai_usage(
         prompt_tokens = usage.get("prompt_tokens", 0) or 0
         completion_tokens = usage.get("completion_tokens", 0) or 0
         total_tokens = usage.get("total_tokens", 0) or (prompt_tokens + completion_tokens)
+
+        norm_pages = []
+        if page_numbers is not None:
+            raw_p_list = page_numbers if isinstance(page_numbers, (list, tuple, set)) else [page_numbers]
+            seen_p = set()
+            for p_val in raw_p_list:
+                try:
+                    p_int = int(p_val)
+                    if p_int > 0 and p_int not in seen_p:
+                        seen_p.add(p_int)
+                        norm_pages.append(p_int)
+                except Exception:
+                    pass
+
+        resolved_student_id = str(student_id).strip() if student_id else None
+        resolved_attempt_id = str(attempt_id).strip() if attempt_id else None
 
         insert_record = openai_requests(
             id=response_json.get("id", None),
@@ -663,10 +752,39 @@ def record_ai_usage(
             exam_id=str(exam_id).strip() if exam_id else None,
             schedule_id=str(schedule_id).strip() if schedule_id else None,
             test_type=test_type,
+            student_id=resolved_student_id,
+            attempt_id=resolved_attempt_id,
+            page_count=len(norm_pages) if norm_pages else None,
             created_by=user_id,
             created_date=datetime.datetime.utcnow()
         )
         session.add(insert_record)
+        session.flush()
+
+        # Page-wise token tracking (exact sum of real API prompt_tokens & completion_tokens)
+        if norm_pages:
+            k = len(norm_pages)
+            in_base, in_rem = divmod(int(prompt_tokens), k)
+            out_base, out_rem = divmod(int(completion_tokens), k)
+            req_uuid_str = str(insert_record.request_id)
+            for idx, p_num in enumerate(norm_pages):
+                p_in = in_base + (1 if idx < in_rem else 0)
+                p_out = out_base + (1 if idx < out_rem else 0)
+                session.add(AIPageTokenUsage(
+                    request_id=req_uuid_str,
+                    institute_id=resolved_inst,
+                    exam_id=str(exam_id).strip() if exam_id else None,
+                    schedule_id=str(schedule_id).strip() if schedule_id else None,
+                    student_id=resolved_student_id,
+                    attempt_id=resolved_attempt_id,
+                    feature_name=feature_name,
+                    page_number=p_num,
+                    input_tokens=p_in,
+                    output_tokens=p_out,
+                    total_tokens=p_in + p_out,
+                    created_date=insert_record.created_date,
+                ))
+
         session.commit()
 
         # Non-blocking evaluation of credit alert thresholds
@@ -860,6 +978,8 @@ FEATURE_CONFIG = [
     {"key": "exam_diagnostics", "title": "Exam Diagnostics", "icon": "analytics"},
     {"key": "subtopic_classification", "title": "Subtopic Classification", "icon": "category"},
     {"key": "question_extraction", "title": "AI Question Extraction", "icon": "receipt_long"},
+    {"key": "paper_structure_scan", "title": "AI Paper Structure Scan", "icon": "document_scanner"},
+    {"key": "answer_sheet_transcription", "title": "Answer Sheet Transcription", "icon": "text_snippet"},
     {"key": "answer_key_extraction", "title": "AI Answer Key Extraction", "icon": "vpn_key"},
     {"key": "answer_generation", "title": "AI Answer Generation", "icon": "draw"},
     {"key": "answer_fine_tuning", "title": "AI Answer Fine-Tuning", "icon": "auto_fix_high"}
@@ -908,6 +1028,14 @@ def normalize_feature_name(raw_name, endpoint=None):
     # 10. General Fine-Tuning
     if "fine" in n or "fine-tune" in ep:
         return "AI Fine-Tuning"
+
+    # 10a. Paper Structure Scan
+    if "structure" in n or "scan-paper-structure" in ep:
+        return "AI Paper Structure Scan"
+
+    # 10b. Answer Sheet Transcription
+    if "transcrib" in n or "transcription" in n:
+        return "Answer Sheet Transcription"
 
     # 11. Paper Evaluation
     if "paper" in n or "sheet" in n or "upload-answer-sheet" in ep:
@@ -2112,27 +2240,216 @@ def get_test_ai_usage_api():
                         "total_credits": 0,
                         "prompt_tokens": 0,
                         "completion_tokens": 0,
+                        "transcript_input_tokens": 0,
+                        "student_count": 0,
+                        "total_pages": 0,
                         "operations_count": 0,
                         "last_activity": None,
-                        "features": {}
+                        "features": {},
+                        "page_usage": [],
+                        "_student_ids": set(),
+                        "_tracked_pages_sum": 0
                     }
                 t = tests_map[group_key]
                 t["total_credits"] += credits
                 t["prompt_tokens"] += int(r.prompt_tokens or 0)
                 t["completion_tokens"] += int(r.completion_tokens or 0)
                 t["operations_count"] += 1
+                if getattr(r, "student_id", None):
+                    t["_student_ids"].add(str(r.student_id).strip())
+                if getattr(r, "page_count", None):
+                    t["_tracked_pages_sum"] += int(r.page_count or 0)
                 dt_str = r.created_date.strftime("%Y-%m-%d %H:%M") if r.created_date else None
                 if dt_str and (not t["last_activity"] or dt_str > t["last_activity"]):
                     t["last_activity"] = dt_str
 
                 # Per-feature breakdown inside this test
-                feat = r.feature_name or "AI Evaluation"
+                feat = normalize_feature_name(r.feature_name, endpoint=r.endpoint)
+                if feat == "Answer Sheet Transcription":
+                    t["transcript_input_tokens"] += int(r.prompt_tokens or 0)
                 if feat not in t["features"]:
                     t["features"][feat] = {"credits": 0, "count": 0, "prompt_tokens": 0, "completion_tokens": 0}
                 t["features"][feat]["credits"] += credits
                 t["features"][feat]["count"] += 1
                 t["features"][feat]["prompt_tokens"] += int(r.prompt_tokens or 0)
                 t["features"][feat]["completion_tokens"] += int(r.completion_tokens or 0)
+
+        # Enrich tests_map with student_count, total_pages (from AnswerSheetPage/Exam_Attempt/AIPageTokenUsage), and page_usage
+        if tests_map:
+            try:
+                test_group_keys = list(tests_map.keys())
+                all_sched_ids = {t["schedule_id"] for t in tests_map.values() if t.get("schedule_id")}
+                all_exam_ids = {t["exam_id"] for t in tests_map.values() if t.get("exam_id")}
+                lookup_ids = list(all_sched_ids | all_exam_ids | set(test_group_keys))
+
+                # 1. Attempts & uploaded pages per schedule_id / exam_id
+                attempts_rows = session.query(
+                    Exam_Attempt.attempt_id,
+                    Exam_Attempt.schedule_id,
+                    Exam_Attempt.user_id,
+                    Exam_Attempt.status,
+                ).filter(
+                    cast(Exam_Attempt.schedule_id, String).in_(lookup_ids)
+                ).all()
+
+                attempt_to_gkey = {}
+                sched_to_gkeys = {}
+                for gk, tv in tests_map.items():
+                    if tv.get("schedule_id"):
+                        sched_to_gkeys.setdefault(str(tv["schedule_id"]), set()).add(gk)
+                    if tv.get("exam_id"):
+                        sched_to_gkeys.setdefault(str(tv["exam_id"]), set()).add(gk)
+                    sched_to_gkeys.setdefault(str(gk), set()).add(gk)
+
+                attempt_ids = []
+                attempt_user_map = {}
+                student_pages_from_attempts = {}  # {gk: {uid: count}}
+                for ar in attempts_rows:
+                    aid_s = str(ar.attempt_id)
+                    sid_s = str(ar.schedule_id)
+                    attempt_ids.append(aid_s)
+                    for gk in sched_to_gkeys.get(sid_s, ()):
+                        attempt_to_gkey[aid_s] = gk
+                        if ar.user_id and str(ar.status or "").lower() in ("submitted", "evaluated", "in_progress", "failed"):
+                            uid_s = str(ar.user_id).strip()
+                            tests_map[gk]["_student_ids"].add(uid_s)
+                            attempt_user_map[aid_s] = uid_s
+
+                if attempt_ids:
+                    page_rows = session.query(
+                        AnswerSheetPage.attempt_id,
+                        func.count(AnswerSheetPage.page_id).label("pg_cnt"),
+                    ).filter(
+                        cast(AnswerSheetPage.attempt_id, String).in_(attempt_ids)
+                    ).group_by(AnswerSheetPage.attempt_id).all()
+                    for pr in page_rows:
+                        aid_s = str(pr.attempt_id)
+                        gk = attempt_to_gkey.get(aid_s)
+                        if gk and gk in tests_map:
+                            pg_c = int(pr.pg_cnt or 0)
+                            tests_map[gk]["total_pages"] += pg_c
+                            uid_s = attempt_user_map.get(aid_s)
+                            if uid_s:
+                                student_pages_from_attempts.setdefault(gk, {})[uid_s] = (
+                                    student_pages_from_attempts.get(gk, {}).get(uid_s, 0) + pg_c
+                                )
+
+                # 2. Page-wise token usage from ai_page_token_usage (per test & per student)
+                page_tok_q = session.query(
+                    AIPageTokenUsage.schedule_id,
+                    AIPageTokenUsage.exam_id,
+                    AIPageTokenUsage.page_number,
+                    AIPageTokenUsage.student_id,
+                    AIPageTokenUsage.input_tokens,
+                    AIPageTokenUsage.output_tokens,
+                    AIPageTokenUsage.total_tokens,
+                )
+                if str(inst_id).lower() != 'all':
+                    page_tok_q = page_tok_q.filter(AIPageTokenUsage.institute_id == str(inst_id))
+                page_tok_rows = page_tok_q.all()
+
+                page_agg_by_gk = {}
+                student_page_agg = {}  # {gk: {student_id: {page_number: {...}}}}
+                for ptr in page_tok_rows:
+                    gk = None
+                    if ptr.schedule_id and str(ptr.schedule_id) in tests_map:
+                        gk = str(ptr.schedule_id)
+                    elif ptr.exam_id and str(ptr.exam_id) in tests_map:
+                        gk = str(ptr.exam_id)
+                    elif ptr.schedule_id and str(ptr.schedule_id) in sched_to_gkeys:
+                        gk = next(iter(sched_to_gkeys[str(ptr.schedule_id)]))
+                    elif ptr.exam_id and str(ptr.exam_id) in sched_to_gkeys:
+                        gk = next(iter(sched_to_gkeys[str(ptr.exam_id)]))
+                    if not gk:
+                        continue
+                    stu_id = str(ptr.student_id).strip() if ptr.student_id else ""
+                    if stu_id:
+                        tests_map[gk]["_student_ids"].add(stu_id)
+                    pno = int(ptr.page_number or 1)
+                    in_t = int(ptr.input_tokens or 0)
+                    out_t = int(ptr.output_tokens or 0)
+                    tot_t = int(ptr.total_tokens or (in_t + out_t))
+
+                    p_bucket = page_agg_by_gk.setdefault(gk, {}).setdefault(pno, {
+                        "page_number": pno,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "total_tokens": 0,
+                        "calls": 0,
+                    })
+                    p_bucket["input_tokens"] += in_t
+                    p_bucket["output_tokens"] += out_t
+                    p_bucket["total_tokens"] += tot_t
+                    p_bucket["calls"] += 1
+
+                    if stu_id:
+                        sp_bucket = student_page_agg.setdefault(gk, {}).setdefault(stu_id, {}).setdefault(pno, {
+                            "page_number": pno,
+                            "input_tokens": 0,
+                            "output_tokens": 0,
+                            "total_tokens": 0,
+                            "cost": 0,
+                        })
+                        sp_bucket["input_tokens"] += in_t
+                        sp_bucket["output_tokens"] += out_t
+                        sp_bucket["total_tokens"] += tot_t
+                        sp_bucket["cost"] += tot_t
+
+                # Resolve student names from Users table
+                all_stu_ids = set()
+                for tv in tests_map.values():
+                    all_stu_ids.update(tv.get("_student_ids", set()))
+                stu_name_map = {}
+                if all_stu_ids:
+                    try:
+                        stu_rows = session.query(
+                            User.user_id, User.full_name, User.user_name, User.email
+                        ).filter(
+                            cast(User.user_id, String).in_(list(all_stu_ids))
+                        ).all()
+                        for sr in stu_rows:
+                            stu_name_map[str(sr.user_id).strip()] = (
+                                sr.full_name or sr.user_name or sr.email or str(sr.user_id)
+                            ).strip()
+                    except Exception:
+                        pass
+
+                for gk, tv in tests_map.items():
+                    stu_ids_set = tv.pop("_student_ids", set())
+                    tv["student_count"] = len(stu_ids_set)
+                    tracked_sum = tv.pop("_tracked_pages_sum", 0)
+                    if tv["total_pages"] == 0 and tracked_sum > 0:
+                        tv["total_pages"] = tracked_sum
+                    p_map = page_agg_by_gk.get(gk, {})
+                    tv["page_usage"] = [p_map[k] for k in sorted(p_map.keys())]
+
+                    students_list = []
+                    gk_stu_pages = student_page_agg.get(gk, {})
+                    gk_attempt_pages = student_pages_from_attempts.get(gk, {})
+                    for sid in sorted(stu_ids_set, key=lambda x: stu_name_map.get(x, x).lower()):
+                        sp_map = gk_stu_pages.get(sid, {})
+                        pages_sorted = [sp_map[k] for k in sorted(sp_map.keys())]
+                        s_in = sum(p["input_tokens"] for p in pages_sorted)
+                        s_out = sum(p["output_tokens"] for p in pages_sorted)
+                        s_tot = sum(p["total_tokens"] for p in pages_sorted)
+                        s_pages = len(pages_sorted) if pages_sorted else gk_attempt_pages.get(sid, 0)
+                        students_list.append({
+                            "student_id": sid,
+                            "student_name": stu_name_map.get(sid, sid),
+                            "total_pages": s_pages,
+                            "input_tokens": s_in,
+                            "output_tokens": s_out,
+                            "total_tokens": s_tot,
+                            "cost": s_tot,
+                            "pages": pages_sorted,
+                        })
+                    tv["students_usage"] = students_list
+            except Exception as _enrich_err:
+                print(f"[get_test_ai_usage_api] Student/page enrichment notice: {_enrich_err}")
+                for tv in tests_map.values():
+                    tv["student_count"] = len(tv.pop("_student_ids", set()))
+                    tv.pop("_tracked_pages_sum", None)
+                    tv.setdefault("students_usage", [])
 
         # Build filter_options from the unfiltered tests + active institute schedules for this tab
         all_tests_unfiltered = list(tests_map.values())

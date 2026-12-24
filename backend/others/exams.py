@@ -6786,6 +6786,7 @@ def process_single_student_answer_sheet(
                     institute_id=auth_inst_id, feature_name="Question Anchor Detection", endpoint="/test-evaluation/upload-answer-sheet",
                     exam_id=eff_exam_id, schedule_id=eff_sched_id, test_type="paper",
                     rubric_sections=rubric_sections,
+                    student_id=user_id, attempt_id=attempt_id,
                 )
                 print(
                     f"[QUESTION_DETECTION_OUTPUT] Exam: {exam_id} | Student: {user_id} | {json.dumps(detection_result, ensure_ascii=False, default=str)}",
@@ -6969,6 +6970,8 @@ def process_single_student_answer_sheet(
                             schedule_id=eff_sched_id,
                             test_type="paper",
                             cancel_check=cancel_check,
+                            student_id=user_id,
+                            attempt_id=attempt_id,
                         )
                         if trans_res and trans_res.get("status"):
                             transcriptions_by_qnum = trans_res.get("transcriptions_by_qnum") or None
@@ -7017,6 +7020,7 @@ def process_single_student_answer_sheet(
                                     on_question_evaluated=_on_ai_question_done,
                                     cancel_check=cancel_check,
                                     transcriptions=transcriptions_by_qnum,
+                                    student_id=user_id, attempt_id=attempt_id,
                                 )
                     print(
                         f"[ANSWER_EVALUATION_OUTPUT] Exam: {exam_id} | Student: {user_id} | {json.dumps(ai_eval_result, ensure_ascii=False, default=str)}",
@@ -7748,7 +7752,8 @@ def identify_student_from_answer_sheet(request, current_user=None):
                     endpoint="/test-evaluation/identify-student",
                     exam_id=target_exam_id,
                     schedule_id=target_sched_id,
-                    test_type="paper"
+                    test_type="paper",
+                    page_numbers=[page_num],
                 )
 
                 if response.status_code == 200:
@@ -8600,7 +8605,8 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
                     endpoint="/test-evaluation/split-multi-student-pdf",
                     exam_id=split_exam_id,
                     schedule_id=split_sched_id,
-                    test_type="paper"
+                    test_type="paper",
+                    page_numbers=[p_num],
                 )
                 if resp.status_code == 200:
                     choices = resp.json().get("choices", [])
