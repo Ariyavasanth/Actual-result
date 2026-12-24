@@ -336,11 +336,11 @@
     <ng-container *ngIf="selectedExamId">
       <!-- ─── Sub-tabs Toggle Bar (User Upload / Bulk Upload) ─── -->
       <div class="upload-tabs-container">
-        <button type="button" class="upload-tab-btn" [class.active]="uploadTab === 'user'"
+        <!-- <button type="button" class="upload-tab-btn" [class.active]="uploadTab === 'user'"
           (click)="setUploadTab('user')">
           <mat-icon class="tab-icon">person</mat-icon>
           User Upload
-        </button>
+        </button> -->
         <button type="button" class="upload-tab-btn" [class.active]="uploadTab === 'bulk'"
           (click)="setUploadTab('bulk')">
           <mat-icon class="tab-icon">cloud_upload</mat-icon>
