@@ -668,7 +668,7 @@
 
   <!-- SECTION 5: Test & Paper Evaluation AI Usage -->
   <div class="section-card test-usage-card">
-    <div class="card-header-clean">
+    <div class="card-header-clean test-usage-header">
       <div class="card-title-group">
         <mat-icon class="section-icon">quiz</mat-icon>
         <div>
@@ -684,133 +684,143 @@
           </p>
         </div>
       </div>
-    </div>
 
-    <!-- Filtered Data KPI Summary Badges (Shown ONLY when filters are applied) -->
-    <div class="category-summary-grid" *ngIf="hasAppliedFilters">
-      <div
-        class="category-summary-pill"
-        [ngClass]="testTypeFilter === 'paper' ? 'pill-paper' : 'pill-online'"
-      >
-        <span class="cat-icon">{{ testTypeFilter === 'paper' ? '📄' : '💻' }}</span>
-        <div class="cat-meta">
-          <span class="cat-label">
-            {{ testTypeFilter === 'paper' ? 'Filtered Paper Tests Consumed' : 'Filtered Online Tests Consumed' }}
-          </span>
-          <span class="cat-value">{{ filteredCreditsTotal | number }} credits</span>
-        </div>
-      </div>
-      <div class="category-summary-pill pill-paper">
-        <span class="cat-icon">📋</span>
-        <div class="cat-meta">
-          <span class="cat-label">Filtered Tests Count</span>
-          <span class="cat-value">{{ testUsageList.length }} tests</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Filters & Controls Bar -->
-    <div class="test-controls-bar">
-      <!-- Row 1: Paper Tests / Online Tests Tabs -->
-      <div class="type-filter-group" *ngIf="allowPaperTest || allowOnlineTest">
-        <button
-          *ngIf="allowPaperTest"
-          type="button"
-          class="test-filter-btn"
-          [class.active]="testTypeFilter === 'paper'"
-          (click)="onTestTypeTabChange('paper')"
-        >
-          📄 Paper Tests
-        </button>
-        <button
-          *ngIf="allowOnlineTest"
-          type="button"
-          class="test-filter-btn"
-          [class.active]="testTypeFilter === 'online'"
-          (click)="onTestTypeTabChange('online')"
-        >
-          💻 Online Tests
-        </button>
-      </div>
-
-      <!-- Row 2: Search Bar + Filter Button directly under the tabs -->
-      <div class="test-search-filter-row">
-        <div class="test-search-box">
+      <!-- Search Bar followed by Paper Tests / Online Tests Chips (when BOTH types have data) -->
+      <div class="test-header-actions">
+        <div class="test-search-box header-search-box">
           <mat-icon class="search-box-icon">search</mat-icon>
           <input
             type="text"
-            [placeholder]="testTypeFilter === 'paper' ? 'Search paper test name or subject...' : 'Search online test name...'"
+            [placeholder]="testTypeFilter === 'paper' ? 'Search paper test name or subject...' : 'Search online test name or subject...'"
             [(ngModel)]="testSearchTerm"
-            (input)="hasAppliedFilters && loadTestUsageData()"
+            (input)="onTestSearchChange()"
           />
         </div>
 
-        <button
-          #filtersBtn
-          type="button"
-          class="open-filter-btn"
-          [class.has-active-filters]="activeFilterCount > 0"
-          (click)="$event.stopPropagation(); openFiltersOverlay()"
-        >
-          <mat-icon>tune</mat-icon>
-          <span>Filter</span>
-          <span class="filter-count-badge" *ngIf="activeFilterCount > 0">{{ activeFilterCount }}</span>
-        </button>
+        <div class="type-filter-group" *ngIf="hasPaperTestData && hasOnlineTestData">
+          <button
+            type="button"
+            class="test-filter-btn"
+            [class.active]="testTypeFilter === 'paper'"
+            (click)="onTestTypeTabChange('paper')"
+          >
+            📄 Paper Tests
+          </button>
+          <button
+            type="button"
+            class="test-filter-btn"
+            [class.active]="testTypeFilter === 'online'"
+            (click)="onTestTypeTabChange('online')"
+          >
+            💻 Online Tests
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Applied Filters Bar -->
-    <div class="applied-filters-bar" *ngIf="appliedFilterChips.length > 0">
-      <span class="applied-filters-label">APPLIED FILTERS</span>
-      <span
-        class="applied-filter-chip"
-        [class.required-chip]="chip.required"
-        *ngFor="let chip of appliedFilterChips"
-      >
-        <span>{{ chip.label }}</span>
-        <button
-          *ngIf="!chip.required"
-          type="button"
-          class="chip-remove-btn"
-          (click)="removeAppliedFilter(chip.key)"
-          aria-label="Remove filter"
-        >
-          <mat-icon>close</mat-icon>
-        </button>
-      </span>
-      <button type="button" class="clear-all-filters-btn" (click)="resetFilters()">
-        Clear all
-      </button>
-    </div>
-
-    <!-- Prompt State before Filters Are Applied -->
-    <div class="no-filter-applied-state" *ngIf="!hasAppliedFilters">
-      <div class="prompt-icon-wrap">
-        <mat-icon>tune</mat-icon>
-      </div>
-      <h4>No Filters Applied</h4>
-      <p>
-        Use the <strong>Filter</strong> button above, select
-        <strong>{{ getMandatoryFilterSummaryText() }}</strong>, and click <strong>Apply</strong> to view
-        {{ testTypeFilter === 'paper' ? 'Paper Test' : 'Online Test' }} AI usage details.
-      </p>
-    </div>
-
-    <!-- Test-wise Table (Shown ONLY after Filters Are Applied) -->
-    <div class="table-responsive" *ngIf="hasAppliedFilters">
-      <table class="ai-table test-data-table">
+    <!-- Grade-wise, Subject-wise Summary Table -->
+    <div class="table-responsive summary-matrix-wrap" *ngIf="summaryRows.length > 0">
+      <table class="ai-table summary-matrix-table">
         <thead>
           <tr>
-            <th>Test Name & Subject</th>
-            <th>Type</th>
-            <th>Tokens (In / Out / Total)</th>
-            <th>Token Cost</th>
-            <th>Calls</th>
-            <th>Last Activity</th>
-            <th class="text-center">Detailed Breakdown</th>
+            <th>{{ terminology.deptLabel || 'Grade' }}</th>
+            <th class="text-right" *ngFor="let subj of summarySubjects">{{ subj }}</th>
+            <th class="text-right summary-total-col">Total</th>
           </tr>
         </thead>
         <tbody>
+          <tr *ngFor="let row of summaryRows">
+            <td class="summary-grade-cell">
+              <strong>{{ row.gradeName }}</strong>
+            </td>
+            <td class="text-right summary-count-cell" *ngFor="let subj of summarySubjects">
+              <button
+                *ngIf="(row.counts[subj] || 0) > 0; else zeroCountTpl"
+                type="button"
+                class="summary-count-btn"
+                [class.active]="
+                  selectedSummaryCell?.gradeId === row.gradeId &&
+                  selectedSummaryCell?.subject === subj
+                "
+                (click)="toggleSummaryCell(row.gradeId, row.gradeName, subj)"
+                [title]="'View ' + row.counts[subj] + ' ' + subj + ' test(s) for ' + row.gradeName"
+              >
+                {{ row.counts[subj] }}
+              </button>
+              <ng-template #zeroCountTpl>
+                <span class="summary-count-zero">0</span>
+              </ng-template>
+            </td>
+            <td class="text-right summary-total-cell">
+              <strong>{{ row.total }}</strong>
+            </td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr class="summary-footer-row">
+            <td class="summary-grade-cell">
+              <strong>Total</strong>
+            </td>
+            <td class="text-right summary-footer-cell" *ngFor="let subj of summarySubjects">
+              <strong>{{ summarySubjectTotals[subj] || 0 }}</strong>
+            </td>
+            <td class="text-right summary-total-cell summary-grand-total-cell">
+              <strong>{{ summaryGrandTotal }}</strong>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <!-- Empty State when no tests match -->
+    <div class="empty-test-state" *ngIf="!testsLoading && summaryRows.length === 0">
+      <mat-icon>inbox</mat-icon>
+      <p>
+        {{
+          testSearchTerm.trim()
+            ? 'No tests match your search.'
+            : 'No tests recorded with AI consumption for this institute scope.'
+        }}
+      </p>
+    </div>
+
+    <!-- Expandable Test-wise Details Table (Shown when a Grade + Subject count is clicked) -->
+    <div class="expanded-cell-details-wrap" *ngIf="selectedSummaryCell">
+      <div class="expanded-cell-header">
+        <div class="expanded-cell-title">
+          <mat-icon>fact_check</mat-icon>
+          <span>
+            Showing <strong>{{ expandedCellTests.length }}</strong>
+            {{ expandedCellTests.length === 1 ? 'test' : 'tests' }} for
+            <strong>{{ selectedSummaryCell.gradeName }}</strong> —
+            <strong>{{ selectedSummaryCell.subject }}</strong>
+          </span>
+        </div>
+        <button
+          type="button"
+          class="expanded-cell-close-btn"
+          (click)="closeSummaryCellDetails()"
+          aria-label="Close test details"
+        >
+          <mat-icon>close</mat-icon>
+          <span>Collapse</span>
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="ai-table test-data-table">
+          <thead>
+            <tr>
+              <th>Test Name &amp; Subject</th>
+              <th>Type</th>
+              <th>Tokens (In / Out / Total)</th>
+              <th>Token Cost</th>
+              <th>Calls</th>
+              <th>Last Activity</th>
+              <th class="text-center">Detailed Breakdown</th>
+            </tr>
+          </thead>
+          <tbody>
           <ng-container *ngFor="let test of paginatedTests">
             <tr class="test-row-item" [class.expanded-highlight]="test.expanded" (click)="toggleTestExpand(test)">
               <td class="test-title-cell">
@@ -971,12 +981,10 @@
             </tr>
           </ng-container>
 
-          <tr *ngIf="testUsageList.length === 0">
+          <tr *ngIf="expandedCellTests.length === 0">
             <td colspan="7" class="empty-test-state">
               <mat-icon>inbox</mat-icon>
-              <p>
-                {{ activeFilterCount > 0 ? 'No tests match the applied filters.' : 'No tests recorded with AI consumption for this institute scope.' }}
-              </p>
+              <p>No tests found for this selection.</p>
             </td>
           </tr>
         </tbody>
@@ -984,8 +992,8 @@
 
       <!-- Paginator -->
       <mat-paginator
-        *ngIf="testUsageList.length > testPageSizeOptions[0]"
-        [length]="testUsageList.length"
+        *ngIf="expandedCellTests.length > testPageSizeOptions[0]"
+        [length]="expandedCellTests.length"
         [pageIndex]="testPageIndex"
         [pageSize]="testPageSize"
         [pageSizeOptions]="testPageSizeOptions"
@@ -994,6 +1002,7 @@
         class="custom-paginator"
         aria-label="Select test page"
       ></mat-paginator>
+      </div>
     </div>
   </div>
 
@@ -1230,506 +1239,6 @@
       ></mat-paginator>
     </div>
   </div>
-
-  <!-- Anchored Filter Popover (rendered into CDK Overlay below Filter button) -->
-  <ng-template #filtersPanel>
-    <div class="filters-panel view-questions-filters-panel ai-credits-filters-panel" (click)="$event.stopPropagation()">
-      <div class="filters-panel-header">
-        <h4><mat-icon>tune</mat-icon> Filters</h4>
-      </div>
-
-      <div class="filter-block filter-grid">
-        <!-- Super Admin Only: Country, City, Industry, Sector & Institute Scope -->
-        <ng-container *ngIf="isSuperAdmin">
-          <!-- Row A (2 Columns): Country & City -->
-          <div class="filter-col-full filter-row-two-col">
-            <div class="filter-field-wrap">
-              <mat-form-field appearance="outline" class="filter-item">
-                <mat-label>Country</mat-label>
-                <mat-select
-                  [(ngModel)]="draftFilters.country"
-                  placeholder="All Countries"
-                  (selectionChange)="onTestDraftCountryChange()"
-                >
-                  <div class="select-search-option" (click)="$event.stopPropagation()">
-                    <input
-                      type="text"
-                      class="select-search-input"
-                      placeholder="Search country..."
-                      [(ngModel)]="testCountryFilterSearch"
-                      [ngModelOptions]="{ standalone: true }"
-                      (click)="$event.stopPropagation()"
-                      (keydown)="stopFilterSearchEvent($event)"
-                      (keyup)="stopFilterSearchEvent($event)"
-                      (input)="onDropdownSearchInput($event)"
-                    />
-                  </div>
-                  <mat-option value="">All Countries</mat-option>
-                  <mat-option *ngIf="filteredTestCountriesForDraft.length === 0" disabled>
-                    No countries found
-                  </mat-option>
-                  <mat-option *ngFor="let c of filteredTestCountriesForDraft" [value]="c.code">
-                    {{ c.name }}
-                  </mat-option>
-                </mat-select>
-              </mat-form-field>
-            </div>
-
-            <div class="filter-field-wrap">
-              <mat-form-field appearance="outline" class="filter-item">
-                <mat-label>City</mat-label>
-                <mat-select
-                  [(ngModel)]="draftFilters.city"
-                  [disabled]="!draftFilters.country"
-                  [placeholder]="draftFilters.country ? 'All Cities' : 'Select country first'"
-                  (selectionChange)="onTestDraftCityChange()"
-                >
-                  <div class="select-search-option" (click)="$event.stopPropagation()">
-                    <input
-                      type="text"
-                      class="select-search-input"
-                      placeholder="Search city..."
-                      [(ngModel)]="testCityFilterSearch"
-                      [ngModelOptions]="{ standalone: true }"
-                      (click)="$event.stopPropagation()"
-                      (keydown)="stopFilterSearchEvent($event)"
-                      (keyup)="stopFilterSearchEvent($event)"
-                      (input)="onDropdownSearchInput($event)"
-                    />
-                  </div>
-                  <mat-option value="">All Cities</mat-option>
-                  <mat-option *ngIf="filteredTestCitiesForDraft.length === 0" disabled>
-                    No cities found
-                  </mat-option>
-                  <mat-option *ngFor="let city of filteredTestCitiesForDraft" [value]="city.name">
-                    {{ city.name }}
-                  </mat-option>
-                </mat-select>
-              </mat-form-field>
-            </div>
-          </div>
-
-          <!-- Row B (2 Columns): Industry & Sector -->
-          <div class="filter-col-full filter-row-two-col">
-            <div class="filter-field-wrap">
-              <mat-form-field appearance="outline" class="filter-item">
-                <mat-label>Industry</mat-label>
-                <mat-select
-                  [(ngModel)]="draftFilters.industry"
-                  placeholder="All Industries"
-                  (selectionChange)="onTestDraftIndustryChange()"
-                >
-                  <div class="select-search-option" (click)="$event.stopPropagation()">
-                    <input
-                      type="text"
-                      class="select-search-input"
-                      placeholder="Search industry..."
-                      [(ngModel)]="testIndustryFilterSearch"
-                      [ngModelOptions]="{ standalone: true }"
-                      (click)="$event.stopPropagation()"
-                      (keydown)="stopFilterSearchEvent($event)"
-                      (keyup)="stopFilterSearchEvent($event)"
-                      (input)="onDropdownSearchInput($event)"
-                    />
-                  </div>
-                  <mat-option value="">All Industries</mat-option>
-                  <mat-option *ngIf="filteredTestIndustriesForDraft.length === 0" disabled>
-                    No industries found
-                  </mat-option>
-                  <mat-option *ngFor="let ind of filteredTestIndustriesForDraft" [value]="ind">
-                    {{ ind }}
-                  </mat-option>
-                </mat-select>
-              </mat-form-field>
-            </div>
-
-            <div class="filter-field-wrap">
-              <mat-form-field appearance="outline" class="filter-item">
-                <mat-label>Sector</mat-label>
-                <mat-select
-                  [(ngModel)]="draftFilters.sector"
-                  [disabled]="!draftFilters.industry"
-                  [placeholder]="draftFilters.industry ? 'All Sectors' : 'Select industry first'"
-                  (selectionChange)="onTestDraftSectorChange()"
-                >
-                  <div class="select-search-option" (click)="$event.stopPropagation()">
-                    <input
-                      type="text"
-                      class="select-search-input"
-                      placeholder="Search sector..."
-                      [(ngModel)]="testSectorFilterSearch"
-                      [ngModelOptions]="{ standalone: true }"
-                      (click)="$event.stopPropagation()"
-                      (keydown)="stopFilterSearchEvent($event)"
-                      (keyup)="stopFilterSearchEvent($event)"
-                      (input)="onDropdownSearchInput($event)"
-                    />
-                  </div>
-                  <mat-option value="">All Sectors</mat-option>
-                  <mat-option *ngIf="filteredTestSectorsForDraft.length === 0" disabled>
-                    No sectors found
-                  </mat-option>
-                  <mat-option *ngFor="let sec of filteredTestSectorsForDraft" [value]="sec">
-                    {{ sec }}
-                  </mat-option>
-                </mat-select>
-              </mat-form-field>
-            </div>
-          </div>
-
-          <!-- Row C (Full Width): Institute * (Mandatory for Super Admin) -->
-          <div class="filter-col-full">
-            <div class="filter-field-wrap">
-              <mat-form-field
-                appearance="outline"
-                class="filter-item"
-                [class.filter-field-invalid]="isDraftTestInstituteInvalid()"
-              >
-                <mat-label>Institute <span class="required-star">*</span></mat-label>
-                <mat-select
-                  [(ngModel)]="draftFilters.institute_id"
-                  placeholder="Select institute"
-                  (selectionChange)="onTestDraftInstituteChange()"
-                >
-                  <div class="select-search-option" (click)="$event.stopPropagation()">
-                    <input
-                      type="text"
-                      class="select-search-input"
-                      placeholder="Search institute..."
-                      [(ngModel)]="testInstFilterSearch"
-                      [ngModelOptions]="{ standalone: true }"
-                      (click)="$event.stopPropagation()"
-                      (keydown)="stopFilterSearchEvent($event)"
-                      (keyup)="stopFilterSearchEvent($event)"
-                      (input)="onDropdownSearchInput($event)"
-                    />
-                  </div>
-                  <mat-option *ngIf="filteredTestInstitutesForDraft.length === 0" disabled>
-                    No institutes found
-                  </mat-option>
-                  <mat-option *ngFor="let inst of filteredTestInstitutesForDraft; trackBy: trackById" [value]="inst.id">
-                    {{ inst.name }}
-                  </mat-option>
-                </mat-select>
-              </mat-form-field>
-              <span class="field-error-text" *ngIf="isDraftTestInstituteInvalid()">Institute is required</span>
-            </div>
-          </div>
-        </ng-container>
-
-        <!-- Row 1 (2 Columns): Class / Department & Section / Year / Team (Both Mandatory) -->
-        <div class="filter-col-full filter-row-two-col">
-          <!-- 1. Class / Department (Mandatory) -->
-          <div class="filter-field-wrap">
-            <mat-form-field
-              appearance="outline"
-              class="filter-item"
-              [class.filter-field-invalid]="isDraftDeptInvalid()"
-            >
-              <mat-label>{{ terminology.deptLabel }} <span class="required-star">*</span></mat-label>
-              <mat-select
-                multiple
-                [(ngModel)]="draftFilters.department_ids"
-                [disabled]="isSuperAdmin && !draftFilters.institute_id"
-                [placeholder]="isSuperAdmin && !draftFilters.institute_id ? 'Select institute first' : terminology.selectDeptPlaceholder"
-                (selectionChange)="onDraftDepartmentChange()"
-              >
-                <div class="select-search-option" (click)="$event.stopPropagation()">
-                  <input
-                    type="text"
-                    class="select-search-input"
-                    [placeholder]="terminology.searchDeptPlaceholder + '...'"
-                    [(ngModel)]="deptFilterSearch"
-                    [ngModelOptions]="{ standalone: true }"
-                    (click)="$event.stopPropagation()"
-                    (keydown)="stopFilterSearchEvent($event)"
-                    (keyup)="stopFilterSearchEvent($event)"
-                    (input)="onDropdownSearchInput($event)"
-                  />
-                </div>
-                <div
-                  class="select-all-option-row"
-                  *ngIf="filteredDepartmentsForDraft.length > 0 && !deptFilterSearch.trim()"
-                  (click)="$event.stopPropagation(); toggleSelectAllDraftDepts()"
-                >
-                  <mat-icon
-                    class="select-all-checkbox-icon"
-                    [style.color]="isAllDraftDeptsSelected() ? '#2563eb' : '#64748b'"
-                  >
-                    {{ isAllDraftDeptsSelected() ? 'check_box' : 'check_box_outline_blank' }}
-                  </mat-icon>
-                  <strong>Select All</strong>
-                </div>
-                <mat-option *ngIf="filteredDepartmentsForDraft.length === 0" disabled>
-                  {{ terminology.noDeptsFound }}
-                </mat-option>
-                <mat-option *ngFor="let dept of filteredDepartmentsForDraft; trackBy: trackById" [value]="dept.id">
-                  {{ dept.name }}
-                </mat-option>
-              </mat-select>
-            </mat-form-field>
-            <span class="field-error-text" *ngIf="isDraftDeptInvalid()">
-              {{ isSuperAdmin && !draftFilters.institute_id ? 'Select institute first' : terminology.deptRequired }}
-            </span>
-          </div>
-
-          <!-- 2. Section / Year / Team (Mandatory) -->
-          <div class="filter-field-wrap">
-            <mat-form-field
-              appearance="outline"
-              class="filter-item"
-              [class.filter-field-invalid]="isDraftTeamInvalid()"
-            >
-              <mat-label>{{ terminology.teamLabel }} <span class="required-star">*</span></mat-label>
-              <mat-select
-                multiple
-                [(ngModel)]="draftFilters.team_ids"
-                [disabled]="!draftFilters.department_ids.length"
-                [placeholder]="draftFilters.department_ids.length ? terminology.selectTeamPlaceholder : terminology.selectDeptFirst"
-                (selectionChange)="onDraftTeamChange()"
-              >
-                <div class="select-search-option" (click)="$event.stopPropagation()">
-                  <input
-                    type="text"
-                    class="select-search-input"
-                    [placeholder]="terminology.searchTeamPlaceholder + '...'"
-                    [(ngModel)]="teamFilterSearch"
-                    [ngModelOptions]="{ standalone: true }"
-                    (click)="$event.stopPropagation()"
-                    (keydown)="stopFilterSearchEvent($event)"
-                    (keyup)="stopFilterSearchEvent($event)"
-                    (input)="onDropdownSearchInput($event)"
-                  />
-                </div>
-                <div
-                  class="select-all-option-row"
-                  *ngIf="filteredTeamsForDraft.length > 0 && !teamFilterSearch.trim()"
-                  (click)="$event.stopPropagation(); toggleSelectAllDraftTeams()"
-                >
-                  <mat-icon
-                    class="select-all-checkbox-icon"
-                    [style.color]="isAllDraftTeamsSelected() ? '#2563eb' : '#64748b'"
-                  >
-                    {{ isAllDraftTeamsSelected() ? 'check_box' : 'check_box_outline_blank' }}
-                  </mat-icon>
-                  <strong>Select All</strong>
-                </div>
-                <mat-option *ngIf="filteredTeamsForDraft.length === 0" disabled>
-                  {{ terminology.noTeamsForDept }}
-                </mat-option>
-                <mat-option *ngFor="let team of filteredTeamsForDraft; trackBy: trackById" [value]="team.id">
-                  {{ team.name }}
-                </mat-option>
-              </mat-select>
-            </mat-form-field>
-            <span class="field-error-text" *ngIf="isDraftTeamInvalid()">
-              {{ draftFilters.department_ids.length ? terminology.teamRequired : terminology.selectDeptFirst }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Row 2: Campus & Subject (2 cols on Paper) OR Campus (Full width on Online) -->
-        <div
-          class="filter-col-full"
-          [class.filter-row-two-col]="testTypeFilter === 'paper'"
-        >
-          <!-- 3. Campus (Optional) -->
-          <div class="filter-field-wrap">
-            <mat-form-field appearance="outline" class="filter-item">
-              <mat-label>Campus</mat-label>
-              <mat-select
-                multiple
-                [(ngModel)]="draftFilters.campus_ids"
-                [disabled]="isSuperAdmin && !draftFilters.institute_id"
-                [placeholder]="isSuperAdmin && !draftFilters.institute_id ? 'Select institute first' : 'Any'"
-                (selectionChange)="onDraftCampusChange()"
-              >
-                <div class="select-search-option" (click)="$event.stopPropagation()">
-                  <input
-                    type="text"
-                    class="select-search-input"
-                    placeholder="Search campus..."
-                    [(ngModel)]="campusFilterSearch"
-                    [ngModelOptions]="{ standalone: true }"
-                    (click)="$event.stopPropagation()"
-                    (keydown)="stopFilterSearchEvent($event)"
-                    (keyup)="stopFilterSearchEvent($event)"
-                    (input)="onDropdownSearchInput($event)"
-                  />
-                </div>
-                <div
-                  class="select-all-option-row"
-                  *ngIf="filteredCampusesForDraft.length > 0 && !campusFilterSearch.trim()"
-                  (click)="$event.stopPropagation(); toggleSelectAllDraftCampuses()"
-                >
-                  <mat-icon
-                    class="select-all-checkbox-icon"
-                    [style.color]="isAllDraftCampusesSelected() ? '#2563eb' : '#64748b'"
-                  >
-                    {{ isAllDraftCampusesSelected() ? 'check_box' : 'check_box_outline_blank' }}
-                  </mat-icon>
-                  <strong>Select All</strong>
-                </div>
-                <mat-option *ngIf="filteredCampusesForDraft.length === 0" disabled>
-                  No campuses found
-                </mat-option>
-                <mat-option *ngFor="let cp of filteredCampusesForDraft; trackBy: trackById" [value]="cp.id">
-                  {{ cp.name }}
-                </mat-option>
-              </mat-select>
-            </mat-form-field>
-          </div>
-
-          <!-- 4. Subject (Paper Tests only - Mandatory) -->
-          <div class="filter-field-wrap" *ngIf="testTypeFilter === 'paper'">
-            <mat-form-field
-              appearance="outline"
-              class="filter-item"
-              [class.filter-field-invalid]="isDraftSubjectInvalid()"
-            >
-              <mat-label>Subject <span class="required-star">*</span></mat-label>
-              <mat-select
-                multiple
-                [(ngModel)]="draftFilters.subjects"
-                [disabled]="isSuperAdmin && !draftFilters.institute_id"
-                [placeholder]="isSuperAdmin && !draftFilters.institute_id ? 'Select institute first' : 'Select subject'"
-                (selectionChange)="onDraftSubjectChange()"
-              >
-                <div class="select-search-option" (click)="$event.stopPropagation()">
-                  <input
-                    type="text"
-                    class="select-search-input"
-                    placeholder="Search subject..."
-                    [(ngModel)]="subjectFilterSearch"
-                    [ngModelOptions]="{ standalone: true }"
-                    (click)="$event.stopPropagation()"
-                    (keydown)="stopFilterSearchEvent($event)"
-                    (keyup)="stopFilterSearchEvent($event)"
-                    (input)="onDropdownSearchInput($event)"
-                  />
-                </div>
-                <div
-                  class="select-all-option-row"
-                  *ngIf="filteredSubjectsForDraft.length > 0 && !subjectFilterSearch.trim()"
-                  (click)="$event.stopPropagation(); toggleSelectAllDraftSubjects()"
-                >
-                  <mat-icon
-                    class="select-all-checkbox-icon"
-                    [style.color]="isAllDraftSubjectsSelected() ? '#2563eb' : '#64748b'"
-                  >
-                    {{ isAllDraftSubjectsSelected() ? 'check_box' : 'check_box_outline_blank' }}
-                  </mat-icon>
-                  <strong>Select All</strong>
-                </div>
-                <mat-option *ngIf="filteredSubjectsForDraft.length === 0" disabled>
-                  No subjects found
-                </mat-option>
-                <mat-option *ngFor="let subj of filteredSubjectsForDraft; trackBy: trackById" [value]="subj.id">
-                  {{ subj.name }}
-                </mat-option>
-              </mat-select>
-            </mat-form-field>
-            <span class="field-error-text" *ngIf="isDraftSubjectInvalid()">
-              {{ isSuperAdmin && !draftFilters.institute_id ? 'Select institute first' : 'Subject is required' }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Row 3 (Full Width): Test (Optional) Dropdown -->
-        <div class="filter-col-full">
-          <mat-form-field appearance="outline" class="filter-item">
-            <mat-label>{{ testTypeFilter === 'paper' ? 'Paper Test (Optional)' : 'Online Test (Optional)' }}</mat-label>
-            <mat-select
-              multiple
-              [(ngModel)]="draftFilters.test_ids"
-              [placeholder]="testTypeFilter === 'paper' ? 'All Paper Tests' : 'All Online Tests'"
-              (selectionChange)="onDraftTestSelectionChange()"
-            >
-              <div class="select-search-option" (click)="$event.stopPropagation()">
-                <input
-                  type="text"
-                  class="select-search-input"
-                  [placeholder]="testTypeFilter === 'paper' ? 'Search paper test...' : 'Search online test...'"
-                  [(ngModel)]="testFilterSearch"
-                  [ngModelOptions]="{ standalone: true }"
-                  (click)="$event.stopPropagation()"
-                  (keydown)="stopFilterSearchEvent($event)"
-                  (keyup)="stopFilterSearchEvent($event)"
-                  (input)="onDropdownSearchInput($event)"
-                />
-              </div>
-              <div
-                class="select-all-option-row"
-                *ngIf="filteredTestsForDraft.length > 0 && !testFilterSearch.trim()"
-                (click)="$event.stopPropagation(); toggleSelectAllDraftTests()"
-              >
-                <mat-icon
-                  class="select-all-checkbox-icon"
-                  [style.color]="isAllDraftTestsSelected() ? '#2563eb' : '#64748b'"
-                >
-                  {{ isAllDraftTestsSelected() ? 'check_box' : 'check_box_outline_blank' }}
-                </mat-icon>
-                <strong>Select All</strong>
-              </div>
-              <mat-option *ngIf="filteredTestsForDraft.length === 0" disabled>
-                {{ testTypeFilter === 'paper' ? 'No matching paper tests found' : 'No matching online tests found' }}
-              </mat-option>
-              <mat-option *ngFor="let t of filteredTestsForDraft; trackBy: trackById" [value]="t.id">
-                {{ t.title }}
-              </mat-option>
-            </mat-select>
-          </mat-form-field>
-        </div>
-
-        <!-- Row 4 (Full Width): Created Date -->
-        <div class="filter-col-full">
-          <mat-form-field
-            appearance="outline"
-            class="filter-item date-range-field"
-            (click)="openDateRangePicker()"
-          >
-            <mat-label>Created Date</mat-label>
-            <input
-              matInput
-              readonly
-              [value]="getCreatedDateRangeDisplay()"
-              placeholder="Select date range"
-            />
-            <mat-icon matSuffix class="date-cal-icon">calendar_today</mat-icon>
-          </mat-form-field>
-        </div>
-      </div>
-
-      <!-- Created by me Checkbox -->
-      <div class="filter-checks">
-        <div class="checkbox-item">
-          <mat-checkbox
-            [(ngModel)]="draftFilters.created_by_me"
-            (change)="onDraftCreatedByMeChange()"
-            color="primary"
-          >
-            Created by me
-          </mat-checkbox>
-        </div>
-      </div>
-
-      <!-- Validation Alert Banner -->
-      <div class="filter-validation-banner" *ngIf="filterValidationError" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ filterValidationError }}</span>
-      </div>
-
-      <!-- Footer Actions -->
-      <div class="filter-actions">
-        <button mat-flat-button type="button" (click)="resetFilters()" class="filter-reset-btn">
-          <mat-icon>refresh</mat-icon> Reset
-        </button>
-        <button mat-flat-button type="button" (click)="applyFilters()" class="filter-apply-btn">
-          <mat-icon>check</mat-icon> Apply
-        </button>
-      </div>
-    </div>
-  </ng-template>
 
   <!-- Anchored Q&A Filter Popover (rendered into CDK Overlay below Q&A Filter button) -->
   <ng-template #qaFiltersPanel>

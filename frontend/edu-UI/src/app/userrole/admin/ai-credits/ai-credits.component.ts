@@ -490,7 +490,22 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   // Test & Paper Usage state
   testsLoading = false;
+  allTestUsageList: TestUsageItem[] = [];
   testUsageList: TestUsageItem[] = [];
+  hasPaperTestData = false;
+  hasOnlineTestData = false;
+  summarySubjects: string[] = [];
+  summaryRows: Array<{
+    gradeId: string;
+    gradeName: string;
+    counts: { [subject: string]: number };
+    total: number;
+  }> = [];
+  summarySubjectTotals: { [subject: string]: number } = {};
+  summaryGrandTotal = 0;
+  selectedSummaryCell: { gradeId: string; gradeName: string; subject: string } | null = null;
+  expandedCellTests: TestUsageItem[] = [];
+  private summaryCellTestsMap = new Map<string, TestUsageItem[]>();
   paperCreditsTotal = 0;
   onlineCreditsTotal = 0;
   standaloneCreditsTotal = 0;
@@ -531,8 +546,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   loggedIndustryType = '';
   private lastLoadedMasterInstKey: string | null = null;
 
-  // Anchored Filter Popover state (draft vs. applied so closing without Apply discards changes)
-  @ViewChild('filtersBtn') filtersBtn?: ElementRef;
+  // Anchored Filter Popover state (Q&A section)
   @ViewChild('qaFiltersBtn') qaFiltersBtn?: ElementRef;
   @ViewChild('qaFiltersPanel') qaFiltersPanelTpl!: TemplateRef<any>;
   qaFiltersOverlayRef: OverlayRef | null = null;
@@ -582,10 +596,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     end_date: '',
     created_by_me: false,
   };
-  @ViewChild('filtersPanel') filtersPanelTpl!: TemplateRef<any>;
-  filtersOverlayRef: OverlayRef | null = null;
   private currentUserIdentifiers = new Set<string>();
-  hasAppliedFilters = false;
   appliedFilters: TestFilterState = this.createEmptyFilters();
   draftFilters: TestFilterState = this.createEmptyFilters();
   filterValidationAttempted = false;
@@ -670,7 +681,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
     if (this.isSuperAdmin) {
       const scopedInstId =
-        (this.filtersOverlayRef ? this.draftFilters.institute_id : this.appliedFilters.institute_id) ||
+        this.appliedFilters.institute_id ||
         (this.selectedInstituteId && this.selectedInstituteId !== 'all' ? this.selectedInstituteId : '');
       if (scopedInstId) {
         const masterRec = this.instMasterRecords.find((i) => String(i.id) === String(scopedInstId));
@@ -1152,7 +1163,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   get paginatedTests(): TestUsageItem[] {
     const start = this.testPageIndex * this.testPageSize;
-    return this.testUsageList.slice(start, start + this.testPageSize);
+    return this.expandedCellTests.slice(start, start + this.testPageSize);
   }
 
   onTestPageChange(event: PageEvent): void {
@@ -1250,22 +1261,14 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
     if (this.allowPaperTest && !this.allowOnlineTest && this.testTypeFilter !== 'paper') {
       this.testTypeFilter = 'paper';
-      this.hasAppliedFilters = false;
-      this.appliedFilters = this.createEmptyFilters();
-      this.draftFilters = this.createEmptyFilters();
-      this.filterValidationAttempted = false;
-      this.filterValidationError = '';
+      this.selectedSummaryCell = null;
       this.testSearchTerm = '';
-      this.refreshAppliedFilterChips();
+      this.rebuildTestSummaryTable();
     } else if (this.allowOnlineTest && !this.allowPaperTest && this.testTypeFilter !== 'online') {
       this.testTypeFilter = 'online';
-      this.hasAppliedFilters = false;
-      this.appliedFilters = this.createEmptyFilters();
-      this.draftFilters = this.createEmptyFilters();
-      this.filterValidationAttempted = false;
-      this.filterValidationError = '';
+      this.selectedSummaryCell = null;
       this.testSearchTerm = '';
-      this.refreshAppliedFilterChips();
+      this.rebuildTestSummaryTable();
     }
   }
 
@@ -1287,11 +1290,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   onInstituteChange(instId: string): void {
     this.closeInstFiltersOverlay();
     this.selectedInstituteId = instId;
-    this.hasAppliedFilters = false;
-    this.appliedFilters = this.createEmptyFilters();
-    this.draftFilters = this.createEmptyFilters();
-    this.filterValidationAttempted = false;
-    this.filterValidationError = '';
+    this.selectedSummaryCell = null;
     this.lastLoadedMasterInstKey = null;
     this.syncSelectedInstituteTestModes();
     this.refreshTerminology();
@@ -1302,11 +1301,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   selectInstitute(instId: string): void {
     this.closeInstFiltersOverlay();
     this.selectedInstituteId = instId;
-    this.hasAppliedFilters = false;
-    this.appliedFilters = this.createEmptyFilters();
-    this.draftFilters = this.createEmptyFilters();
-    this.filterValidationAttempted = false;
-    this.filterValidationError = '';
+    this.selectedSummaryCell = null;
     this.lastLoadedMasterInstKey = null;
     this.syncSelectedInstituteTestModes();
     this.refreshTerminology();
@@ -1317,16 +1312,168 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   onTestTypeTabChange(type: 'paper' | 'online'): void {
     if (this.testTypeFilter === type) return;
     this.testTypeFilter = type;
-    this.closeFiltersOverlay();
-    this.hasAppliedFilters = false;
-    this.appliedFilters = this.createEmptyFilters();
-    this.draftFilters = this.createEmptyFilters();
-    this.filterValidationAttempted = false;
-    this.filterValidationError = '';
-    this.testSearchTerm = '';
-    this.refreshDraftOptions();
-    this.refreshAppliedFilterChips();
-    this.loadTestUsageData();
+    this.selectedSummaryCell = null;
+    this.expandedCellTests = [];
+    this.testPageIndex = 0;
+    this.rebuildTestSummaryTable();
+  }
+
+  onTestSearchChange(): void {
+    this.testPageIndex = 0;
+    this.rebuildTestSummaryTable();
+  }
+
+  toggleSummaryCell(gradeId: string, gradeName: string, subject: string): void {
+    const count = this.summaryRows.find((r) => r.gradeId === gradeId)?.counts[subject] || 0;
+    if (count === 0) return;
+
+    if (
+      this.selectedSummaryCell &&
+      this.selectedSummaryCell.gradeId === gradeId &&
+      this.selectedSummaryCell.subject === subject
+    ) {
+      this.selectedSummaryCell = null;
+      this.expandedCellTests = [];
+      this.testPageIndex = 0;
+      return;
+    }
+
+    this.selectedSummaryCell = { gradeId, gradeName, subject };
+    const key = `${gradeId}:::${subject}`;
+    this.expandedCellTests = [...(this.summaryCellTestsMap.get(key) || [])];
+    this.testPageIndex = 0;
+  }
+
+  closeSummaryCellDetails(): void {
+    this.selectedSummaryCell = null;
+    this.expandedCellTests = [];
+    this.testPageIndex = 0;
+  }
+
+  private rebuildTestSummaryTable(): void {
+    // 1. Determine chip visibility from the complete dataset (not search-filtered results)
+    const paperTests = this.allTestUsageList.filter((t) => t.test_type === 'paper');
+    const onlineTests = this.allTestUsageList.filter((t) => t.test_type === 'online');
+    this.hasPaperTestData = this.allowPaperTest && paperTests.length > 0;
+    this.hasOnlineTestData = this.allowOnlineTest && onlineTests.length > 0;
+
+    if (this.hasPaperTestData && !this.hasOnlineTestData) {
+      this.testTypeFilter = 'paper';
+    } else if (this.hasOnlineTestData && !this.hasPaperTestData) {
+      this.testTypeFilter = 'online';
+    }
+
+    // 2. Filter by active test type and search query
+    const q = this.testSearchTerm.trim().toLowerCase();
+    const filtered = this.allTestUsageList.filter((t) => {
+      if (t.test_type !== this.testTypeFilter) return false;
+      if (!q) return true;
+      return (
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.subject || '').toLowerCase().includes(q)
+      );
+    });
+    this.testUsageList = filtered;
+
+    // 3. Build Grade/Department lookup map
+    const deptNameMap = new Map<string, string>();
+    for (const d of this.departmentsList) {
+      deptNameMap.set(String(d.id), d.name);
+    }
+
+    // 4. Dynamically collect subjects and group unique tests by (Grade, Subject)
+    const subjectSet = new Set<string>();
+    const gradeMap = new Map<
+      string,
+      { gradeId: string; gradeName: string; testsBySubject: Map<string, Map<string, TestUsageItem>> }
+    >();
+
+    for (const t of filtered) {
+      const subj = (t.subject || '').trim() || 'General';
+      subjectSet.add(subj);
+
+      const deptIds =
+        t.department_ids && t.department_ids.length > 0 ? t.department_ids : ['__unassigned__'];
+      const uniqueTestKey = String(t.id || t.schedule_id || t.exam_id || t.title);
+
+      for (const rawDeptId of deptIds) {
+        const gradeId = String(rawDeptId);
+        const gradeName =
+          gradeId === '__unassigned__' ? 'Unassigned' : deptNameMap.get(gradeId) || gradeId;
+
+        if (!gradeMap.has(gradeId)) {
+          gradeMap.set(gradeId, {
+            gradeId,
+            gradeName,
+            testsBySubject: new Map<string, Map<string, TestUsageItem>>(),
+          });
+        }
+        const gradeEntry = gradeMap.get(gradeId)!;
+        if (!gradeEntry.testsBySubject.has(subj)) {
+          gradeEntry.testsBySubject.set(subj, new Map<string, TestUsageItem>());
+        }
+        gradeEntry.testsBySubject.get(subj)!.set(uniqueTestKey, t);
+      }
+    }
+
+    this.summarySubjects = Array.from(subjectSet).sort((a, b) => a.localeCompare(b));
+    this.summaryCellTestsMap.clear();
+
+    const rows = Array.from(gradeMap.values()).map((entry) => {
+      const counts: { [subject: string]: number } = {};
+      let total = 0;
+      for (const subj of this.summarySubjects) {
+        const testsMap = entry.testsBySubject.get(subj);
+        const count = testsMap ? testsMap.size : 0;
+        counts[subj] = count;
+        total += count;
+        if (testsMap && count > 0) {
+          this.summaryCellTestsMap.set(`${entry.gradeId}:::${subj}`, Array.from(testsMap.values()));
+        }
+      }
+      return {
+        gradeId: entry.gradeId,
+        gradeName: entry.gradeName,
+        counts,
+        total,
+      };
+    });
+
+    rows.sort((a, b) => {
+      if (a.gradeId === '__unassigned__') return 1;
+      if (b.gradeId === '__unassigned__') return -1;
+      return a.gradeName.localeCompare(b.gradeName, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+    });
+    this.summaryRows = rows;
+
+    const subjectTotals: { [subject: string]: number } = {};
+    for (const subj of this.summarySubjects) {
+      subjectTotals[subj] = 0;
+    }
+    let grandTotal = 0;
+    for (const row of rows) {
+      for (const subj of this.summarySubjects) {
+        subjectTotals[subj] += row.counts[subj] || 0;
+      }
+      grandTotal += row.total;
+    }
+    this.summarySubjectTotals = subjectTotals;
+    this.summaryGrandTotal = grandTotal;
+
+    // 5. Re-sync expanded cell if one is currently open
+    if (this.selectedSummaryCell) {
+      const key = `${this.selectedSummaryCell.gradeId}:::${this.selectedSummaryCell.subject}`;
+      const matching = this.summaryCellTestsMap.get(key) || [];
+      if (matching.length === 0) {
+        this.selectedSummaryCell = null;
+        this.expandedCellTests = [];
+      } else {
+        this.expandedCellTests = [...matching];
+      }
+    }
   }
 
   getMandatoryFilterSummaryText(): string {
@@ -1406,91 +1553,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       this.testTypeFilter === 'paper' &&
       (!this.draftFilters.subjects || this.draftFilters.subjects.length === 0)
     );
-  }
-
-  // ─── Anchored Filter Popover (CDK Overlay) Methods ───
-  openFiltersOverlay(): void {
-    if (!this.filtersBtn) return;
-    if (this.filtersOverlayRef) {
-      this.closeFiltersOverlay();
-      return;
-    }
-
-    this.closeInstFiltersOverlay();
-    this.draftFilters = this.cloneFilters(this.appliedFilters);
-    if (
-      this.isSuperAdmin &&
-      !this.draftFilters.institute_id &&
-      this.selectedInstituteId &&
-      this.selectedInstituteId !== 'all'
-    ) {
-      this.draftFilters.institute_id = this.selectedInstituteId;
-    }
-    this.filterValidationAttempted = false;
-    this.filterValidationError = '';
-    this.testCountryFilterSearch = '';
-    this.testCityFilterSearch = '';
-    this.testIndustryFilterSearch = '';
-    this.testSectorFilterSearch = '';
-    this.testInstFilterSearch = '';
-    this.deptFilterSearch = '';
-    this.teamFilterSearch = '';
-    this.campusFilterSearch = '';
-    this.subjectFilterSearch = '';
-    this.testFilterSearch = '';
-
-    if (this.isSuperAdmin) {
-      this.loadInstFilterMasterData();
-      this.loadFilterMasterData(false, this.draftFilters.institute_id || '');
-    }
-
-    const targetEl =
-      this.filtersBtn?.nativeElement ||
-      (this.filtersBtn as any)?._elementRef?.nativeElement ||
-      this.filtersBtn;
-
-    const positionStrategy = this.overlay
-      .position()
-      .flexibleConnectedTo(targetEl)
-      .withPositions([
-        { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
-        { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
-      ])
-      .withPush(true);
-
-    this.filtersOverlayRef = this.overlay.create({
-      positionStrategy,
-      hasBackdrop: true,
-      backdropClass: 'cdk-overlay-transparent-backdrop',
-      scrollStrategy: this.overlay.scrollStrategies.reposition(),
-    });
-
-    this.filtersOverlayRef.backdropClick().subscribe(() => this.closeFiltersOverlay());
-    this.filtersOverlayRef.keydownEvents().subscribe((ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') this.closeFiltersOverlay();
-    });
-
-    const portal = new TemplatePortal(this.filtersPanelTpl, this.vcr);
-    this.filtersOverlayRef.attach(portal);
-    this.refreshTerminology();
-    this.refreshDraftOptions();
-  }
-
-  closeFiltersOverlay(): void {
-    const hadOverlay = !!this.filtersOverlayRef;
-    if (this.filtersOverlayRef) {
-      try {
-        this.filtersOverlayRef.dispose();
-      } catch (_) {}
-      this.filtersOverlayRef = null;
-    }
-    if (hadOverlay && this.isSuperAdmin) {
-      const activeInst =
-        this.appliedFilters.institute_id ||
-        (this.selectedInstituteId !== 'all' ? this.selectedInstituteId : '');
-      this.refreshTerminology();
-      this.loadFilterMasterData(false, activeInst);
-    }
   }
 
   private pruneTestDraftInstituteIfOutOfScope(): void {
@@ -1702,83 +1764,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     this.draftFilters.end_date = null;
   }
 
-  applyFilters(): void {
-    this.filterValidationAttempted = true;
-    if (!this.updateFilterValidationError()) {
-      return;
-    }
-    this.filterValidationAttempted = false;
-    this.filterValidationError = '';
-    this.appliedFilters = this.cloneFilters(this.draftFilters);
-    this.hasAppliedFilters = true;
-    this.refreshAppliedFilterChips();
-    this.closeFiltersOverlay();
-    this.testPageIndex = 0;
-    this.loadTestUsageData();
-  }
-
-  resetFilters(): void {
-    this.draftFilters = this.createEmptyFilters();
-    this.appliedFilters = this.createEmptyFilters();
-    this.hasAppliedFilters = false;
-    this.filterValidationAttempted = false;
-    this.filterValidationError = '';
-    this.testCountryFilterSearch = '';
-    this.testCityFilterSearch = '';
-    this.testIndustryFilterSearch = '';
-    this.testSectorFilterSearch = '';
-    this.testInstFilterSearch = '';
-    this.deptFilterSearch = '';
-    this.teamFilterSearch = '';
-    this.campusFilterSearch = '';
-    this.subjectFilterSearch = '';
-    this.testFilterSearch = '';
-    this.closeFiltersOverlay();
-    this.refreshTerminology();
-    this.loadFilterMasterData(false);
-    this.refreshDraftOptions();
-    this.refreshAppliedFilterChips();
-    this.testPageIndex = 0;
-    this.loadTestUsageData();
-  }
-
-  removeAppliedFilter(key: AppliedFilterChip['key']): void {
-    if (
-      key === 'institute' ||
-      key === 'department' ||
-      key === 'team' ||
-      (key === 'subject' && this.testTypeFilter === 'paper')
-    ) {
-      return;
-    }
-    switch (key) {
-      case 'campus':
-        this.appliedFilters.campus_ids = [];
-        this.appliedFilters.test_ids = [];
-        break;
-      case 'subject':
-        this.appliedFilters.subjects = [];
-        this.appliedFilters.test_ids = [];
-        break;
-      case 'test':
-        this.appliedFilters.test_ids = [];
-        break;
-      case 'created_by_me':
-        this.appliedFilters.created_by_me = false;
-        break;
-      case 'date_range':
-        this.appliedFilters.start_date = null;
-        this.appliedFilters.end_date = null;
-        break;
-    }
-    this.refreshAppliedFilterChips();
-    if (this.activeFilterCount === 0) {
-      this.hasAppliedFilters = false;
-    }
-    this.testPageIndex = 0;
-    this.loadTestUsageData();
-  }
-
   formatDisplayDate(d: Date | null): string {
     if (!d || isNaN(d.getTime())) return '';
     const dd = String(d.getDate()).padStart(2, '0');
@@ -1842,6 +1827,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
           .filter((x) => !!x.name);
         this.refreshDraftOptions();
         this.refreshAppliedFilterChips();
+        this.rebuildTestSummaryTable();
       },
       error: (err) => {
         console.error('Error loading departments/classes for filter:', err);
@@ -1870,6 +1856,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
           .filter((x) => !!x.name);
         this.refreshDraftOptions();
         this.refreshAppliedFilterChips();
+        this.rebuildTestSummaryTable();
       },
       error: (err) => {
         console.error('Error loading teams/sections for filter:', err);
@@ -1921,6 +1908,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
           .filter((x) => !!x.name);
         this.refreshDraftOptions();
         this.refreshAppliedFilterChips();
+        this.rebuildTestSummaryTable();
       },
       error: (err) => {
         console.error('Error loading subjects for filter:', err);
@@ -2269,7 +2257,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.closeFiltersOverlay();
     this.instDraftFilters = this.cloneInstFilters(this.instAppliedFilters);
     if (this.instDraftFilters.active_status === null) {
       this.instDraftFilters.active_status = true;
@@ -2839,46 +2826,10 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   loadTestUsageData(): void {
     this.testsLoading = true;
-    const params: string[] = [`test_type=${encodeURIComponent(this.testTypeFilter)}`];
+    const params: string[] = [`test_type=all`];
 
     if (this.isSuperAdmin && this.selectedInstituteId) {
       params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
-    }
-    if (this.isSuperAdmin && this.appliedFilters.institute_id) {
-      params.push(`filter_institute_id=${encodeURIComponent(this.appliedFilters.institute_id)}`);
-    }
-    if (this.testSearchTerm.trim()) {
-      params.push(`search=${encodeURIComponent(this.testSearchTerm.trim())}`);
-    }
-    if (this.appliedFilters.department_ids && this.appliedFilters.department_ids.length > 0) {
-      params.push(`department_id=${encodeURIComponent(this.appliedFilters.department_ids.join(','))}`);
-    }
-    if (this.appliedFilters.team_ids && this.appliedFilters.team_ids.length > 0) {
-      params.push(`team_id=${encodeURIComponent(this.appliedFilters.team_ids.join(','))}`);
-    }
-    if (this.appliedFilters.campus_ids && this.appliedFilters.campus_ids.length > 0) {
-      params.push(`campus_id=${encodeURIComponent(this.appliedFilters.campus_ids.join(','))}`);
-    }
-    if (
-      this.testTypeFilter === 'paper' &&
-      this.appliedFilters.subjects &&
-      this.appliedFilters.subjects.length > 0
-    ) {
-      params.push(`subject=${encodeURIComponent(this.appliedFilters.subjects.join(','))}`);
-    }
-    if (this.appliedFilters.test_ids && this.appliedFilters.test_ids.length > 0) {
-      params.push(`test_id=${encodeURIComponent(this.appliedFilters.test_ids.join(','))}`);
-    }
-    if (this.appliedFilters.created_by_me) {
-      params.push(`created_by_me=true`);
-    }
-    const startIso = this.formatIsoDateParam(this.appliedFilters.start_date);
-    if (startIso) {
-      params.push(`created_start_date=${encodeURIComponent(startIso)}`);
-    }
-    const endIso = this.formatIsoDateParam(this.appliedFilters.end_date);
-    if (endIso) {
-      params.push(`created_end_date=${encodeURIComponent(endIso)}`);
     }
     const gStart = this.formatIsoDateParam(this.globalStartDate);
     if (gStart) {
@@ -2912,7 +2863,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
         next: (res) => {
           this.testsLoading = false;
           if (res && res.status && res.data) {
-            this.testUsageList = res.data.tests || [];
+            this.allTestUsageList = res.data.tests || [];
             this.testPageIndex = 0;
             const s = res.data.summary || {};
             this.paperCreditsTotal = s.total_paper_credits || 0;
@@ -2923,6 +2874,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
               this.refreshDraftOptions();
               this.refreshAppliedFilterChips();
             }
+            this.rebuildTestSummaryTable();
           }
         },
         error: (err) => {
@@ -3130,7 +3082,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       this.closeQaFiltersOverlay();
       return;
     }
-    this.closeFiltersOverlay();
     this.closeInstFiltersOverlay();
 
     this.qaDraftFilters = {
@@ -3571,7 +3522,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.closeFiltersOverlay();
     this.closeInstFiltersOverlay();
     this.pageMeta.clear();
     this.subs.unsubscribe();
