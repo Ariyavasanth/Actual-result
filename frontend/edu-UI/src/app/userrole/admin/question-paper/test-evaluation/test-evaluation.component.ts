@@ -3735,10 +3735,13 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
     const targetRegion =
       (Array.isArray(rc?.regions) && rc.regions.find((r: any) => r?.box_2d?.length === 4)) ||
+      (Array.isArray(q?.answer_regions) && q.answer_regions.find((r: any) => r?.box_2d?.length === 4)) ||
       null;
 
-    if (targetRegion) {
-      const pageNum = Number(targetRegion.page || 1);
+    const rawPage = targetRegion?.page ?? (Array.isArray(q?.detected_on_page) && q.detected_on_page.length > 0 ? q.detected_on_page[0] : null);
+
+    if (rawPage !== null && rawPage !== undefined) {
+      const pageNum = Number(rawPage);
       if (this.splitMode === 'eval-expanded') {
         this.splitMode = 'split';
         this.cdr.detectChanges();
@@ -3749,12 +3752,23 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         this.selectSheetPage(targetIdx);
       }
       this.activeLocatorQuestionId = q?.question_id ?? null;
-      this.activeAnswerRegion = {
-        page: pageNum,
-        box_2d: targetRegion.box_2d,
-        isCommentHighlight: true,
-      };
-      setTimeout(() => this.focusOnRegion(targetRegion.box_2d), 150);
+
+      if (targetRegion) {
+        this.activeAnswerRegion = {
+          page: pageNum,
+          box_2d: targetRegion.box_2d,
+          isCommentHighlight: true,
+        };
+        setTimeout(() => {
+          this.focusOnRegion(targetRegion.box_2d);
+          document.querySelector('.answer-sheet-column-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 150);
+      } else {
+        this.activeAnswerRegion = null;
+        setTimeout(() => {
+          document.querySelector('.answer-sheet-column-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 100);
+      }
     } else {
       this.activeAnswerRegion = null;
     }

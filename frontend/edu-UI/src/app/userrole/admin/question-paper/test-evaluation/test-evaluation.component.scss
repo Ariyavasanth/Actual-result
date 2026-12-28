@@ -421,6 +421,28 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
       grid-template-columns: minmax(0, 1fr);
     }
 
+    &.selection-row-top-actions {
+      grid-template-columns: auto auto repeat(3, minmax(0, 1fr));
+      align-items: center;
+
+      &.four-col-superadmin {
+        grid-template-columns: auto auto repeat(4, minmax(0, 1fr));
+      }
+
+      @media (max-width: 1024px) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+
+        .refresh-icon-btn,
+        .btn-filter-reports {
+          justify-self: start;
+        }
+      }
+
+      @media (max-width: 768px) {
+        grid-template-columns: 1fr !important;
+      }
+    }
+
     @media (max-width: 768px) {
       grid-template-columns: 1fr !important;
     }
@@ -5221,7 +5243,8 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
 
         &.comment-red-border {
           border: 2px solid #ef4444;
-          background: transparent;
+          background: rgba(239, 68, 68, 0.14);
+          box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18);
         }
       }
 
@@ -5411,19 +5434,24 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
         align-items: center;
         gap: 0.35rem;
         white-space: nowrap;
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
+        background: #E8F5E9;
+        border: 1px solid #A5D6A7;
         padding: 0.3rem 0.75rem;
         border-radius: 9999px;
         font-size: 0.75rem;
         font-weight: 600;
-        color: #475569;
+        color: #2E7D32;
         cursor: pointer;
         transition: all 0.15s ease;
 
+        &:hover {
+          background: #DCF0DE;
+          border-color: #81C784;
+        }
+
         .count-badge {
-          background: #f1f5f9;
-          color: #334155;
+          background: rgba(46, 125, 50, 0.12);
+          color: #2E7D32;
           font-size: 0.7rem;
           padding: 0.1rem 0.4rem;
           border-radius: 9999px;
@@ -5440,13 +5468,13 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
         }
 
         &.active {
-          background: #2563eb;
-          border-color: #2563eb;
-          color: #ffffff;
+          background: #C8E6C9;
+          border-color: #2E7D32;
+          color: #2E7D32;
 
           .count-badge {
-            background: rgba(255, 255, 255, 0.25);
-            color: #ffffff;
+            background: rgba(46, 125, 50, 0.2);
+            color: #2E7D32;
           }
         }
       }
@@ -6319,15 +6347,45 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
 
                 &.incomplete-clickable {
                   cursor: pointer;
-                  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+                  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
 
                   &:hover {
                     border-color: #f59e0b;
+                    background: #fffbeb;
+                    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.16);
+                    transform: translateY(-1px);
+
+                    .incomplete-action-hint {
+                      color: #92400e;
+                    }
                   }
 
                   &.is-active-comment {
                     border-color: #ef4444;
-                    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.12);
+                    background: #fef2f2;
+                    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+
+                    .incomplete-action-hint {
+                      color: #dc2626;
+                      font-weight: 600;
+                    }
+                  }
+
+                  .incomplete-action-hint {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 0.3rem;
+                    margin-top: 0.35rem;
+                    font-size: 0.72rem;
+                    font-weight: 500;
+                    color: #b45309;
+                    transition: color 0.15s ease;
+
+                    .action-hint-icon {
+                      font-size: 0.875rem;
+                      width: 0.875rem;
+                      height: 0.875rem;
+                    }
                   }
                 }
 

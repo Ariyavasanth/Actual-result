@@ -55,8 +55,22 @@
       <!-- ─── Reused Selection Boxes (Class, Section, Subject, Test) ─── -->
       <div class="test-schedule-selection-card">
         <div class="selection-card-rows">
-          <!-- Top Row: 3 Boxes for Admin (Class, Section, Subject) / 4 Boxes for Super Admin -->
-          <div class="selection-fields-row selection-row-three-col" [class.four-col-superadmin]="isSuperAdmin">
+          <!-- Top Row: Refresh, Filter Tests, Class, Section, Subject (and Institute for Super Admin) -->
+          <div class="selection-fields-row selection-row-top-actions" [class.four-col-superadmin]="isSuperAdmin">
+            <button mat-flat-button type="button" (click)="clearAppliedFilters()" class="refresh-icon-btn"
+              title="Clear all filters & refresh">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" class="refresh-svg-icon">
+                <path
+                  d="M204-318q-22-38-33-78t-11-82q0-134 93-228t227-94h7l-64-64 56-56 160 160-160 160-56-56 64-64h-7q-100 0-170 70.5T240-478q0 26 6 51t18 49l-60 60ZM481-40 321-200l160-160 56 56-64 64h7q100 0 170-70.5T720-482q0-26-6-51t-18-49l60-60q22 38 33 78t11 82q0 134-93 228t-227 94h-7l64 64-56 56Z" />
+              </svg>
+            </button>
+
+            <button #filtersBtn mat-flat-button type="button" class="button-one btn-filter-reports"
+              (click)="$event.stopPropagation(); openFiltersOverlay()">
+              <mat-icon svgIcon="filter"></mat-icon>
+              <span>Filter Tests</span>
+            </button>
+
             <!-- Institute Selector Box (Super Admin) -->
             <mat-form-field appearance="outline" class="selection-field readonly-field" floatLabel="always"
               subscriptSizing="dynamic" *ngIf="isSuperAdmin">
@@ -109,21 +123,6 @@
       </div>
 
       <div class="controls">
-        <div class="action-row">
-          <button mat-flat-button type="button" (click)="clearAppliedFilters()" class="refresh-icon-btn"
-            title="Clear all filters & refresh">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" class="refresh-svg-icon">
-              <path
-                d="M204-318q-22-38-33-78t-11-82q0-134 93-228t227-94h7l-64-64 56-56 160 160-160 160-56-56 64-64h-7q-100 0-170 70.5T240-478q0 26 6 51t18 49l-60 60ZM481-40 321-200l160-160 56 56-64 64h7q100 0 170-70.5T720-482q0-26-6-51t-18-49l60-60q22 38 33 78t11 82q0 134-93 228t-227 94h-7l64 64-56 56Z" />
-            </svg>
-          </button>
-          <button #filtersBtn mat-flat-button type="button" class="button-one btn-filter-reports"
-            (click)="$event.stopPropagation(); openFiltersOverlay()">
-            <mat-icon svgIcon="filter"></mat-icon>
-            <span>Filter Tests</span>
-          </button>
-        </div>
-
         <!-- Filter fields (rendered into floating overlay) -->
         <ng-template #filtersPanel>
           <div class="filters-panel view-questions-filters-panel" (click)="$event.stopPropagation()">
@@ -332,10 +331,6 @@
           <strong>Subject</strong>, and a <strong>Test</strong> from the <strong>Filter Tests</strong> panel to load
           test evaluation data.
         </p>
-        <button mat-flat-button type="button" class="button-one empty-action-btn" (click)="openFiltersOverlay()">
-          <mat-icon svgIcon="filter"></mat-icon>
-          <span>Filter Tests</span>
-        </button>
       </div>
     </div>
 
@@ -1943,6 +1938,10 @@
                               <mat-icon>close</mat-icon> Cancel
                             </a>
                           </div>
+                          <div class="incomplete-action-hint" *ngIf="!rc._editing">
+                            <mat-icon class="action-hint-icon">visibility</mat-icon>
+                            <span>Click to view in Answer Sheet</span>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2001,6 +2000,10 @@
                               (click)="cancelEditComment(rc)">
                               <mat-icon>close</mat-icon> Cancel
                             </a>
+                          </div>
+                          <div class="incomplete-action-hint" *ngIf="!rc._editing">
+                            <mat-icon class="action-hint-icon">visibility</mat-icon>
+                            <span>Click to view in Answer Sheet</span>
                           </div>
                         </div>
                       </div>
@@ -2066,6 +2069,10 @@
                               (click)="cancelEditComment(rc)">
                               <mat-icon>close</mat-icon> Cancel
                             </a>
+                          </div>
+                          <div class="incomplete-action-hint" *ngIf="!rc._editing">
+                            <mat-icon class="action-hint-icon">visibility</mat-icon>
+                            <span>Click to view in Answer Sheet</span>
                           </div>
                         </div>
                       </div>
