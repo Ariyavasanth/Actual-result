@@ -811,14 +811,13 @@ def record_ai_usage(
         print(f"[record_ai_usage] Failed to record usage: {db_err}")
 
 
-GPT6_LUNA_INPUT_RATE_PER_M = 0.10
-GPT6_LUNA_OUTPUT_RATE_PER_M = 0.50
+def calculate_token_cost_usd(input_tokens, output_tokens, model=None):
+    """Calculates USD cost using live verified OpenAI pricing rates for the model."""
+    from others.openai_pricing import get_model_token_rates
 
-
-def calculate_token_cost_usd(input_tokens, output_tokens):
-    """Calculates USD cost for GPT-6-Luna ($0.10 / 1M input, $0.50 / 1M output)."""
-    in_cost = (int(input_tokens or 0) / 1_000_000.0) * GPT6_LUNA_INPUT_RATE_PER_M
-    out_cost = (int(output_tokens or 0) / 1_000_000.0) * GPT6_LUNA_OUTPUT_RATE_PER_M
+    input_rate_per_m, output_rate_per_m = get_model_token_rates(model)
+    in_cost = (int(input_tokens or 0) / 1_000_000.0) * input_rate_per_m
+    out_cost = (int(output_tokens or 0) / 1_000_000.0) * output_rate_per_m
     return {
         "input_cost_usd": round(in_cost, 6),
         "output_cost_usd": round(out_cost, 6),
@@ -2247,8 +2246,11 @@ def get_test_ai_usage_api():
 
         # Group by Test / Exam
         tests_map = {}
+        req_model_map = {}
 
         for r in all_records:
+            if getattr(r, "request_id", None) and getattr(r, "model", None):
+                req_model_map[str(r.request_id)] = r.model
             ttype = infer_test_type(r.test_type, r.feature_name)
             credits = int(r.total_tokens or r.credits_consumed or 0)
 
@@ -2295,6 +2297,9 @@ def get_test_ai_usage_api():
                         "total_credits": 0,
                         "prompt_tokens": 0,
                         "completion_tokens": 0,
+                        "input_cost_usd": 0.0,
+                        "output_cost_usd": 0.0,
+                        "total_cost_usd": 0.0,
                         "transcript_input_tokens": 0,
                         "student_count": 0,
                         "total_pages": 0,
@@ -2306,9 +2311,17 @@ def get_test_ai_usage_api():
                         "_tracked_pages_sum": 0
                     }
                 t = tests_map[group_key]
+                r_in_tok = int(r.prompt_tokens or 0)
+                r_out_tok = int(r.completion_tokens or 0)
+                r_model = getattr(r, "model", None)
+                r_cost = calculate_token_cost_usd(r_in_tok, r_out_tok, model=r_model)
+
                 t["total_credits"] += credits
-                t["prompt_tokens"] += int(r.prompt_tokens or 0)
-                t["completion_tokens"] += int(r.completion_tokens or 0)
+                t["prompt_tokens"] += r_in_tok
+                t["completion_tokens"] += r_out_tok
+                t["input_cost_usd"] = round(t["input_cost_usd"] + r_cost["input_cost_usd"], 6)
+                t["output_cost_usd"] = round(t["output_cost_usd"] + r_cost["output_cost_usd"], 6)
+                t["total_cost_usd"] = round(t["total_cost_usd"] + r_cost["total_cost_usd"], 6)
                 t["operations_count"] += 1
                 if getattr(r, "student_id", None):
                     t["_student_ids"].add(str(r.student_id).strip())
@@ -2321,13 +2334,24 @@ def get_test_ai_usage_api():
                 # Per-feature breakdown inside this test
                 feat = normalize_feature_name(r.feature_name, endpoint=r.endpoint)
                 if feat == "Answer Sheet Transcription":
-                    t["transcript_input_tokens"] += int(r.prompt_tokens or 0)
+                    t["transcript_input_tokens"] += r_in_tok
                 if feat not in t["features"]:
-                    t["features"][feat] = {"credits": 0, "count": 0, "prompt_tokens": 0, "completion_tokens": 0}
+                    t["features"][feat] = {
+                        "credits": 0,
+                        "count": 0,
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "input_cost_usd": 0.0,
+                        "output_cost_usd": 0.0,
+                        "total_cost_usd": 0.0,
+                    }
                 t["features"][feat]["credits"] += credits
                 t["features"][feat]["count"] += 1
-                t["features"][feat]["prompt_tokens"] += int(r.prompt_tokens or 0)
-                t["features"][feat]["completion_tokens"] += int(r.completion_tokens or 0)
+                t["features"][feat]["prompt_tokens"] += r_in_tok
+                t["features"][feat]["completion_tokens"] += r_out_tok
+                t["features"][feat]["input_cost_usd"] = round(t["features"][feat]["input_cost_usd"] + r_cost["input_cost_usd"], 6)
+                t["features"][feat]["output_cost_usd"] = round(t["features"][feat]["output_cost_usd"] + r_cost["output_cost_usd"], 6)
+                t["features"][feat]["total_cost_usd"] = round(t["features"][feat]["total_cost_usd"] + r_cost["total_cost_usd"], 6)
 
         # Enrich tests_map with student_count, total_pages (from AnswerSheetPage/Exam_Attempt/AIPageTokenUsage), and page_usage
         if tests_map:
@@ -2391,6 +2415,7 @@ def get_test_ai_usage_api():
 
                 # 2. Page-wise token usage from ai_page_token_usage (per test & per student)
                 page_tok_q = session.query(
+                    AIPageTokenUsage.request_id,
                     AIPageTokenUsage.schedule_id,
                     AIPageTokenUsage.exam_id,
                     AIPageTokenUsage.page_number,
@@ -2438,17 +2463,25 @@ def get_test_ai_usage_api():
                     in_t = int(ptr.input_tokens or 0)
                     out_t = int(ptr.output_tokens or 0)
                     tot_t = int(ptr.total_tokens or (in_t + out_t))
+                    ptr_model = req_model_map.get(str(getattr(ptr, "request_id", "") or ""))
+                    ptr_cost = calculate_token_cost_usd(in_t, out_t, model=ptr_model)
 
                     p_bucket = page_agg_by_gk.setdefault(gk, {}).setdefault(pno, {
                         "page_number": pno,
                         "input_tokens": 0,
                         "output_tokens": 0,
                         "total_tokens": 0,
+                        "input_cost_usd": 0.0,
+                        "output_cost_usd": 0.0,
+                        "total_cost_usd": 0.0,
                         "calls": 0,
                     })
                     p_bucket["input_tokens"] += in_t
                     p_bucket["output_tokens"] += out_t
                     p_bucket["total_tokens"] += tot_t
+                    p_bucket["input_cost_usd"] = round(p_bucket["input_cost_usd"] + ptr_cost["input_cost_usd"], 6)
+                    p_bucket["output_cost_usd"] = round(p_bucket["output_cost_usd"] + ptr_cost["output_cost_usd"], 6)
+                    p_bucket["total_cost_usd"] = round(p_bucket["total_cost_usd"] + ptr_cost["total_cost_usd"], 6)
                     p_bucket["calls"] += 1
 
                     if stu_id:
@@ -2457,11 +2490,17 @@ def get_test_ai_usage_api():
                             "input_tokens": 0,
                             "output_tokens": 0,
                             "total_tokens": 0,
+                            "input_cost_usd": 0.0,
+                            "output_cost_usd": 0.0,
+                            "total_cost_usd": 0.0,
                             "cost": 0,
                         })
                         sp_bucket["input_tokens"] += in_t
                         sp_bucket["output_tokens"] += out_t
                         sp_bucket["total_tokens"] += tot_t
+                        sp_bucket["input_cost_usd"] = round(sp_bucket["input_cost_usd"] + ptr_cost["input_cost_usd"], 6)
+                        sp_bucket["output_cost_usd"] = round(sp_bucket["output_cost_usd"] + ptr_cost["output_cost_usd"], 6)
+                        sp_bucket["total_cost_usd"] = round(sp_bucket["total_cost_usd"] + ptr_cost["total_cost_usd"], 6)
                         sp_bucket["cost"] += tot_t
 
                 # Resolve student names from Users table
@@ -2484,36 +2523,26 @@ def get_test_ai_usage_api():
                         pass
 
                 for gk, tv in tests_map.items():
-                    tv.update(calculate_token_cost_usd(tv.get("prompt_tokens", 0), tv.get("completion_tokens", 0)))
-                    for f_data in (tv.get("features") or {}).values():
-                        f_data.update(calculate_token_cost_usd(f_data.get("prompt_tokens", 0), f_data.get("completion_tokens", 0)))
-
                     stu_ids_set = tv.pop("_student_ids", set())
                     tv["student_count"] = len(stu_ids_set)
                     tracked_sum = tv.pop("_tracked_pages_sum", 0)
                     if tv["total_pages"] == 0 and tracked_sum > 0:
                         tv["total_pages"] = tracked_sum
                     p_map = page_agg_by_gk.get(gk, {})
-                    tv["page_usage"] = []
-                    for k in sorted(p_map.keys()):
-                        p_item = p_map[k]
-                        p_item.update(calculate_token_cost_usd(p_item.get("input_tokens", 0), p_item.get("output_tokens", 0)))
-                        tv["page_usage"].append(p_item)
+                    tv["page_usage"] = [p_map[k] for k in sorted(p_map.keys())]
 
                     students_list = []
                     gk_stu_pages = student_page_agg.get(gk, {})
                     gk_attempt_pages = student_pages_from_attempts.get(gk, {})
                     for sid in sorted(stu_ids_set, key=lambda x: stu_name_map.get(x, x).lower()):
                         sp_map = gk_stu_pages.get(sid, {})
-                        pages_sorted = []
-                        for k in sorted(sp_map.keys()):
-                            sp_item = sp_map[k]
-                            sp_item.update(calculate_token_cost_usd(sp_item.get("input_tokens", 0), sp_item.get("output_tokens", 0)))
-                            pages_sorted.append(sp_item)
+                        pages_sorted = [sp_map[k] for k in sorted(sp_map.keys())]
                         s_in = sum(p["input_tokens"] for p in pages_sorted)
                         s_out = sum(p["output_tokens"] for p in pages_sorted)
                         s_tot = sum(p["total_tokens"] for p in pages_sorted)
-                        s_costs = calculate_token_cost_usd(s_in, s_out)
+                        s_in_cost = round(sum(p.get("input_cost_usd", 0.0) for p in pages_sorted), 6)
+                        s_out_cost = round(sum(p.get("output_cost_usd", 0.0) for p in pages_sorted), 6)
+                        s_tot_cost = round(sum(p.get("total_cost_usd", 0.0) for p in pages_sorted), 6)
                         s_pages = len(pages_sorted) if pages_sorted else gk_attempt_pages.get(sid, 0)
                         students_list.append({
                             "student_id": sid,
@@ -2523,9 +2552,9 @@ def get_test_ai_usage_api():
                             "output_tokens": s_out,
                             "total_tokens": s_tot,
                             "cost": s_tot,
-                            "input_cost_usd": s_costs["input_cost_usd"],
-                            "output_cost_usd": s_costs["output_cost_usd"],
-                            "total_cost_usd": s_costs["total_cost_usd"],
+                            "input_cost_usd": s_in_cost,
+                            "output_cost_usd": s_out_cost,
+                            "total_cost_usd": s_tot_cost,
                             "pages": pages_sorted,
                         })
                     tv["students_usage"] = students_list
@@ -3153,7 +3182,7 @@ def get_qa_ai_usage_api():
             p_tok = int(r.prompt_tokens or 0)
             c_tok = int(r.completion_tokens or 0)
             t_tok = int(r.total_tokens or (p_tok + c_tok))
-            cost_usd = calculate_token_cost_usd(p_tok, c_tok)
+            cost_usd = calculate_token_cost_usd(p_tok, c_tok, model=getattr(r, "model", None))
 
             if source_type == "manual":
                 manual_credits += t_tok

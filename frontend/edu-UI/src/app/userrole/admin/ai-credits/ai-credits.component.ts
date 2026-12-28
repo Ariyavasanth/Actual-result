@@ -2971,52 +2971,28 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     this.loadAllData();
   }
 
-  calculateInputCostUsd(inputTokens: number): number {
-    return ((Number(inputTokens) || 0) / 1000000) * 0.1;
-  }
-
-  calculateOutputCostUsd(outputTokens: number): number {
-    return ((Number(outputTokens) || 0) / 1000000) * 0.5;
-  }
-
   getTestTotalCostUsd(test: TestUsageItem): number {
-    if (test.total_cost_usd !== undefined && test.total_cost_usd !== null) {
-      return test.total_cost_usd;
-    }
-    return this.calculateInputCostUsd(test.prompt_tokens) + this.calculateOutputCostUsd(test.completion_tokens);
+    return test?.total_cost_usd ?? 0;
   }
 
   getFeatureCostUsd(feat: TestFeatureItem | undefined): number {
-    if (!feat) return 0;
-    if (feat.total_cost_usd !== undefined && feat.total_cost_usd !== null) {
-      return feat.total_cost_usd;
-    }
-    return this.calculateInputCostUsd(feat.prompt_tokens) + this.calculateOutputCostUsd(feat.completion_tokens);
+    return feat?.total_cost_usd ?? 0;
   }
 
   getStudentCostUsd(stu: TestStudentUsageItem): number {
-    if (stu.total_cost_usd !== undefined && stu.total_cost_usd !== null) {
-      return stu.total_cost_usd;
-    }
-    return this.calculateInputCostUsd(stu.input_tokens) + this.calculateOutputCostUsd(stu.output_tokens);
+    return stu?.total_cost_usd ?? 0;
   }
 
   getPageInputCostUsd(pg: TestPageUsageItem): number {
-    return pg.input_cost_usd !== undefined && pg.input_cost_usd !== null
-      ? pg.input_cost_usd
-      : this.calculateInputCostUsd(pg.input_tokens);
+    return pg?.input_cost_usd ?? 0;
   }
 
   getPageOutputCostUsd(pg: TestPageUsageItem): number {
-    return pg.output_cost_usd !== undefined && pg.output_cost_usd !== null
-      ? pg.output_cost_usd
-      : this.calculateOutputCostUsd(pg.output_tokens);
+    return pg?.output_cost_usd ?? 0;
   }
 
   getPageTotalCostUsd(pg: TestPageUsageItem): number {
-    return pg.total_cost_usd !== undefined && pg.total_cost_usd !== null
-      ? pg.total_cost_usd
-      : this.getPageInputCostUsd(pg) + this.getPageOutputCostUsd(pg);
+    return pg?.total_cost_usd ?? 0;
   }
 
   getFeatureKeys(features: { [key: string]: TestFeatureItem }, testType?: string): string[] {
@@ -3075,10 +3051,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   }
 
   getQaTotalCostUsd(item: QaUsageItem): number {
-    if (item.total_cost_usd !== undefined && item.total_cost_usd !== null) {
-      return item.total_cost_usd;
-    }
-    return this.calculateInputCostUsd(item.prompt_tokens) + this.calculateOutputCostUsd(item.completion_tokens);
+    return item?.total_cost_usd ?? 0;
   }
 
   getQaFeatureKeys(item: QaUsageItem): string[] {
