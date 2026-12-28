@@ -2638,10 +2638,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     if (this.isSuperAdmin && this.selectedInstituteId) {
       params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
     }
-    const gStart = this.formatIsoDateParam(this.globalStartDate);
-    if (gStart) params.push(`start_date=${encodeURIComponent(gStart)}`);
-    const gEnd = this.formatIsoDateParam(this.globalEndDate);
-    if (gEnd) params.push(`end_date=${encodeURIComponent(gEnd)}`);
     const url = `${API_BASE}/ai-credits/summary${params.length ? '?' + params.join('&') : ''}`;
 
     this.http
@@ -2831,14 +2827,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     if (this.isSuperAdmin && this.selectedInstituteId) {
       params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
     }
-    const gStart = this.formatIsoDateParam(this.globalStartDate);
-    if (gStart) {
-      params.push(`start_date=${encodeURIComponent(gStart)}`);
-    }
-    const gEnd = this.formatIsoDateParam(this.globalEndDate);
-    if (gEnd) {
-      params.push(`end_date=${encodeURIComponent(gEnd)}`);
-    }
 
     const url = `${API_BASE}/ai-credits/test-usage?${params.join('&')}`;
 
@@ -2900,6 +2888,15 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     return 'All Dates';
   }
 
+  getFeatureUtilization(col: FeatureColumnItem): number {
+    const overallTokens = this.totals?.total_tokens || this.totals?.credits_consumed || 0;
+    if (overallTokens <= 0) {
+      return 0;
+    }
+    const featureTokens = col.total_tokens || col.credits_consumed || 0;
+    return (featureTokens / overallTokens) * 100;
+  }
+
   openGlobalDateRangePicker(): void {
     const dialogRef = this.dialog.open(DateRangePickerDialogComponent, {
       panelClass: 'date-range-dialog-panel',
@@ -2912,7 +2909,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       if (res) {
         this.globalStartDate = res.startDate;
         this.globalEndDate = res.endDate;
-        this.loadAllData();
+        this.loadBreakdown();
       }
     });
   }
@@ -2920,7 +2917,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   clearGlobalDateFilter(): void {
     this.globalStartDate = null;
     this.globalEndDate = null;
-    this.loadAllData();
+    this.loadBreakdown();
   }
 
   getTestTotalCostUsd(test: TestUsageItem): number {
@@ -3210,14 +3207,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     }
     if (this.qaSearchTerm.trim()) {
       params.push(`search=${encodeURIComponent(this.qaSearchTerm.trim())}`);
-    }
-    const gStart = this.formatIsoDateParam(this.globalStartDate);
-    if (gStart) {
-      params.push(`start_date=${encodeURIComponent(gStart)}`);
-    }
-    const gEnd = this.formatIsoDateParam(this.globalEndDate);
-    if (gEnd) {
-      params.push(`end_date=${encodeURIComponent(gEnd)}`);
     }
 
     const url = `${API_BASE}/ai-credits/qa-usage?${params.join('&')}`;

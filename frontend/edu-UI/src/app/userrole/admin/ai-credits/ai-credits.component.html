@@ -52,29 +52,6 @@
         </mat-select>
       </mat-form-field>
 
-      <div class="global-date-filter-wrap">
-        <button
-          mat-stroked-button
-          type="button"
-          class="global-date-filter-btn"
-          [class.active]="globalStartDate || globalEndDate"
-          (click)="openGlobalDateRangePicker()"
-        >
-          <mat-icon>date_range</mat-icon>
-          <span>{{ getGlobalDateRangeDisplay() }}</span>
-        </button>
-        <button
-          *ngIf="globalStartDate || globalEndDate"
-          mat-icon-button
-          type="button"
-          class="clear-global-date-btn"
-          matTooltip="Clear date filter"
-          (click)="clearGlobalDateFilter()"
-        >
-          <mat-icon>close</mat-icon>
-        </button>
-      </div>
-
       <button mat-stroked-button color="primary" class="refresh-btn" (click)="loadAllData()" [disabled]="isLoading">
         <mat-icon [class.spin]="isLoading">refresh</mat-icon> Refresh
       </button>
@@ -567,101 +544,112 @@
           <p class="chart-subtitle" *ngIf="isSuperAdmin && selectedInstituteId === 'all'">Platform aggregate across all institutes</p>
         </div>
       </div>
-      <span class="count-badge" *ngIf="totals">
-        {{ totals.count | number }} Total Operations
-      </span>
+      <div class="breakdown-header-actions">
+        <div class="breakdown-date-filter-pill" [class.active]="globalStartDate || globalEndDate">
+          <button
+            type="button"
+            class="breakdown-date-btn"
+            (click)="openGlobalDateRangePicker()"
+            matTooltip="Filter AI Services Usage Breakdown by date range"
+          >
+            <mat-icon>date_range</mat-icon>
+            <span>{{ getGlobalDateRangeDisplay() }}</span>
+          </button>
+          <button
+            *ngIf="globalStartDate || globalEndDate"
+            type="button"
+            class="breakdown-date-clear-btn"
+            matTooltip="Clear date filter"
+            aria-label="Clear date filter"
+            (click)="clearGlobalDateFilter()"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        <span class="count-badge" *ngIf="totals">
+          {{ totals.count | number }} Total Operations
+        </span>
+      </div>
     </div>
 
     <div class="table-responsive">
       <table class="ai-table ai-feature-matrix">
         <thead>
           <tr>
-            <th class="col-metric">AI Feature</th>
-            <th *ngFor="let col of featureColumns" class="col-feature-hdr text-center">
-              <div class="header-feature-box">
-                <mat-icon class="feature-hdr-icon">{{ col.icon || getFeatureIcon(col.feature) }}</mat-icon>
-                <span class="feature-hdr-title">{{ col.feature }}</span>
-              </div>
-            </th>
-            <th class="col-total-hdr text-center">
-              <div class="header-feature-box">
-                <mat-icon class="feature-hdr-icon total-icon">all_inclusive</mat-icon>
-                <span class="feature-hdr-title">TOTAL ALL</span>
-              </div>
-            </th>
+            <th class="col-feature-name">AI Feature</th>
+            <th class="col-metric-hdr text-right">Total Tokens</th>
+            <th class="col-metric-hdr text-center">Token Split</th>
+            <th class="col-metric-hdr text-center">AI Calls</th>
+            <th class="col-metric-hdr text-center">Utilization %</th>
+            <th class="col-metric-hdr text-center">Last Activity</th>
           </tr>
         </thead>
         <tbody>
-          <!-- Row 1: Total Credits / Tokens -->
-          <tr class="row-credits">
-            <td class="metric-name-cell">
-              <div class="metric-label">
-                <mat-icon>token</mat-icon>
-                <span>Total Credits</span>
+          <tr *ngFor="let col of featureColumns" class="feature-usage-row">
+            <td class="feature-name-cell">
+              <div class="feature-label">
+                <mat-icon class="feature-row-icon">{{ col.icon || getFeatureIcon(col.feature) }}</mat-icon>
+                <span class="feature-row-title">{{ col.feature }}</span>
               </div>
             </td>
-            <td *ngFor="let col of featureColumns" class="text-center font-bold value-hero">
-              <span class="credits-val">{{ (col.credits_consumed || col.total_tokens || 0) | number }}</span>
+            <td class="text-right font-bold value-hero">
+              <span class="credits-val">{{ (col.total_tokens || col.credits_consumed || 0) | number }}</span>
             </td>
-            <td class="text-center font-bold value-hero total-cell">
-              <span class="credits-val total-credits">{{ (totals?.credits_consumed || totals?.total_tokens || 0) | number }}</span>
-            </td>
-          </tr>
-
-          <!-- Row 2: In / Out Tokens Flow -->
-          <tr class="row-tokens">
-            <td class="metric-name-cell">
-              <div class="metric-label">
-                <mat-icon>sync_alt</mat-icon>
-                <span>Token Flow</span>
-              </div>
-            </td>
-            <td *ngFor="let col of featureColumns" class="text-center">
+            <td class="text-center">
               <div class="token-split-pill">
                 <span class="pill-in" title="Input (Prompt) Tokens">In: {{ (col.prompt_tokens || 0) | number }}</span>
                 <span class="pill-sep">•</span>
                 <span class="pill-out" title="Output (Completion) Tokens">Out: {{ (col.completion_tokens || 0) | number }}</span>
               </div>
             </td>
-            <td class="text-center total-cell">
-              <div class="token-split-pill total-pill">
-                <span class="pill-in" title="Total Input Tokens">In: {{ (totals?.prompt_tokens || 0) | number }}</span>
-                <span class="pill-sep">•</span>
-                <span class="pill-out" title="Total Output Tokens">Out: {{ (totals?.completion_tokens || 0) | number }}</span>
-              </div>
-            </td>
-          </tr>
-
-          <!-- Row 3: Operations Count -->
-          <tr class="row-ops">
-            <td class="metric-name-cell">
-              <div class="metric-label">
-                <mat-icon>call_made</mat-icon>
-                <span>Operations</span>
-              </div>
-            </td>
-            <td *ngFor="let col of featureColumns" class="text-center">
+            <td class="text-center">
               <span class="op-badge" [class.has-ops]="col.count > 0">{{ (col.count || 0) | number }} calls</span>
             </td>
-            <td class="text-center total-cell">
-              <span class="op-badge total-badge">{{ (totals?.count || 0) | number }} calls</span>
-            </td>
-          </tr>
-
-          <!-- Row 4: Last Active -->
-          <tr class="row-last-active">
-            <td class="metric-name-cell">
-              <div class="metric-label">
-                <mat-icon>schedule</mat-icon>
-                <span>Last Active</span>
+            <td class="text-center">
+              <div class="utilization-cell">
+                <div class="utilization-bar-track">
+                  <div
+                    class="utilization-bar-fill"
+                    [style.width.%]="getFeatureUtilization(col)"
+                  ></div>
+                </div>
+                <span class="utilization-pct">{{ getFeatureUtilization(col) | number:'1.2-2' }}%</span>
               </div>
             </td>
-            <td *ngFor="let col of featureColumns" class="text-center text-muted small-text">
+            <td class="text-center text-muted small-text">
               {{ col.last_used || '—' }}
+            </td>
+          </tr>
+        </tbody>
+        <tfoot *ngIf="totals">
+          <tr class="total-footer-row">
+            <td class="feature-name-cell total-label-cell">
+              <div class="feature-label">
+                <mat-icon class="feature-row-icon total-icon">all_inclusive</mat-icon>
+                <span class="feature-row-title">TOTAL ALL</span>
+              </div>
+            </td>
+            <td class="text-right font-bold value-hero total-cell">
+              <span class="credits-val total-credits">{{ (totals.total_tokens || totals.credits_consumed || 0) | number }}</span>
+            </td>
+            <td class="text-center total-cell">
+              <div class="token-split-pill total-pill">
+                <span class="pill-in" title="Total Input Tokens">In: {{ (totals.prompt_tokens || 0) | number }}</span>
+                <span class="pill-sep">•</span>
+                <span class="pill-out" title="Total Output Tokens">Out: {{ (totals.completion_tokens || 0) | number }}</span>
+              </div>
+            </td>
+            <td class="text-center total-cell">
+              <span class="op-badge total-badge">{{ (totals.count || 0) | number }} calls</span>
+            </td>
+            <td class="text-center total-cell">
+              <span class="utilization-pct total-utilization">
+                {{ ((totals.total_tokens || totals.credits_consumed || 0) > 0 ? 100 : 0) | number:'1.2-2' }}%
+              </span>
             </td>
             <td class="text-center total-cell text-muted small-text">—</td>
           </tr>
-        </tbody>
+        </tfoot>
       </table>
     </div>
   </div>

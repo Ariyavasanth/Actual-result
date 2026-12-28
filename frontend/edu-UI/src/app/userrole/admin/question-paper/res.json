@@ -1,0 +1,977 @@
+{
+    "data": [
+        {
+            "assigned_user_ids": [],
+            "assigned_users": [],
+            "categories": [
+                {
+                    "category": {
+                        "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                        "category_name": "Uploaded Questions",
+                        "description": null
+                    },
+                    "number_of_questions": 17,
+                    "questions": [
+                        {
+                            "marks": 1,
+                            "question_id": "7396d8ac-7ebf-4a54-8c25-afd685208579",
+                            "question_text": "Plant roots growing downward into the soil shows response to ________.",
+                            "question_type": "choose"
+                        },
+                        {
+                            "marks": 1,
+                            "question_id": "73ffcee8-c191-41a0-a32c-15314cf0c3ac",
+                            "question_text": "Which of these is not a pure substance?",
+                            "question_type": "choose"
+                        },
+                        {
+                            "marks": 2,
+                            "question_id": "7ec3e061-9ff5-4ece-a48e-a94137904e35",
+                            "question_text": "Observe the given images and identify the methods of separation.",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 4,
+                            "question_id": "83e8c60e-c775-4f0b-97b4-73febd9f8308",
+                            "question_text": "During a nature walk in the school garden, Ananya noticed a small plant with delicate feather like leaves. When she gently touched one of the leaves with her finger, the tiny leaflets immediately folded inward and drooped down.",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 5,
+                            "question_id": "8e93a20e-1722-48c0-bac7-2b4c0f5ac69b",
+                            "question_text": "a) Why do we need to separate different components of a mixture?\n\nb) Identify the methods of separation.\n(i) To separate stones from rice\n(ii) To separate tea leaves from tea\n(iii) To separate butter from milk\n(iv) To separate salt from sea water",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 1,
+                            "question_id": "8eb7701c-a916-4be9-a314-28a9ff71291a",
+                            "question_text": "Name a liquid that is known as the universal solvent.",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 1,
+                            "question_id": "931b3e2f-4d1f-4c4f-a127-357e9dc5c1ec",
+                            "question_text": "A solid is dissolved in water. Which one of the following methods can be used to separate it?",
+                            "question_type": "choose"
+                        },
+                        {
+                            "marks": 1,
+                            "question_id": "9a0e883e-cafc-418e-a6bf-de6efc2efc01",
+                            "question_text": "A cluster of frog eggs covered in a jelly-like substance is known as ______.",
+                            "question_type": "choose"
+                        },
+                        {
+                            "marks": 2,
+                            "question_id": "aaa1d33d-aa07-4e43-a684-1d5373550bbc",
+                            "question_text": "You have learnt that a tail is present in a tadpole but it disappears as it grows into a frog. What is the advantage of having a tail in the tadpole stage?",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 5,
+                            "question_id": "b90024bd-c3e1-4978-8f54-c24031adb063",
+                            "question_text": "List the similarities and differences in the life cycles of plants and animals.",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 3,
+                            "question_id": "ba6da29a-4430-4328-b1be-31c9bd3493dd",
+                            "question_text": "A farmer harvests wheat and wants to separate grains from stalks, blow away the light chaff and remove a few small stones left behind. Explain the three methods used in order.",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 1,
+                            "question_id": "d9754989-06d4-4507-80a0-114857bf4cca",
+                            "question_text": "Assertion: The process of getting rid of waste materials by living organisms is known as excretion.\nReason: Some plants remove waste products as secretions",
+                            "question_type": "choose"
+                        },
+                        {
+                            "marks": 2,
+                            "question_id": "da836fd1-d3ce-4ebc-9919-15502d189e03",
+                            "question_text": "How does spraying kerosene oil on stagnant water help control mosquitoes?",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 3,
+                            "question_id": "dc2ae18c-0067-4520-ac18-e33043532d38",
+                            "question_text": "Draw a neat labelled diagram of the life cycle of a frog.",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 3,
+                            "question_id": "dc5f3287-b589-463f-b845-45d2ab415033",
+                            "question_text": "Observe the given image and answer the following questions:\n\na) Name the method of separation shown in the picture.\nb) Briefly explain the method of separation shown in the picture.",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 2,
+                            "question_id": "f24325f8-6562-42c5-8856-22dfe4a84200",
+                            "question_text": "During the COVID-19 pandemic, all of us wore masks. Generally, what material are they made of? What is the role of these masks?",
+                            "question_type": "descriptive"
+                        },
+                        {
+                            "marks": 3,
+                            "question_id": "ff044edd-fe21-4f59-be7e-860e8b334948",
+                            "question_text": "Name the three main conditions required for a seed to germinate and state the role of each.",
+                            "question_type": "descriptive"
+                        }
+                    ],
+                    "randomize_questions": false
+                }
+            ],
+            "created_by": "Varshini V",
+            "created_date": "Tue, 22 Dec 2026 08:07:17 GMT",
+            "departments": [
+                "d1542394-12d3-4aed-b845-9f0417342687"
+            ],
+            "description": null,
+            "duration_mins": 90,
+            "end_time": null,
+            "exam_id": "ec87e9ab-c033-486c-81d9-c65006b4850a",
+            "institute": {
+                "institute_id": "ca0159f0-22b0-41a0-8825-f9832be45c7f",
+                "institute_name": "San Academy Group Of Schools"
+            },
+            "is_draft": 0,
+            "is_editable": true,
+            "number_of_attempts": 1,
+            "pass_mark": 35,
+            "public_access": false,
+            "published": false,
+            "sections": [
+                {
+                    "id": "7104953d-f2d9-49a1-81c5-27a77cf848da",
+                    "instructions": "I. ANSWER IN ONE OR TWO WORDS: (1 Mark Each)",
+                    "max_questions_to_answer": null,
+                    "name": "Section A",
+                    "order_number": 1,
+                    "question_type": "objective",
+                    "questions": [
+                        {
+                            "answer": "Air",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "73ffcee8-c191-41a0-a32c-15314cf0c3ac",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for selecting Air.",
+                                "steps": [
+                                    {
+                                        "criterion": "Identifies air as not a pure substance.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 1
+                            },
+                            "marks": 1,
+                            "media": [],
+                            "options": [
+                                {
+                                    "id": "79bdfe15-6717-4669-8cf0-2151b4586eed",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Oxygen",
+                                    "url": null
+                                },
+                                {
+                                    "id": "ffb3ba86-5494-49c1-bc4e-58505a5551d8",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Hydrogen",
+                                    "url": null
+                                },
+                                {
+                                    "id": "bba9e416-f04f-49e3-be26-6d80d3493c7e",
+                                    "image_url": null,
+                                    "is_correct": 1,
+                                    "text": "Air",
+                                    "url": null
+                                },
+                                {
+                                    "id": "a0c29d0f-07f1-46a1-b4d7-48583948ad04",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Nitrogen",
+                                    "url": null
+                                }
+                            ],
+                            "order_number": 1,
+                            "question": "Which of these is not a pure substance?",
+                            "question_id": "73ffcee8-c191-41a0-a32c-15314cf0c3ac",
+                            "question_text": "Which of these is not a pure substance?",
+                            "question_type": "choose",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Evaporation",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "931b3e2f-4d1f-4c4f-a127-357e9dc5c1ec",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for selecting evaporation.",
+                                "steps": [
+                                    {
+                                        "criterion": "Identifies evaporation as the separation method.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 1
+                            },
+                            "marks": 1,
+                            "media": [],
+                            "options": [
+                                {
+                                    "id": "5ae78fe3-f643-436c-8442-8abda0d1d3e4",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Filtration",
+                                    "url": null
+                                },
+                                {
+                                    "id": "00cf8498-9658-4568-ba82-cc95aaa591de",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Decantation",
+                                    "url": null
+                                },
+                                {
+                                    "id": "7f206095-af58-4af7-bd92-cdcb74f54cb1",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Distillation",
+                                    "url": null
+                                },
+                                {
+                                    "id": "15d8956a-71af-4896-aa42-6459973c09cd",
+                                    "image_url": null,
+                                    "is_correct": 1,
+                                    "text": "Evaporation",
+                                    "url": null
+                                }
+                            ],
+                            "order_number": 2,
+                            "question": "A solid is dissolved in water. Which one of the following methods can be used to separate it?",
+                            "question_id": "931b3e2f-4d1f-4c4f-a127-357e9dc5c1ec",
+                            "question_text": "A solid is dissolved in water. Which one of the following methods can be used to separate it?",
+                            "question_type": "choose",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Water.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "8eb7701c-a916-4be9-a314-28a9ff71291a",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for naming water as the universal solvent.",
+                                "steps": [
+                                    {
+                                        "criterion": "Names water.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 1
+                            },
+                            "marks": 1,
+                            "media": [],
+                            "options": [],
+                            "order_number": 3,
+                            "question": "Name a liquid that is known as the universal solvent.",
+                            "question_id": "8eb7701c-a916-4be9-a314-28a9ff71291a",
+                            "question_text": "Name a liquid that is known as the universal solvent.",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Spawn",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "9a0e883e-cafc-418e-a6bf-de6efc2efc01",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for selecting spawn.",
+                                "steps": [
+                                    {
+                                        "criterion": "Identifies the cluster of frog eggs as spawn.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 1
+                            },
+                            "marks": 1,
+                            "media": [],
+                            "options": [
+                                {
+                                    "id": "6483f793-8cb7-43eb-8f73-3269caf54d77",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Larva",
+                                    "url": null
+                                },
+                                {
+                                    "id": "174a2680-27cf-4e74-b700-c0a4b7003a4a",
+                                    "image_url": null,
+                                    "is_correct": 1,
+                                    "text": "Spawn",
+                                    "url": null
+                                },
+                                {
+                                    "id": "bb562ed5-f5b9-4d96-8ee6-bd6d618602c0",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Pupa",
+                                    "url": null
+                                },
+                                {
+                                    "id": "4b375c21-a99a-43c4-994b-49e4cac1e9d6",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Tadpole",
+                                    "url": null
+                                }
+                            ],
+                            "order_number": 4,
+                            "question": "A cluster of frog eggs covered in a jelly-like substance is known as ______.",
+                            "question_id": "9a0e883e-cafc-418e-a6bf-de6efc2efc01",
+                            "question_text": "A cluster of frog eggs covered in a jelly-like substance is known as ______.",
+                            "question_type": "choose",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Gravity",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "7396d8ac-7ebf-4a54-8c25-afd685208579",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for selecting gravity.",
+                                "steps": [
+                                    {
+                                        "criterion": "Identifies gravity as the response affecting downward root growth.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 1
+                            },
+                            "marks": 1,
+                            "media": [],
+                            "options": [
+                                {
+                                    "id": "8ce1eb9c-9b96-40cf-84fb-8b67e5eb4331",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Light",
+                                    "url": null
+                                },
+                                {
+                                    "id": "c221aaa9-b09d-4e2d-b7d5-32b43c198f0b",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Wind",
+                                    "url": null
+                                },
+                                {
+                                    "id": "07829b39-3822-499a-8f68-680503dd557d",
+                                    "image_url": null,
+                                    "is_correct": 1,
+                                    "text": "Gravity",
+                                    "url": null
+                                },
+                                {
+                                    "id": "98f4bd36-0e3f-4814-a338-c7e0f3c267de",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Touch",
+                                    "url": null
+                                }
+                            ],
+                            "order_number": 5,
+                            "question": "Plant roots growing downward into the soil shows response to ________.",
+                            "question_id": "7396d8ac-7ebf-4a54-8c25-afd685208579",
+                            "question_text": "Plant roots growing downward into the soil shows response to ________.",
+                            "question_type": "choose",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Both A and R are true and R is not the correct explanation of A.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "d9754989-06d4-4507-80a0-114857bf4cca",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for selecting that both statements are true but the reason does not explain the assertion.",
+                                "steps": [
+                                    {
+                                        "criterion": "Identifies the correct assertion\u2013reason relationship.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 1
+                            },
+                            "marks": 1,
+                            "media": [],
+                            "options": [
+                                {
+                                    "id": "ddc1443d-32d9-4510-b77b-73f226cb0304",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "Both A and R are true and R is the correct explanation of A.",
+                                    "url": null
+                                },
+                                {
+                                    "id": "b1ee87a6-5aba-4faf-ba72-1b15c34616ec",
+                                    "image_url": null,
+                                    "is_correct": 1,
+                                    "text": "Both A and R are true and R is not the correct explanation of A.",
+                                    "url": null
+                                },
+                                {
+                                    "id": "e0ef0909-3197-4f2c-8be0-e32b87df1b10",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "A is true but R is false.",
+                                    "url": null
+                                },
+                                {
+                                    "id": "90555b8b-b9a4-44f2-9d33-538b27a13638",
+                                    "image_url": null,
+                                    "is_correct": 0,
+                                    "text": "A is false but R is true.",
+                                    "url": null
+                                }
+                            ],
+                            "order_number": 6,
+                            "question": "Assertion: The process of getting rid of waste materials by living organisms is known as excretion.\nReason: Some plants remove waste products as secretions",
+                            "question_id": "d9754989-06d4-4507-80a0-114857bf4cca",
+                            "question_text": "Assertion: The process of getting rid of waste materials by living organisms is known as excretion.\nReason: Some plants remove waste products as secretions",
+                            "question_type": "choose",
+                            "sub_questions": null
+                        }
+                    ],
+                    "section_id": "7104953d-f2d9-49a1-81c5-27a77cf848da",
+                    "sub_heading": "I. ANSWER IN ONE OR TWO WORDS: (1 Mark Each)",
+                    "target_count": 6
+                },
+                {
+                    "id": "2cc0494b-c6a9-4fdb-a9db-85666331a8ce",
+                    "instructions": "II. ANSWER IN ONE OR TWO SENTENCES: (2 Marks Each)",
+                    "max_questions_to_answer": null,
+                    "name": "Section B",
+                    "order_number": 2,
+                    "question_type": "descriptive",
+                    "questions": [
+                        {
+                            "answer": "Masks are generally made of cotton cloth. They act as a protective barrier that filters out germs and respiratory droplets to prevent the spread of infection.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "f24325f8-6562-42c5-8856-22dfe4a84200",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for the material and 1 mark for the protective role of masks.",
+                                "steps": [
+                                    {
+                                        "criterion": "States that masks are generally made of cotton cloth.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Explains that masks filter germs and respiratory droplets and help prevent infection from spreading.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 2
+                            },
+                            "marks": 2,
+                            "media": [],
+                            "options": [],
+                            "order_number": 1,
+                            "question": "During the COVID-19 pandemic, all of us wore masks. Generally, what material are they made of? What is the role of these masks?",
+                            "question_id": "f24325f8-6562-42c5-8856-22dfe4a84200",
+                            "question_text": "During the COVID-19 pandemic, all of us wore masks. Generally, what material are they made of? What is the role of these masks?",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "a) Sieving. b) Threshing.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "7ec3e061-9ff5-4ece-a48e-a94137904e35",
+                            "image_url": "https://storage.googleapis.com/actual-result-media/questions/images/0e082df7-08c8-4312-8e7a-9322b8d002ef_crop_diagram_p2_q2.png?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=ar-admin-portal-storage%40actual-result.iam.gserviceaccount.com%2F20261228%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261228T075837Z&X-Goog-Expires=86400&X-Goog-SignedHeaders=host&X-Goog-Signature=be40a280a2e69dd1bad7243e439df3cda71916c01f4b7dc00114fb4238cd0e650dacfb27066e9c18b095475a31b6e42f40295a219403dd4a18390837add101a403f2d210bb1eb9e21ce204d3966da7c981b6e3df65300f99ca3d7892ded6e630eab817559d1b0be8a3124d14df9eeb8e8452668dc66a27a347c9789459e0b4ac7997de213f64dc93861bae008e8be8cfc62cb6ec7216d6cbe6ab9cafe624b9e80f62304b8b8b47ca6bc8feda5feabf2afe54bea7cf08dfc175cb8601c5c35091f8095b12b540e1e7233f82a55c1d10b22697dec30523f91c88a1d586355d0ecbec455b13f9ac01754523a587d0a5bbee4a07a53d455d5797ad6d1560bf43a4c1",
+                            "marking_scheme": {
+                                "note": "1 mark for identifying sieving and 1 mark for identifying threshing.",
+                                "steps": [
+                                    {
+                                        "criterion": "Identifies the first separation method as sieving.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Identifies the second separation method as threshing.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 2
+                            },
+                            "marks": 2,
+                            "media": [
+                                {
+                                    "caption": null,
+                                    "file_url": "https://storage.googleapis.com/actual-result-media/questions/images/0e082df7-08c8-4312-8e7a-9322b8d002ef_crop_diagram_p2_q2.png?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=ar-admin-portal-storage%40actual-result.iam.gserviceaccount.com%2F20261228%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261228T075837Z&X-Goog-Expires=86400&X-Goog-SignedHeaders=host&X-Goog-Signature=be40a280a2e69dd1bad7243e439df3cda71916c01f4b7dc00114fb4238cd0e650dacfb27066e9c18b095475a31b6e42f40295a219403dd4a18390837add101a403f2d210bb1eb9e21ce204d3966da7c981b6e3df65300f99ca3d7892ded6e630eab817559d1b0be8a3124d14df9eeb8e8452668dc66a27a347c9789459e0b4ac7997de213f64dc93861bae008e8be8cfc62cb6ec7216d6cbe6ab9cafe624b9e80f62304b8b8b47ca6bc8feda5feabf2afe54bea7cf08dfc175cb8601c5c35091f8095b12b540e1e7233f82a55c1d10b22697dec30523f91c88a1d586355d0ecbec455b13f9ac01754523a587d0a5bbee4a07a53d455d5797ad6d1560bf43a4c1",
+                                    "gcs_path": null,
+                                    "media_id": "e496b6d0-73fa-4e20-83e5-efa84b4f7595",
+                                    "media_type": "image",
+                                    "original_filename": "",
+                                    "play_limit": 0,
+                                    "url": "https://storage.googleapis.com/actual-result-media/questions/images/0e082df7-08c8-4312-8e7a-9322b8d002ef_crop_diagram_p2_q2.png?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=ar-admin-portal-storage%40actual-result.iam.gserviceaccount.com%2F20261228%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261228T075837Z&X-Goog-Expires=86400&X-Goog-SignedHeaders=host&X-Goog-Signature=be40a280a2e69dd1bad7243e439df3cda71916c01f4b7dc00114fb4238cd0e650dacfb27066e9c18b095475a31b6e42f40295a219403dd4a18390837add101a403f2d210bb1eb9e21ce204d3966da7c981b6e3df65300f99ca3d7892ded6e630eab817559d1b0be8a3124d14df9eeb8e8452668dc66a27a347c9789459e0b4ac7997de213f64dc93861bae008e8be8cfc62cb6ec7216d6cbe6ab9cafe624b9e80f62304b8b8b47ca6bc8feda5feabf2afe54bea7cf08dfc175cb8601c5c35091f8095b12b540e1e7233f82a55c1d10b22697dec30523f91c88a1d586355d0ecbec455b13f9ac01754523a587d0a5bbee4a07a53d455d5797ad6d1560bf43a4c1"
+                                }
+                            ],
+                            "options": [],
+                            "order_number": 2,
+                            "question": "Observe the given images and identify the methods of separation.",
+                            "question_id": "7ec3e061-9ff5-4ece-a48e-a94137904e35",
+                            "question_text": "Observe the given images and identify the methods of separation.",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "A tadpole lives completely in water and lacks legs. Its tail helps it swim easily from one place to another. The tail enables quick movement, allowing the tadpole to search for food and escape from aquatic predators.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "aaa1d33d-aa07-4e43-a684-1d5373550bbc",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for explaining that the tail helps the tadpole swim and 1 mark for explaining how it supports survival.",
+                                "steps": [
+                                    {
+                                        "criterion": "Explains that the tail enables swimming and quick movement in water.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Explains that movement helps the tadpole find food or escape aquatic predators.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 2
+                            },
+                            "marks": 2,
+                            "media": [],
+                            "options": [],
+                            "order_number": 3,
+                            "question": "You have learnt that a tail is present in a tadpole but it disappears as it grows into a frog. What is the advantage of having a tail in the tadpole stage?",
+                            "question_id": "aaa1d33d-aa07-4e43-a684-1d5373550bbc",
+                            "question_text": "You have learnt that a tail is present in a tadpole but it disappears as it grows into a frog. What is the advantage of having a tail in the tadpole stage?",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Kerosene forms a thin oily layer on the surface of stagnant water that cuts off the oxygen supply, suffocating mosquito larvae and pupae. It also prevents adult mosquitoes from laying eggs.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "da836fd1-d3ce-4ebc-9919-15502d189e03",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for explaining the oily layer cuts off oxygen and suffocates larvae and pupae; 1 mark for explaining that it prevents egg-laying.",
+                                "steps": [
+                                    {
+                                        "criterion": "Explains that the kerosene layer cuts off oxygen and suffocates mosquito larvae and pupae.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Explains that the layer prevents adult mosquitoes from laying eggs.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 2
+                            },
+                            "marks": 2,
+                            "media": [],
+                            "options": [],
+                            "order_number": 4,
+                            "question": "How does spraying kerosene oil on stagnant water help control mosquitoes?",
+                            "question_id": "da836fd1-d3ce-4ebc-9919-15502d189e03",
+                            "question_text": "How does spraying kerosene oil on stagnant water help control mosquitoes?",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        }
+                    ],
+                    "section_id": "2cc0494b-c6a9-4fdb-a9db-85666331a8ce",
+                    "sub_heading": "II. ANSWER IN ONE OR TWO SENTENCES: (2 Marks Each)",
+                    "target_count": 4
+                },
+                {
+                    "id": "c038d7a4-6e8c-4c3c-b90c-c301e96f4f2e",
+                    "instructions": "III. ANSWER IN BRIEF: (3 Marks Each)",
+                    "max_questions_to_answer": null,
+                    "name": "Section C",
+                    "order_number": 3,
+                    "question_type": "descriptive",
+                    "questions": [
+                        {
+                            "answer": "1. Threshing: Harvested wheat is beaten against a hard surface to separate the grains from the stalks. 2. Winnowing: The mixture of grain and light chaff is dropped from a height in the presence of wind or blowing air to separate the grains from the husks. 3. Handpicking: The few small stones left behind are removed manually by picking them out by hand.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "ba6da29a-4430-4328-b1be-31c9bd3493dd",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark each for threshing, winnowing, and handpicking, described in the correct order.",
+                                "steps": [
+                                    {
+                                        "criterion": "Names and explains threshing to separate grains from stalks.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Names and explains winnowing to separate grain from light chaff.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Names and explains handpicking to remove the small stones.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 3
+                            },
+                            "marks": 3,
+                            "media": [],
+                            "options": [],
+                            "order_number": 1,
+                            "question": "A farmer harvests wheat and wants to separate grains from stalks, blow away the light chaff and remove a few small stones left behind. Explain the three methods used in order.",
+                            "question_id": "ba6da29a-4430-4328-b1be-31c9bd3493dd",
+                            "question_text": "A farmer harvests wheat and wants to separate grains from stalks, blow away the light chaff and remove a few small stones left behind. Explain the three methods used in order.",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "a) Magnetic separation. b) A crane fitted with an electromagnet (an iron piece that acts as a magnet when electricity passes through it) is used to attract and separate iron from scrap material.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "dc5f3287-b589-463f-b845-45d2ab415033",
+                            "image_url": "https://storage.googleapis.com/actual-result-media/questions/images/c5740c68-6f04-44e5-869e-4c1036b96193_Screenshot_2026-12-22_134141.png?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=ar-admin-portal-storage%40actual-result.iam.gserviceaccount.com%2F20261228%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261228T075837Z&X-Goog-Expires=86400&X-Goog-SignedHeaders=host&X-Goog-Signature=8afd4ceb78d0dad26ff23ec597f60a31a4ad86ca684f1e2f6dd33e7a2f5c201633690549e867cf6403e6a490420db2fa4df43248cc6656ece97655957242055ec3516d51b51988cb80d526ed75ba72ce4222ee9979d7876d6e91644dcfce7d0f343821e9020ad66c2d292ff643ac6b3bd48e3e2ae82acc444941f1b25e47f84773ca1f47078a846ec01e4d2ba20fdf76f8bfeeb83244833a10cd17fc9c319ac1d27c587673e6e197166e2d7c71021b3432a60563eec219488b129e1dbd89ca63ae12da76611078a2c59ff95023abf6f3ce0666458fbb3e2e26fbaee180c901e782cabffbc5e982b395eb6b7895afb15d8e09aa32bcea1b2109c577b208ca9325",
+                            "marking_scheme": {
+                                "note": "1 mark for naming magnetic separation and 2 marks for explaining how an electromagnet attracts and separates iron from scrap.",
+                                "steps": [
+                                    {
+                                        "criterion": "Names the method as magnetic separation.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "States that a crane is fitted with an electromagnet.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Explains that the electromagnet attracts and separates iron from scrap material.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 3
+                            },
+                            "marks": 3,
+                            "media": [
+                                {
+                                    "caption": null,
+                                    "file_url": "https://storage.googleapis.com/actual-result-media/questions/images/c5740c68-6f04-44e5-869e-4c1036b96193_Screenshot_2026-12-22_134141.png?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=ar-admin-portal-storage%40actual-result.iam.gserviceaccount.com%2F20261228%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261228T075837Z&X-Goog-Expires=86400&X-Goog-SignedHeaders=host&X-Goog-Signature=8afd4ceb78d0dad26ff23ec597f60a31a4ad86ca684f1e2f6dd33e7a2f5c201633690549e867cf6403e6a490420db2fa4df43248cc6656ece97655957242055ec3516d51b51988cb80d526ed75ba72ce4222ee9979d7876d6e91644dcfce7d0f343821e9020ad66c2d292ff643ac6b3bd48e3e2ae82acc444941f1b25e47f84773ca1f47078a846ec01e4d2ba20fdf76f8bfeeb83244833a10cd17fc9c319ac1d27c587673e6e197166e2d7c71021b3432a60563eec219488b129e1dbd89ca63ae12da76611078a2c59ff95023abf6f3ce0666458fbb3e2e26fbaee180c901e782cabffbc5e982b395eb6b7895afb15d8e09aa32bcea1b2109c577b208ca9325",
+                                    "gcs_path": null,
+                                    "media_id": "52353ce3-2ee7-4555-bbd9-2796287838f2",
+                                    "media_type": "image",
+                                    "original_filename": "",
+                                    "play_limit": 0,
+                                    "url": "https://storage.googleapis.com/actual-result-media/questions/images/c5740c68-6f04-44e5-869e-4c1036b96193_Screenshot_2026-12-22_134141.png?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=ar-admin-portal-storage%40actual-result.iam.gserviceaccount.com%2F20261228%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261228T075837Z&X-Goog-Expires=86400&X-Goog-SignedHeaders=host&X-Goog-Signature=8afd4ceb78d0dad26ff23ec597f60a31a4ad86ca684f1e2f6dd33e7a2f5c201633690549e867cf6403e6a490420db2fa4df43248cc6656ece97655957242055ec3516d51b51988cb80d526ed75ba72ce4222ee9979d7876d6e91644dcfce7d0f343821e9020ad66c2d292ff643ac6b3bd48e3e2ae82acc444941f1b25e47f84773ca1f47078a846ec01e4d2ba20fdf76f8bfeeb83244833a10cd17fc9c319ac1d27c587673e6e197166e2d7c71021b3432a60563eec219488b129e1dbd89ca63ae12da76611078a2c59ff95023abf6f3ce0666458fbb3e2e26fbaee180c901e782cabffbc5e982b395eb6b7895afb15d8e09aa32bcea1b2109c577b208ca9325"
+                                }
+                            ],
+                            "options": [],
+                            "order_number": 2,
+                            "question": "Observe the given image and answer the following questions:\n\na) Name the method of separation shown in the picture.\nb) Briefly explain the method of separation shown in the picture.",
+                            "question_id": "dc5f3287-b589-463f-b845-45d2ab415033",
+                            "question_text": "Observe the given image and answer the following questions:\n\na) Name the method of separation shown in the picture.\nb) Briefly explain the method of separation shown in the picture.",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Draw and label the frog life cycle in sequence: Egg mass \u2192 Tadpole \u2192 Tadpole with legs \u2192 Young frog \u2192 Adult frog \u2192 Egg mass.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "dc2ae18c-0067-4520-ac18-e33043532d38",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for the correct stages, 1 mark for correct labels, and 1 mark for showing the stages in the correct cyclical sequence.",
+                                "steps": [
+                                    {
+                                        "criterion": "Includes the stages: egg mass, tadpole, tadpole with legs, young frog, and adult frog.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Labels the life-cycle stages clearly.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Connects the stages with arrows in the correct cyclical order.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 3
+                            },
+                            "marks": 3,
+                            "media": [],
+                            "options": [],
+                            "order_number": 3,
+                            "question": "Draw a neat labelled diagram of the life cycle of a frog.",
+                            "question_id": "dc2ae18c-0067-4520-ac18-e33043532d38",
+                            "question_text": "Draw a neat labelled diagram of the life cycle of a frog.",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Water softens the hard outer seed coat so the baby plant inside can come out. Air allows the germinating seed to respire and obtain energy to grow. Warmth or a suitable temperature helps the seed begin growing into a seedling.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "ff044edd-fe21-4f59-be7e-860e8b334948",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark each for naming water, air, and suitable warmth and correctly stating each role.",
+                                "steps": [
+                                    {
+                                        "criterion": "Names water and explains that it softens the seed coat.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Names air and explains that the seed needs it to respire and obtain energy.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Names warmth or suitable temperature and explains that it helps the seed begin growing.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 3
+                            },
+                            "marks": 3,
+                            "media": [],
+                            "options": [],
+                            "order_number": 4,
+                            "question": "Name the three main conditions required for a seed to germinate and state the role of each.",
+                            "question_id": "ff044edd-fe21-4f59-be7e-860e8b334948",
+                            "question_text": "Name the three main conditions required for a seed to germinate and state the role of each.",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        }
+                    ],
+                    "section_id": "c038d7a4-6e8c-4c3c-b90c-c301e96f4f2e",
+                    "sub_heading": "III. ANSWER IN BRIEF: (3 Marks Each)",
+                    "target_count": 4
+                },
+                {
+                    "id": "7801ef22-e6b9-4e6d-a66f-af59a9bd38f5",
+                    "instructions": "IV. ANSWER IN DETAIL: (5 Marks Each)",
+                    "max_questions_to_answer": null,
+                    "name": "Section D",
+                    "order_number": 4,
+                    "question_type": "descriptive",
+                    "questions": [
+                        {
+                            "answer": "a) We separate mixtures to remove harmful or unwanted substances, obtain two or more useful components, obtain a pure substance, or make materials fit for use (any three). b) (i) Handpicking (ii) Filtration (iii) Churning (iv) Evaporation.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "8e93a20e-1722-48c0-bac7-2b4c0f5ac69b",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "Part (a): 1 mark each for any 3 valid reasons (3 marks). Part (b): \u00bd mark for each correct method (2 marks total).",
+                                "steps": [
+                                    {
+                                        "criterion": "Part (a): Gives one valid reason for separating mixtures, such as removing harmful or unwanted substances.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Part (a): Gives a second valid reason, such as obtaining useful components or a pure substance.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Part (a): Gives a third valid reason, such as making materials fit for use.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Part (b)(i): Identifies handpicking for stones from rice.",
+                                        "marks": "\u00bd mark"
+                                    },
+                                    {
+                                        "criterion": "Part (b)(ii): Identifies filtration for tea leaves from tea.",
+                                        "marks": "\u00bd mark"
+                                    },
+                                    {
+                                        "criterion": "Part (b)(iii): Identifies churning for butter from milk.",
+                                        "marks": "\u00bd mark"
+                                    },
+                                    {
+                                        "criterion": "Part (b)(iv): Identifies evaporation for salt from sea water.",
+                                        "marks": "\u00bd mark"
+                                    }
+                                ],
+                                "total_marks": 5
+                            },
+                            "marks": 5,
+                            "media": [],
+                            "options": [],
+                            "order_number": 1,
+                            "question": "a) Why do we need to separate different components of a mixture?\n\nb) Identify the methods of separation.\n(i) To separate stones from rice\n(ii) To separate tea leaves from tea\n(iii) To separate butter from milk\n(iv) To separate salt from sea water",
+                            "question_id": "8e93a20e-1722-48c0-bac7-2b4c0f5ac69b",
+                            "question_text": "a) Why do we need to separate different components of a mixture?\n\nb) Identify the methods of separation.\n(i) To separate stones from rice\n(ii) To separate tea leaves from tea\n(iii) To separate butter from milk\n(iv) To separate salt from sea water",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        },
+                        {
+                            "answer": "Similarities: (1) Both plants and animals grow from a small initial stage (seed or embryo) into a mature form. (2) Both reproduce to produce offspring (seeds in plants and young ones in animals). (3) Both have distinct stages of development, such as germination and flowering in plants, and egg, larva, and adult in animals. Differences: (1) Animals move from place to place, while plants are stationary. (2) Both respire, but animals use lungs or gills while plants use stomata and lenticels. (3) Animals have specialised reproductive organs, while plants use flowers, cones, or spores.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "b90024bd-c3e1-4978-8f54-c24031adb063",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "Award 1 mark each for any 2 valid similarities (2 marks) and for 3 valid differences (3 marks).",
+                                "steps": [
+                                    {
+                                        "criterion": "Gives one valid similarity between plant and animal life cycles.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Gives a second valid similarity between plant and animal life cycles.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Gives one valid difference between plants and animals.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Gives a second valid difference between plants and animals.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Gives a third valid difference between plants and animals.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 5
+                            },
+                            "marks": 5,
+                            "media": [],
+                            "options": [],
+                            "order_number": 2,
+                            "question": "List the similarities and differences in the life cycles of plants and animals.",
+                            "question_id": "b90024bd-c3e1-4978-8f54-c24031adb063",
+                            "question_text": "List the similarities and differences in the life cycles of plants and animals.",
+                            "question_type": "descriptive",
+                            "sub_questions": null
+                        }
+                    ],
+                    "section_id": "7801ef22-e6b9-4e6d-a66f-af59a9bd38f5",
+                    "sub_heading": "IV. ANSWER IN DETAIL: (5 Marks Each)",
+                    "target_count": 2
+                },
+                {
+                    "id": "e7094a81-6b2e-46c0-a655-3c32fd43cb0d",
+                    "instructions": "V. CASE STUDY: (1 x 4 = 4)",
+                    "max_questions_to_answer": null,
+                    "name": "Section E",
+                    "order_number": 5,
+                    "question_type": "descriptive",
+                    "questions": [
+                        {
+                            "answer": "1. (b) Touch me not plant. 2. (b) Stimulus. 3. (b) To fulfil their nutrient requirements. 4. (b) Stomata.",
+                            "category_id": "a8318e2b-01ff-4c2e-a8e4-f50a6e345857",
+                            "category_name": "Uploaded Questions",
+                            "id": "83e8c60e-c775-4f0b-97b4-73febd9f8308",
+                            "image_url": "",
+                            "marking_scheme": {
+                                "note": "1 mark for each correct sub-question answer.",
+                                "steps": [
+                                    {
+                                        "criterion": "Identifies the plant as the touch me not plant.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Identifies Ananya's touch as a stimulus.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "States that insectivorous plants trap insects to fulfil their nutrient requirements.",
+                                        "marks": "1 mark"
+                                    },
+                                    {
+                                        "criterion": "Names the tiny pores on leaves as stomata.",
+                                        "marks": "1 mark"
+                                    }
+                                ],
+                                "total_marks": 4
+                            },
+                            "marks": 4,
+                            "media": [],
+                            "options": [],
+                            "order_number": 1,
+                            "question": "During a nature walk in the school garden, Ananya noticed a small plant with delicate feather like leaves. When she gently touched one of the leaves with her finger, the tiny leaflets immediately folded inward and drooped down.",
+                            "question_id": "83e8c60e-c775-4f0b-97b4-73febd9f8308",
+                            "question_text": "During a nature walk in the school garden, Ananya noticed a small plant with delicate feather like leaves. When she gently touched one of the leaves with her finger, the tiny leaflets immediately folded inward and drooped down.",
+                            "question_type": "case_study",
+                            "sub_questions": [
+                                {
+                                    "answer": "Touch me not plant \u2014 (b)",
+                                    "marks": 1,
+                                    "options": [
+                                        "Rose plant",
+                                        "Touch me not plant",
+                                        "Money plant",
+                                        "Lotus plant"
+                                    ],
+                                    "question": "What is the plant whose leaves fold inward when touched?"
+                                },
+                                {
+                                    "answer": "Stimulus \u2014 (b)",
+                                    "marks": 1,
+                                    "options": [
+                                        "Nutrient",
+                                        "Stimulus",
+                                        "Seed",
+                                        "Root"
+                                    ],
+                                    "question": "In this scenario, Ananya\u2019s finger touching the leaf acts as a"
+                                },
+                                {
+                                    "answer": "To fulfil their nutrient requirements \u2014 (b)",
+                                    "marks": 1,
+                                    "options": [
+                                        "To protect themselves from sunlight",
+                                        "To fulfil their nutrient requirements",
+                                        "To store extra water",
+                                        "To disperse their seeds"
+                                    ],
+                                    "question": "Why do insectivorous plants trap insects?"
+                                },
+                                {
+                                    "answer": "Stomata \u2014 (b)",
+                                    "marks": 1,
+                                    "options": [
+                                        "Gills",
+                                        "Stomata",
+                                        "Spiracles",
+                                        "Lungs"
+                                    ],
+                                    "question": "Plants take in air through tiny pores on their leaves called __________."
+                                }
+                            ]
+                        }
+                    ],
+                    "section_id": "e7094a81-6b2e-46c0-a655-3c32fd43cb0d",
+                    "sub_heading": "V. CASE STUDY: (1 x 4 = 4)",
+                    "target_count": 1
+                }
+            ],
+            "start_time": null,
+            "subject_id": "317a66a3-7d6a-40f7-9db0-6aefbc7494a7",
+            "subject_name": "SCIENCE",
+            "teams": [
+                "8a428d65-af55-4644-a440-600616f06e40"
+            ],
+            "test_mode": "paper",
+            "title": "Formative Assessment - IV (Science)",
+            "total_marks": 40,
+            "total_questions": 17,
+            "updated_by": "Varshini V",
+            "updated_date": "Tue, 22 Dec 2026 08:12:45 GMT"
+        }
+    ],
+    "status": true,
+    "statusMessage": "Exams retrieved successfully"
+}
