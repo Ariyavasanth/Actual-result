@@ -1317,7 +1317,7 @@ def get_ai_analytics_api():
         return jsonify({"status": False, "statusMessage": "Institute scope is required"}), 400
 
     period = (request.args.get('period') or 'weekly').lower().strip()
-    if period not in ('today', 'weekly', 'monthly'):
+    if period not in ('today', 'weekly', 'monthly', 'custom'):
         period = 'weekly'
 
     target_tz, tz_name = _resolve_analytics_timezone(request)
@@ -1542,6 +1542,423 @@ def get_ai_analytics_api():
                     "avg": avg_val,
                 }
             }), 200
+
+        elif period == 'custom':
+            start_str = (request.args.get('start_date') or '').strip()
+            end_str = (request.args.get('end_date') or '').strip()
+            if not start_str and not end_str:
+                session.close()
+                return jsonify({"status": False, "statusMessage": "start_date or end_date is required for custom period"}), 400
+            if not start_str:
+                start_str = end_str
+            if not end_str:
+                end_str = start_str
+
+            try:
+                start_d = datetime.date.fromisoformat(start_str[:10])
+                end_d = datetime.date.fromisoformat(end_str[:10])
+            except ValueError:
+                session.close()
+                return jsonify({"status": False, "statusMessage": "Invalid date format; expected YYYY-MM-DD"}), 400
+
+            if start_d > end_d:
+                start_d, end_d = end_d, start_d
+
+            span_days = (end_d - start_d).days + 1
+            if span_days == 1:
+                granularity = 'hourly'
+            elif span_days <= 31:
+                granularity = 'daily'
+            elif span_days <= 90:
+                granularity = 'weekly'
+            else:
+                granularity = 'monthly'
+
+            date_range_label = _format_date_range(start_d, end_d)
+
+            if granularity == 'hourly':
+                target_day = start_d
+                is_today = (target_day == today_date)
+                is_future_day = (target_day > today_date)
+                elapsed_hours = (now_local.hour + 1) if is_today else 24
+
+                labels = [_format_hour_12(h) for h in range(elapsed_hours)]
+                full_labels = [
+                    f"{_format_weekday_date(target_day)}, {target_day.year} · {_format_hour_window(h)}"
+                    for h in range(elapsed_hours)
+                ]
+                iso_dates = [f"{target_day.isoformat()}T{h:02d}:00" for h in range(elapsed_hours)]
+                is_current_flags = [(is_today and h == now_local.hour) for h in range(elapsed_hours)]
+                is_future_flags = [is_future_day for _ in range(elapsed_hours)]
+
+                if is_future_day:
+                    buckets = [None] * elapsed_hours
+                    prompt_buckets = [None] * elapsed_hours
+                    comp_buckets = [None] * elapsed_hours
+                    op_buckets = [None] * elapsed_hours
+                    period_total = 0
+                    peak_val = 0
+                    peak_label = "No usage yet"
+                    avg_val = 0.0
+                    elapsed_count = 0
+                else:
+                    start_local = datetime.datetime(target_day.year, target_day.month, target_day.day, 0, 0, 0, tzinfo=target_tz)
+                    end_local = now_local if is_today else datetime.datetime(target_day.year, target_day.month, target_day.day, 23, 59, 59, 999999, tzinfo=target_tz)
+                    start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+                    end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+                    q = session.query(
+                        openai_requests.id,
+                        openai_requests.created_date,
+                        openai_requests.prompt_tokens,
+                        openai_requests.completion_tokens,
+                        openai_requests.total_tokens,
+                    ).filter(
+                        openai_requests.created_date >= start_utc_naive,
+                        openai_requests.created_date <= end_utc_naive,
+                    )
+                    if not is_all:
+                        q = q.filter(openai_requests.institute_id == str(inst_id))
+                    records = _dedupe_token_records(q.all())
+
+                    buckets = [0] * elapsed_hours
+                    prompt_buckets = [0] * elapsed_hours
+                    comp_buckets = [0] * elapsed_hours
+                    op_buckets = [0] * elapsed_hours
+                    for rec in records:
+                        local_dt = _to_local_datetime(rec.created_date, target_tz)
+                        if local_dt and local_dt.date() == target_day and 0 <= local_dt.hour < elapsed_hours:
+                            idx = local_dt.hour
+                            buckets[idx] += int(rec.total_tokens or 0)
+                            prompt_buckets[idx] += int(rec.prompt_tokens or 0)
+                            comp_buckets[idx] += int(rec.completion_tokens or 0)
+                            op_buckets[idx] += 1
+
+                    peak_val = max(buckets) if buckets else 0
+                    peak_label = _format_hour_window(buckets.index(peak_val)) if peak_val > 0 else "No usage yet"
+                    period_total = sum(buckets)
+                    elapsed_count = elapsed_hours
+                    avg_val = round(period_total / elapsed_count, 1) if elapsed_count > 0 else 0.0
+
+                current_hour_str = _format_hour_12(now_local.hour)
+                session.close()
+                return jsonify({
+                    "status": True,
+                    "data": {
+                        "period": "custom",
+                        "granularity": "hourly",
+                        "period_title": f"{_format_weekday_date(target_day)}, {target_day.year}",
+                        "date_range_label": f"{_format_weekday_date(target_day)}, {target_day.year}",
+                        "timezone": tz_name,
+                        "timezone_abbr": tz_abbr,
+                        "is_incomplete": is_today,
+                        "incomplete_note": f"Today is still accumulating (through {current_hour_str} {tz_abbr})" if is_today else "",
+                        "bucket_count": elapsed_count,
+                        "avg_unit": "hour",
+                        "labels": labels,
+                        "full_labels": full_labels,
+                        "iso_dates": iso_dates,
+                        "is_current_flags": is_current_flags,
+                        "is_future_flags": is_future_flags,
+                        "operations": op_buckets,
+                        "values": buckets,
+                        "prompt_values": prompt_buckets,
+                        "completion_values": comp_buckets,
+                        "peak_label": peak_label,
+                        "peak_value": peak_val,
+                        "period_total": period_total,
+                        "avg": avg_val,
+                    }
+                }), 200
+
+            elif granularity == 'daily':
+                day_dates = [start_d + timedelta(days=i) for i in range(span_days)]
+                is_future_flags = [d > today_date for d in day_dates]
+                is_current_flags = [d == today_date for d in day_dates]
+                includes_today = (start_d <= today_date <= end_d)
+
+                labels = [f"{d.strftime('%b')} {d.day}" for d in day_dates]
+                full_labels = [_format_full_date(d) for d in day_dates]
+                iso_dates = [d.isoformat() for d in day_dates]
+
+                buckets = [None if f else 0 for f in is_future_flags]
+                prompt_buckets = [None if f else 0 for f in is_future_flags]
+                comp_buckets = [None if f else 0 for f in is_future_flags]
+                op_buckets = [None if f else 0 for f in is_future_flags]
+
+                elapsed_indices = [i for i, f in enumerate(is_future_flags) if not f]
+                if elapsed_indices:
+                    start_local = datetime.datetime(start_d.year, start_d.month, start_d.day, 0, 0, 0, tzinfo=target_tz)
+                    last_elapsed_d = day_dates[elapsed_indices[-1]]
+                    end_local = now_local if last_elapsed_d == today_date else datetime.datetime(last_elapsed_d.year, last_elapsed_d.month, last_elapsed_d.day, 23, 59, 59, 999999, tzinfo=target_tz)
+                    start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+                    end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+                    q = session.query(
+                        openai_requests.id,
+                        openai_requests.created_date,
+                        openai_requests.prompt_tokens,
+                        openai_requests.completion_tokens,
+                        openai_requests.total_tokens,
+                    ).filter(
+                        openai_requests.created_date >= start_utc_naive,
+                        openai_requests.created_date <= end_utc_naive,
+                    )
+                    if not is_all:
+                        q = q.filter(openai_requests.institute_id == str(inst_id))
+                    records = _dedupe_token_records(q.all())
+
+                    date_index_map = {day_dates[i]: i for i in elapsed_indices}
+                    for rec in records:
+                        local_dt = _to_local_datetime(rec.created_date, target_tz)
+                        if local_dt:
+                            idx = date_index_map.get(local_dt.date())
+                            if idx is not None:
+                                buckets[idx] += int(rec.total_tokens or 0)
+                                prompt_buckets[idx] += int(rec.prompt_tokens or 0)
+                                comp_buckets[idx] += int(rec.completion_tokens or 0)
+                                op_buckets[idx] += 1
+
+                elapsed_values = [buckets[i] for i in elapsed_indices]
+                peak_val = max(elapsed_values) if elapsed_values else 0
+                if peak_val > 0:
+                    peak_idx = elapsed_indices[elapsed_values.index(peak_val)]
+                    peak_label = _format_weekday_date(day_dates[peak_idx])
+                else:
+                    peak_label = "No usage yet"
+
+                period_total = sum(elapsed_values)
+                elapsed_count = len(elapsed_indices)
+                avg_val = round(period_total / elapsed_count, 1) if elapsed_count > 0 else 0.0
+
+                session.close()
+                return jsonify({
+                    "status": True,
+                    "data": {
+                        "period": "custom",
+                        "granularity": "daily",
+                        "period_title": date_range_label,
+                        "date_range_label": date_range_label,
+                        "timezone": tz_name,
+                        "timezone_abbr": tz_abbr,
+                        "is_incomplete": includes_today,
+                        "incomplete_note": f"Today ({_format_short_date(today_date)}) is still accumulating" if includes_today else "",
+                        "bucket_count": elapsed_count,
+                        "avg_unit": "day",
+                        "labels": labels,
+                        "full_labels": full_labels,
+                        "iso_dates": iso_dates,
+                        "is_current_flags": is_current_flags,
+                        "is_future_flags": is_future_flags,
+                        "operations": op_buckets,
+                        "values": buckets,
+                        "prompt_values": prompt_buckets,
+                        "completion_values": comp_buckets,
+                        "peak_label": peak_label,
+                        "peak_value": peak_val,
+                        "period_total": period_total,
+                        "avg": avg_val,
+                    }
+                }), 200
+
+            elif granularity == 'weekly':
+                chunks = []
+                cur = start_d
+                while cur <= end_d:
+                    c_end = min(cur + timedelta(days=6), end_d)
+                    chunks.append((cur, c_end))
+                    cur = c_end + timedelta(days=1)
+
+                is_future_flags = [cs > today_date for (cs, _) in chunks]
+                is_current_flags = [cs <= today_date <= ce for (cs, ce) in chunks]
+                includes_today = (start_d <= today_date <= end_d)
+
+                labels = [f"{cs.strftime('%b')} {cs.day}" for (cs, _) in chunks]
+                full_labels = [_format_date_range(cs, ce) for (cs, ce) in chunks]
+                iso_dates = [cs.isoformat() for (cs, _) in chunks]
+
+                buckets = [None if f else 0 for f in is_future_flags]
+                prompt_buckets = [None if f else 0 for f in is_future_flags]
+                comp_buckets = [None if f else 0 for f in is_future_flags]
+                op_buckets = [None if f else 0 for f in is_future_flags]
+
+                elapsed_indices = [i for i, f in enumerate(is_future_flags) if not f]
+                if elapsed_indices:
+                    start_local = datetime.datetime(start_d.year, start_d.month, start_d.day, 0, 0, 0, tzinfo=target_tz)
+                    last_cs, last_ce = chunks[elapsed_indices[-1]]
+                    end_d_eff = min(last_ce, today_date)
+                    end_local = now_local if end_d_eff == today_date else datetime.datetime(end_d_eff.year, end_d_eff.month, end_d_eff.day, 23, 59, 59, 999999, tzinfo=target_tz)
+                    start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+                    end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+                    q = session.query(
+                        openai_requests.id,
+                        openai_requests.created_date,
+                        openai_requests.prompt_tokens,
+                        openai_requests.completion_tokens,
+                        openai_requests.total_tokens,
+                    ).filter(
+                        openai_requests.created_date >= start_utc_naive,
+                        openai_requests.created_date <= end_utc_naive,
+                    )
+                    if not is_all:
+                        q = q.filter(openai_requests.institute_id == str(inst_id))
+                    records = _dedupe_token_records(q.all())
+
+                    for rec in records:
+                        local_dt = _to_local_datetime(rec.created_date, target_tz)
+                        if local_dt:
+                            rd = local_dt.date()
+                            for i in elapsed_indices:
+                                cs, ce = chunks[i]
+                                if cs <= rd <= ce:
+                                    buckets[i] += int(rec.total_tokens or 0)
+                                    prompt_buckets[i] += int(rec.prompt_tokens or 0)
+                                    comp_buckets[i] += int(rec.completion_tokens or 0)
+                                    op_buckets[i] += 1
+                                    break
+
+                elapsed_values = [buckets[i] for i in elapsed_indices]
+                peak_val = max(elapsed_values) if elapsed_values else 0
+                if peak_val > 0:
+                    peak_idx = elapsed_indices[elapsed_values.index(peak_val)]
+                    peak_label = full_labels[peak_idx]
+                else:
+                    peak_label = "No usage yet"
+
+                period_total = sum(elapsed_values)
+                elapsed_count = len(elapsed_indices)
+                avg_val = round(period_total / elapsed_count, 1) if elapsed_count > 0 else 0.0
+
+                session.close()
+                return jsonify({
+                    "status": True,
+                    "data": {
+                        "period": "custom",
+                        "granularity": "weekly",
+                        "period_title": date_range_label,
+                        "date_range_label": date_range_label,
+                        "timezone": tz_name,
+                        "timezone_abbr": tz_abbr,
+                        "is_incomplete": includes_today,
+                        "incomplete_note": f"Current week still accumulating ({_format_short_date(today_date)})" if includes_today else "",
+                        "bucket_count": elapsed_count,
+                        "avg_unit": "week",
+                        "labels": labels,
+                        "full_labels": full_labels,
+                        "iso_dates": iso_dates,
+                        "is_current_flags": is_current_flags,
+                        "is_future_flags": is_future_flags,
+                        "operations": op_buckets,
+                        "values": buckets,
+                        "prompt_values": prompt_buckets,
+                        "completion_values": comp_buckets,
+                        "peak_label": peak_label,
+                        "peak_value": peak_val,
+                        "period_total": period_total,
+                        "avg": avg_val,
+                    }
+                }), 200
+
+            else:
+                # Monthly granularity (> 90 days)
+                months = []
+                y_cur, m_cur = start_d.year, start_d.month
+                while (y_cur, m_cur) <= (end_d.year, end_d.month):
+                    months.append((y_cur, m_cur))
+                    if m_cur == 12:
+                        y_cur += 1
+                        m_cur = 1
+                    else:
+                        m_cur += 1
+
+                is_future_flags = [(ym > (today_date.year, today_date.month)) for ym in months]
+                is_current_flags = [(ym == (today_date.year, today_date.month)) for ym in months]
+                includes_today = (start_d <= today_date <= end_d)
+
+                labels = [datetime.date(y, m, 1).strftime("%b '%y") for (y, m) in months]
+                full_labels = [datetime.date(y, m, 1).strftime("%B %Y") for (y, m) in months]
+                iso_dates = [f"{y:04d}-{m:02d}" for (y, m) in months]
+
+                buckets = [None if f else 0 for f in is_future_flags]
+                prompt_buckets = [None if f else 0 for f in is_future_flags]
+                comp_buckets = [None if f else 0 for f in is_future_flags]
+                op_buckets = [None if f else 0 for f in is_future_flags]
+
+                elapsed_indices = [i for i, f in enumerate(is_future_flags) if not f]
+                if elapsed_indices:
+                    start_local = datetime.datetime(start_d.year, start_d.month, start_d.day, 0, 0, 0, tzinfo=target_tz)
+                    end_d_eff = min(end_d, today_date)
+                    end_local = now_local if end_d_eff == today_date else datetime.datetime(end_d_eff.year, end_d_eff.month, end_d_eff.day, 23, 59, 59, 999999, tzinfo=target_tz)
+                    start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+                    end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
+
+                    q = session.query(
+                        openai_requests.id,
+                        openai_requests.created_date,
+                        openai_requests.prompt_tokens,
+                        openai_requests.completion_tokens,
+                        openai_requests.total_tokens,
+                    ).filter(
+                        openai_requests.created_date >= start_utc_naive,
+                        openai_requests.created_date <= end_utc_naive,
+                    )
+                    if not is_all:
+                        q = q.filter(openai_requests.institute_id == str(inst_id))
+                    records = _dedupe_token_records(q.all())
+
+                    ym_index_map = {months[i]: i for i in elapsed_indices}
+                    for rec in records:
+                        local_dt = _to_local_datetime(rec.created_date, target_tz)
+                        if local_dt:
+                            idx = ym_index_map.get((local_dt.year, local_dt.month))
+                            if idx is not None:
+                                buckets[idx] += int(rec.total_tokens or 0)
+                                prompt_buckets[idx] += int(rec.prompt_tokens or 0)
+                                comp_buckets[idx] += int(rec.completion_tokens or 0)
+                                op_buckets[idx] += 1
+
+                elapsed_values = [buckets[i] for i in elapsed_indices]
+                peak_val = max(elapsed_values) if elapsed_values else 0
+                if peak_val > 0:
+                    peak_idx = elapsed_indices[elapsed_values.index(peak_val)]
+                    peak_label = full_labels[peak_idx]
+                else:
+                    peak_label = "No usage yet"
+
+                period_total = sum(elapsed_values)
+                elapsed_count = len(elapsed_indices)
+                avg_val = round(period_total / elapsed_count, 1) if elapsed_count > 0 else 0.0
+
+                session.close()
+                return jsonify({
+                    "status": True,
+                    "data": {
+                        "period": "custom",
+                        "granularity": "monthly",
+                        "period_title": date_range_label,
+                        "date_range_label": date_range_label,
+                        "timezone": tz_name,
+                        "timezone_abbr": tz_abbr,
+                        "is_incomplete": includes_today,
+                        "incomplete_note": f"Current month still accumulating ({_format_short_date(today_date)})" if includes_today else "",
+                        "bucket_count": elapsed_count,
+                        "avg_unit": "month",
+                        "labels": labels,
+                        "full_labels": full_labels,
+                        "iso_dates": iso_dates,
+                        "is_current_flags": is_current_flags,
+                        "is_future_flags": is_future_flags,
+                        "operations": op_buckets,
+                        "values": buckets,
+                        "prompt_values": prompt_buckets,
+                        "completion_values": comp_buckets,
+                        "peak_label": peak_label,
+                        "peak_value": peak_val,
+                        "period_total": period_total,
+                        "avg": avg_val,
+                    }
+                }), 200
 
         else:
             # Default: weekly = Current calendar week (Monday through Sunday)

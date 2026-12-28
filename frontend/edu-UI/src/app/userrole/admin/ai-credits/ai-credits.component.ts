@@ -120,7 +120,8 @@ interface ChartYAxisTick {
 }
 
 interface AnalyticsApiData {
-  period: 'today' | 'weekly' | 'monthly';
+  period: 'today' | 'weekly' | 'monthly' | 'custom';
+  granularity?: 'hourly' | 'daily' | 'weekly' | 'monthly';
   period_title?: string;
   month_label?: string;
   date_range_label?: string;
@@ -132,7 +133,7 @@ interface AnalyticsApiData {
   elapsed_days?: number;
   total_days_in_week?: number;
   days_in_month?: number;
-  avg_unit?: 'hour' | 'day';
+  avg_unit?: 'hour' | 'day' | 'week' | 'month';
   labels: string[];
   full_labels?: string[];
   iso_dates?: string[];
@@ -1172,7 +1173,10 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   }
 
   // Bar Chart state
-  selectedPeriod: 'today' | 'weekly' | 'monthly' = 'weekly';
+  selectedPeriod: 'today' | 'weekly' | 'monthly' | 'custom' = 'weekly';
+  chartGranularity: 'hourly' | 'daily' | 'weekly' | 'monthly' = 'daily';
+  chartStartDate: Date | null = null;
+  chartEndDate: Date | null = null;
   readonly chartViewBoxWidth = 820;
   readonly chartViewBoxHeight = 278;
   readonly chartPlotLeft = 68;
@@ -1192,7 +1196,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   chartIsIncomplete = false;
   chartIncompleteNote = '';
   chartBucketCount = 7;
-  chartAvgUnit: 'hour' | 'day' = 'day';
+  chartAvgUnit: 'hour' | 'day' | 'week' | 'month' = 'day';
   chartLoading = false;
 
   // Active hover tooltip
@@ -2721,59 +2725,131 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     return parts.join('&');
   }
 
+  get chartCustomRangeLabel(): string {
+    if (!this.chartStartDate && !this.chartEndDate) return '';
+    const startStr = this.formatDisplayDate(this.chartStartDate);
+    const endStr = this.formatDisplayDate(this.chartEndDate);
+    if (startStr && endStr) {
+      return startStr === endStr ? startStr : `${startStr} – ${endStr}`;
+    }
+    return startStr || endStr || '';
+  }
+
+  openChartDateRangePicker(): void {
+    const dialogRef = this.dialog.open(DateRangePickerDialogComponent, {
+      panelClass: 'date-range-dialog-panel',
+      data: {
+        startDate: this.chartStartDate,
+        endDate: this.chartEndDate,
+      },
+    });
+    dialogRef.afterClosed().subscribe((res: DateRangeDialogResult | undefined) => {
+      if (res && (res.startDate || res.endDate)) {
+        this.chartStartDate = res.startDate || res.endDate;
+        this.chartEndDate = res.endDate || res.startDate;
+        this.loadAnalytics('custom');
+      }
+    });
+  }
+
   get chartSubtitleText(): string {
     const range = this.chartDateRangeLabel;
+    if (this.selectedPeriod === 'custom') {
+      const granLabel =
+        this.chartGranularity === 'hourly'
+          ? 'Hourly'
+          : this.chartGranularity === 'weekly'
+          ? 'Weekly'
+          : this.chartGranularity === 'monthly'
+          ? 'Monthly'
+          : 'Daily';
+      const tz = this.chartGranularity === 'hourly' && this.chartTimezoneAbbr ? ` (${this.chartTimezoneAbbr})` : '';
+      return range
+        ? `${granLabel} credit consumption · ${range}${tz}`
+        : `${granLabel} credit consumption`;
+    }
     if (this.selectedPeriod === 'today') {
       const tz = this.chartTimezoneAbbr ? ` (${this.chartTimezoneAbbr})` : '';
       return range
-        ? `Hourly token consumption · ${range}${tz}`
-        : 'Hourly token consumption for today';
+        ? `Hourly credit consumption · ${range}${tz}`
+        : 'Hourly credit consumption for today';
     }
     if (this.selectedPeriod === 'monthly') {
       return range
-        ? `Daily token consumption · ${range}`
-        : 'Daily token consumption for this month';
+        ? `Daily credit consumption · ${range}`
+        : 'Daily credit consumption for this month';
     }
     return range
-      ? `Daily token consumption · Mon–Sun · ${range}`
-      : 'Daily token consumption for the current calendar week (Mon–Sun)';
+      ? `Daily credit consumption · Mon–Sun · ${range}`
+      : 'Daily credit consumption for the current calendar week (Mon–Sun)';
   }
 
   get totalMetricLabel(): string {
-    if (this.selectedPeriod === 'today') return 'Total Tokens Today';
-    if (this.selectedPeriod === 'monthly') return 'Total Tokens This Month';
-    return 'Total Tokens (This Week)';
+    if (this.selectedPeriod === 'today') return 'Total Credits Today';
+    if (this.selectedPeriod === 'monthly') return 'Total Credits This Month';
+    if (this.selectedPeriod === 'custom') return 'Total Credits (Selected Range)';
+    return 'Total Credits (This Week)';
   }
 
   get peakMetricLabel(): string {
-    return this.selectedPeriod === 'today' ? 'Peak Usage Hour' : 'Peak Usage Day';
+    if (this.selectedPeriod === 'today' || (this.selectedPeriod === 'custom' && this.chartGranularity === 'hourly')) {
+      return 'Peak Usage Hour';
+    }
+    if (this.selectedPeriod === 'custom' && this.chartGranularity === 'weekly') {
+      return 'Peak Usage Week';
+    }
+    if (this.selectedPeriod === 'custom' && this.chartGranularity === 'monthly') {
+      return 'Peak Usage Month';
+    }
+    return 'Peak Usage Day';
   }
 
   get averageMetricLabel(): string {
-    return this.selectedPeriod === 'today'
-      ? 'Average Tokens Per Hour'
-      : 'Average Tokens Per Day';
+    if (this.selectedPeriod === 'today' || (this.selectedPeriod === 'custom' && this.chartGranularity === 'hourly')) {
+      return 'Average Credits Per Hour';
+    }
+    if (this.selectedPeriod === 'custom' && this.chartGranularity === 'weekly') {
+      return 'Average Credits Per Week';
+    }
+    if (this.selectedPeriod === 'custom' && this.chartGranularity === 'monthly') {
+      return 'Average Credits Per Month';
+    }
+    return 'Average Credits Per Day';
   }
 
   get averageMetricSubtext(): string {
-    if (this.selectedPeriod === 'today') {
+    if (this.selectedPeriod === 'today' || (this.selectedPeriod === 'custom' && this.chartGranularity === 'hourly')) {
       const hrs = this.chartBucketCount || 1;
-      return `tokens / hr (${hrs} elapsed ${hrs === 1 ? 'hr' : 'hrs'})`;
+      return `credits / hr (${hrs} elapsed ${hrs === 1 ? 'hr' : 'hrs'})`;
+    }
+    if (this.selectedPeriod === 'custom' && this.chartGranularity === 'weekly') {
+      const wks = this.chartBucketCount || 1;
+      return `credits / wk (${wks} ${wks === 1 ? 'week' : 'weeks'})`;
+    }
+    if (this.selectedPeriod === 'custom' && this.chartGranularity === 'monthly') {
+      const mos = this.chartBucketCount || 1;
+      return `credits / mo (${mos} ${mos === 1 ? 'month' : 'months'})`;
     }
     if (this.selectedPeriod === 'monthly') {
       const days = this.chartBucketCount || 1;
-      return `tokens / day (${days} ${days === 1 ? 'day' : 'days'} elapsed)`;
+      return `credits / day (${days} ${days === 1 ? 'day' : 'days'} elapsed)`;
     }
     const elapsedDays = this.chartBucketCount || 1;
-    return `tokens / day (${elapsedDays} elapsed ${elapsedDays === 1 ? 'day' : 'days'})`;
+    return `credits / day (${elapsedDays} elapsed ${elapsedDays === 1 ? 'day' : 'days'})`;
   }
 
-  loadAnalytics(period: 'today' | 'weekly' | 'monthly'): void {
+  loadAnalytics(period: 'today' | 'weekly' | 'monthly' | 'custom'): void {
     this.selectedPeriod = period;
     this.hoveredBar = null;
     this.chartLoading = true;
 
     let url = `${API_BASE}/ai-credits/analytics?period=${period}&${this.getClientTimezoneParams()}`;
+    if (period === 'custom') {
+      const s = this.formatIsoDateParam(this.chartStartDate);
+      const e = this.formatIsoDateParam(this.chartEndDate);
+      if (s) url += `&start_date=${encodeURIComponent(s)}`;
+      if (e) url += `&end_date=${encodeURIComponent(e)}`;
+    }
     if (this.isSuperAdmin && this.selectedInstituteId) {
       url += `&institute_id=${encodeURIComponent(this.selectedInstituteId)}`;
     }
@@ -2791,6 +2867,8 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
           this.chartLoading = false;
           if (res && res.status && res.data) {
             const d = res.data;
+            this.chartGranularity =
+              d.granularity || (period === 'today' ? 'hourly' : 'daily');
             this.chartPeakLabel = d.peak_label || 'No usage yet';
             this.chartPeakValue = d.peak_value || 0;
             this.chartPeriodTotal = d.period_total || 0;
@@ -2801,6 +2879,8 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
                 ? 'Today (Hourly)'
                 : period === 'monthly'
                 ? 'This Month'
+                : period === 'custom'
+                ? this.chartCustomRangeLabel || 'Custom Range'
                 : 'This Week');
             this.chartDateRangeLabel = d.date_range_label || '';
             this.chartTimezoneAbbr = d.timezone_abbr || '';
@@ -3351,21 +3431,21 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     const slotWidth = plotWidth / totalSlots;
 
     // Bar width adapts smoothly for 1..31 slots while keeping balanced whitespace
-    const maxBarW = this.selectedPeriod === 'weekly' ? 54 : 38;
+    const maxBarW = this.selectedPeriod === 'weekly' || totalSlots <= 10 ? 54 : 38;
     const minBarW = totalSlots > 24 ? 10 : 14;
     const barGap = totalSlots > 20 ? 5 : totalSlots > 12 ? 8 : 16;
     const barWidth = Math.max(minBarW, Math.min(maxBarW, Math.floor(slotWidth - barGap)));
 
     // Determine X-axis label thinning so labels never collide
     let labelStep = 1;
-    if (this.selectedPeriod === 'today' && totalSlots > 12) {
+    if (totalSlots > 20) {
       labelStep = 2;
-    } else if (this.selectedPeriod === 'monthly' && totalSlots > 25) {
+    } else if (totalSlots > 12) {
       labelStep = 2;
     }
 
     // Show compact value labels on bars only when wide enough to avoid overlap
-    const allowAllValueLabels = this.selectedPeriod === 'weekly';
+    const allowAllValueLabels = this.selectedPeriod === 'weekly' || totalSlots <= 8;
     const allowNonZeroValueLabels = slotWidth >= 34;
 
     this.chartBars = labels.map((label, i) => {
@@ -3476,7 +3556,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   get kpiSubtext(): string {
     switch (this.creditTierStatus) {
-      case 'exhausted': return 'Quota Exhausted (0 tokens)';
+      case 'exhausted': return 'Quota Exhausted (0 credits)';
       case 'critical': return 'Critical Quota (≤ 5,000)';
       case 'low_balance': return 'Quota Running Low (≤ 40,000)';
       default: return 'Healthy Balance (> 40,000)';

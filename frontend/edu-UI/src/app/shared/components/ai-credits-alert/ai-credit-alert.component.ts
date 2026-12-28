@@ -85,7 +85,7 @@ export interface AiCreditEstimationResult {
               <span class="m-val">{{ data.totalStudents || 0 }} students <small>({{ data.totalPages || 0 }} pages)</small></span>
             </div>
             <div class="metric-card">
-              <span class="m-label">Required Tokens (8k/page)</span>
+              <span class="m-label">Required Credits (8k/page)</span>
               <span class="m-val highlight">{{ (data.estimatedTokens || 0) | number }}</span>
             </div>
             <div class="metric-card">
@@ -117,7 +117,7 @@ export interface AiCreditEstimationResult {
           </div>
 
           <p class="reserve-note">
-            🛡️ <strong>Safety Guarantee:</strong> A mandatory <strong>1,000 token reserve</strong> is strictly maintained. Completed student marks are permanently saved. After your credits are recharged, pending students can be resumed without re-evaluating completed ones.
+            🛡️ <strong>Safety Guarantee:</strong> A mandatory <strong>1,000 credit reserve</strong> is strictly maintained. Completed student marks are permanently saved. After your credits are recharged, pending students can be resumed without re-evaluating completed ones.
           </p>
         </div>
 

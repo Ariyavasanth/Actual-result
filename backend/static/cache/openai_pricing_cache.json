@@ -1,0 +1,38 @@
+{
+  "updated_utc": "2026-12-28T10:01:23Z",
+  "source_url": "https://developers.openai.com/api/docs/pricing",
+  "prices": {
+    "chatgpt-docs": [
+      8.0,
+      0.1
+    ],
+    "gpt-image-2.6-sunburst": [
+      4.0,
+      15.0
+    ],
+    "gpt-image-2.6-flare": [
+      4.0,
+      15.0
+    ],
+    "gpt-realtime-2.1": [
+      32.0,
+      64.0
+    ],
+    "gpt-realtime-2.1-mini": [
+      10.0,
+      20.0
+    ],
+    "gpt-audio-1.5": [
+      32.0,
+      64.0
+    ],
+    "gpt-4.1-2025-04-14 deprecated": [
+      1.5,
+      6.0
+    ],
+    "gpt-4.1-mini-2025-04-14 deprecated": [
+      0.4,
+      1.6
+    ]
+  }
+}
