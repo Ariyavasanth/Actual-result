@@ -5218,6 +5218,11 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
         border-radius: 4px;
         pointer-events: none;
         z-index: 5;
+
+        &.comment-red-border {
+          border: 2px solid #ef4444;
+          background: transparent;
+        }
       }
 
       .sheet-page-rendered-image {
@@ -6311,6 +6316,20 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
                 display: flex;
                 gap: 0.5rem;
                 align-items: flex-start;
+
+                &.incomplete-clickable {
+                  cursor: pointer;
+                  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+                  &:hover {
+                    border-color: #f59e0b;
+                  }
+
+                  &.is-active-comment {
+                    border-color: #ef4444;
+                    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.12);
+                  }
+                }
 
                 .ri-left {
                   display: flex;
@@ -9014,6 +9033,10 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
     color: #1e293b;
     min-width: 36px;
     text-align: right;
+
+    &.low {
+      color: #f59e0b;
+    }
   }
 
   .cb-na-badge {

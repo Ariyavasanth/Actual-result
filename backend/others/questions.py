@@ -1466,6 +1466,19 @@ def default_result():
     return result
 
 
+def _build_qa_session_meta(title=None, subject=None, source="ai_generated"):
+    """Build compact JSON metadata stored in openai_requests.session_id for Q&A usage grouping."""
+    try:
+        payload = {
+            "title": str(title or "").strip()[:120],
+            "subject": str(subject or "").strip()[:80],
+            "source": "manual" if str(source or "").strip().lower() == "manual" else "ai_generated",
+        }
+        return json.dumps(payload, ensure_ascii=False)
+    except Exception:
+        return None
+
+
 def create_question_using_llm(request):
     # return default_result(), 200
 
@@ -1690,7 +1703,12 @@ Return strictly valid JSON with no surrounding markdown or conversational text."
             institute_id=target_inst_id,
             user_name=user_id,
             feature_name="AI Question Generation",
-            endpoint="/create-question-using-ai"
+            endpoint="/create-question-using-ai",
+            session_id=_build_qa_session_meta(
+                title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
+                subject=gv("subject_name") or topic or "",
+                source="ai_generated"
+            )
         )
         # with open("debug_response.json", "w") as debug_file:
         #     debug_file.write(response.text)
@@ -1794,7 +1812,12 @@ Task: Expand the answer by adding essential scientific/academic details, underly
                         institute_id=target_inst_id,
                         user_name=user_id,
                         feature_name="AI Question Generation",
-                        endpoint="/create-question-using-ai"
+                        endpoint="/create-question-using-ai",
+                        session_id=_build_qa_session_meta(
+                            title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
+                            subject=gv("subject_name") or topic or "",
+                            source="ai_generated"
+                        )
                     )
                     if expand_res.status_code == 200:
                         new_ans = expand_res.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
@@ -1818,7 +1841,12 @@ Task: Rewrite the model answer more concisely while preserving all essential aca
                         institute_id=target_inst_id,
                         user_name=user_id,
                         feature_name="AI Question Generation",
-                        endpoint="/create-question-using-ai"
+                        endpoint="/create-question-using-ai",
+                        session_id=_build_qa_session_meta(
+                            title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
+                            subject=gv("subject_name") or topic or "",
+                            source="ai_generated"
+                        )
                     )
                     if trim_res.status_code == 200:
                         trimmed = trim_res.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
@@ -1941,7 +1969,12 @@ def fine_tune_questions_using_llm(request):
             institute_id=institute_id,
             user_name=user_id,
             feature_name="AI Fine-Tuning",
-            endpoint="/fine-tune-question"
+            endpoint="/fine-tune-question",
+            session_id=_build_qa_session_meta(
+                title=gv("paper_title") or gv("topic") or "Question Fine-Tuning",
+                subject=gv("subject_name") or "",
+                source=gv("source_type") or "ai_generated"
+            )
         )
         response_json = response.json() if hasattr(response, "json") else {}
 
@@ -2371,7 +2404,12 @@ def scan_paper_structure(request):
             user_name=user_id,
             institute_id=institute_id,
             feature_name="AI Paper Structure Scan",
-            endpoint="/scan-paper-structure"
+            endpoint="/scan-paper-structure",
+            session_id=_build_qa_session_meta(
+                title=form.get("paper_title") or getattr(file_obj, "filename", "") or "Uploaded Paper",
+                subject=form.get("subject_name") or "",
+                source="manual"
+            )
         )
 
         if response.status_code != 200:
@@ -2811,7 +2849,12 @@ def extract_questions_from_paper(request):
             user_name=user_id,
             institute_id=institute_id,
             feature_name="AI Question Extraction",
-            endpoint="/extract-questions-from-paper"
+            endpoint="/extract-questions-from-paper",
+            session_id=_build_qa_session_meta(
+                title=form.get("paper_title") or getattr(file_obj, "filename", "") or "Uploaded Paper",
+                subject=subject_name,
+                source="manual"
+            )
         )
 
         if response.status_code != 200:
@@ -3506,7 +3549,12 @@ def extract_and_map_answer_key(request):
             user_name=user_id,
             institute_id=institute_id,
             feature_name="AI Answer Key Extraction",
-            endpoint="/extract-and-map-answer-key"
+            endpoint="/extract-and-map-answer-key",
+            session_id=_build_qa_session_meta(
+                title=form.get("paper_title") or getattr(file_obj, "filename", "") or "Uploaded Answer Key",
+                subject=subject_name,
+                source="manual"
+            )
         )
 
         if response.status_code != 200:
@@ -3920,7 +3968,12 @@ def generate_paper_answers(request):
             user_name=user_id,
             institute_id=institute_id,
             feature_name="AI Answer Generation",
-            endpoint="/generate-paper-answers"
+            endpoint="/generate-paper-answers",
+            session_id=_build_qa_session_meta(
+                title=body.get("paper_title") or topic or "Generated Paper Answers",
+                subject=subject_name,
+                source=body.get("source_type") or "ai_generated"
+            )
         )
 
         if response.status_code != 200:
@@ -4103,7 +4156,12 @@ Return ONLY valid JSON matching this schema:
             user_name=user_id,
             institute_id=institute_id,
             feature_name="AI Answer Fine-Tuning",
-            endpoint="/fine-tune-paper-answer"
+            endpoint="/fine-tune-paper-answer",
+            session_id=_build_qa_session_meta(
+                title=body.get("paper_title") or body.get("topic") or "Answer Fine-Tuning",
+                subject=body.get("subject_name") or "",
+                source=body.get("source_type") or "ai_generated"
+            )
         )
 
         if response.status_code != 200:

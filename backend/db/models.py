@@ -526,6 +526,7 @@ class ExamReviewComments(Base):
     comment_text = Column(Text, nullable=False) # kept for backwards compatibility
     category = Column(String)      # "missing" | "incorrect" | "incomplete"
     action = Column(String)
+    regions = Column(Text, nullable=True)  # JSON list of {"page": int, "box_2d": [ymin, xmin, ymax, xmax]}
     is_deleted = Column(Integer, default=0)
     created_by = Column(String, ForeignKey('Users.user_id'), default='cac37fab-4de6-4792-969b-96e57e3c910a')
     created_date = Column(DateTime, default=datetime.datetime.utcnow)

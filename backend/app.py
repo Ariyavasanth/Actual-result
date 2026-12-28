@@ -12,7 +12,7 @@ from others.institute import (
     delete_institute, manage_institute, update_institute, update_institute_credits,
     add_or_deduct_institute_credits, get_institute_credit_transactions
 )
-from others.ai_credits import get_ai_credits_summary_api, get_ai_feature_breakdown_api, get_ai_analytics_api, get_all_institutes_overview_api, get_test_ai_usage_api
+from others.ai_credits import get_ai_credits_summary_api, get_ai_feature_breakdown_api, get_ai_analytics_api, get_all_institutes_overview_api, get_test_ai_usage_api, get_qa_ai_usage_api
 from others.users import insert_user, get_user_page_access, get_user_details, get_user_list, get_user_limit, user_bulk_upload, update_user_details, delete_user
 from others.exams import add_exam, autosave_exam_answers, get_active_exam_status, get_exam_details, get_exam_list, launch_exam_details, submit_exam_answers,get_user_exam_details
 from others.examschedule import add_exam_schedule, get_exam_schedule_details, delete_exam_schedule
@@ -396,6 +396,11 @@ def ai_credits_institutes_overview_route():
 @admin_required
 def ai_credits_test_usage_route():
     return get_test_ai_usage_api()
+
+@edu_blueprint.route('/ai-credits/qa-usage', methods=['GET'])
+@admin_required
+def ai_credits_qa_usage_route():
+    return get_qa_ai_usage_api()
 
 # Alias to eliminate legacy 404s
 @edu_blueprint.route('/get-ai-credit-summary', methods=['GET'])

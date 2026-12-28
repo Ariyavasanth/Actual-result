@@ -431,7 +431,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   zoomLevel = 100;
   sheetRotation = 0;
   activeLocatorQuestionId: string | number | null = null;
-  activeAnswerRegion: { page: number; box_2d: [number, number, number, number] } | null = null;
+  activeAnswerRegion: { page: number; box_2d: [number, number, number, number]; isCommentHighlight?: boolean } | null = null;
+  activeReviewCommentKey: string | null = null;
   isOpenedFromReport = false;
 
   // ── PDF.js Canvas State ──
@@ -3719,6 +3720,46 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     });
   }
 
+  getReviewCommentKey(rc: any): string {
+    return String(rc?.comment_id || rc?.issue || rc?.comment_text || '');
+  }
+
+  onReviewCommentClick(rc: any, q: any): void {
+    const key = this.getReviewCommentKey(rc);
+    if (this.activeReviewCommentKey === key && !rc?._editing) {
+      this.activeReviewCommentKey = null;
+      this.activeAnswerRegion = null;
+      return;
+    }
+    this.activeReviewCommentKey = key;
+
+    const targetRegion =
+      (Array.isArray(rc?.regions) && rc.regions.find((r: any) => r?.box_2d?.length === 4)) ||
+      null;
+
+    if (targetRegion) {
+      const pageNum = Number(targetRegion.page || 1);
+      if (this.splitMode === 'eval-expanded') {
+        this.splitMode = 'split';
+        this.cdr.detectChanges();
+      }
+      const idx = this.evaluationPages.findIndex((p) => Number(p.page_number) === pageNum);
+      const targetIdx = idx >= 0 ? idx : (pageNum > 0 && pageNum <= this.evaluationPages.length ? pageNum - 1 : -1);
+      if (targetIdx >= 0) {
+        this.selectSheetPage(targetIdx);
+      }
+      this.activeLocatorQuestionId = q?.question_id ?? null;
+      this.activeAnswerRegion = {
+        page: pageNum,
+        box_2d: targetRegion.box_2d,
+        isCommentHighlight: true,
+      };
+      setTimeout(() => this.focusOnRegion(targetRegion.box_2d), 150);
+    } else {
+      this.activeAnswerRegion = null;
+    }
+  }
+
   getReviewComments(q: any, category: string): any[] {
     return (q.review_comments || []).filter((c: any) => c.category === category && !c.is_deleted);
   }
@@ -5810,6 +5851,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       notify('Please wait until all PDF scans finish.', 'info');
       return;
     }
+    if (this.isBulkEvaluating || this.isUploading) {
+      return;
+    }
     this.evaluateAllMatchedBulk();
   }
 
@@ -5879,6 +5923,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               const partialSegments = validSegments.filter((s) => allowedSet.has(String(s.user_id)));
               this.executeConfirmedSplitEvaluation(partialSegments, Array.from(allowedSet));
             } else {
+              this.isBulkEvaluating = false;
+              this.isUploading = false;
               notify('Evaluation cancelled. No credits consumed.', 'info');
             }
           });
@@ -6020,6 +6066,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       notify('Please wait until answer sheet scanning finishes.', 'info');
       return;
     }
+    if (this.isBulkEvaluating || this.isUploading) {
+      return;
+    }
     // Ensure all matched bulkFiles have their rawFile and matching properties synced to this.students
     for (const bf of this.bulkFiles) {
       if (bf.isMatched && (bf.file || bf.segmentData)) {
@@ -6125,6 +6174,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         identified_count: pendingSplitSegments.length,
         unmatched_count: 0
       };
+      this.isBulkEvaluating = true;
       this.confirmSplitAndEvaluate();
       return;
     }
@@ -6134,6 +6184,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     );
 
     if (pendingUploads.length > 0) {
+      this.isBulkEvaluating = true;
       const studentEstimates = pendingUploads.map((s) => ({
         user_id: s.user_id,
         student_name: s.name,
@@ -6170,6 +6221,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
                 const feasibleUploads = pendingUploads.filter((s) => allowedSet.has(String(s.user_id)));
                 this.executeIndividualBulkEvaluation(feasibleUploads, Array.from(allowedSet));
               } else {
+                this.isBulkEvaluating = false;
+                this.isUploading = false;
                 notify('Bulk evaluation cancelled. No credits consumed.', 'info');
               }
             });

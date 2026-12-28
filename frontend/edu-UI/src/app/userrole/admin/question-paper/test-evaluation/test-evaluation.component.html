@@ -449,7 +449,7 @@
                       <span class="chip-sep">&bull;</span>
                       <span class="chip-student-id">ID {{ seg.roll_no || seg.user_id || '—' }}</span>
                       <span class="chip-sep">&bull;</span>
-                      <span class="chip-student-pages">{{ seg.total_pages }}p</span>
+                      <span class="chip-student-pages">{{ seg.total_pages }} {{ seg.total_pages === 1 ? 'page' : 'pages' }}</span>
                     </button>
                   </div>
                 </div>
@@ -467,10 +467,10 @@
                     Clear All
                   </button>
                   <button type="button" class="btn-split-evaluate-all"
-                    [disabled]="isSplittingPdf || totalMultiPdfReadyCount === 0"
+                    [disabled]="isSplittingPdf || isBulkEvaluating || isUploading || totalMultiPdfReadyCount === 0"
                     (click)="splitAndEvaluateAllBatches()">
-                    <span>Split &amp; Evaluate All ({{ totalMultiPdfReadyCount }})</span>
-                    <mat-icon>arrow_forward</mat-icon>
+                    <span>{{ (isBulkEvaluating || isUploading) ? 'Evaluating...' : 'Split & Evaluate All (' + totalMultiPdfReadyCount + ')' }}</span>
+                    <mat-icon>{{ (isBulkEvaluating || isUploading) ? 'hourglass_top' : 'arrow_forward' }}</mat-icon>
                   </button>
                 </div>
               </div>
@@ -1485,6 +1485,7 @@
               <!-- 3. Answer Region Highlight Overlay -->
               <div class="answer-region-highlight"
                 *ngIf="activeAnswerRegion && isSheetPageActive(activeAnswerRegion.page)"
+                [class.comment-red-border]="activeAnswerRegion.isCommentHighlight"
                 [style.top.%]="activeAnswerRegion.box_2d[0] / 10"
                 [style.left.%]="activeAnswerRegion.box_2d[1] / 10"
                 [style.height.%]="(activeAnswerRegion.box_2d[2] - activeAnswerRegion.box_2d[0]) / 10"
@@ -1856,7 +1857,8 @@
                             <div class="cb-bar-fill" [style.width.%]="row.score"
                               [class.low]="row.score != null && row.score <= (categoryThresholds[row.key] ?? 80)"></div>
                           </div>
-                          <span class="cb-score-text">{{ row.score }}%</span>
+                          <span class="cb-score-text"
+                            [class.low]="row.score != null && row.score <= (categoryThresholds[row.key] ?? 80)">{{ row.score }}%</span>
                         </ng-container>
                         <ng-template #notApplicableTpl>
                           <span class="cb-na-badge">Not Applicable</span>
@@ -1888,7 +1890,10 @@
                         <span class="dot yellow"></span>
                         <h4>Points Incomplete</h4>
                       </div>
-                      <div class="review-item" *ngFor="let rc of getReviewComments(q, 'incomplete'); let rci = index">
+                      <div class="review-item incomplete-clickable"
+                        *ngFor="let rc of getReviewComments(q, 'incomplete'); let rci = index"
+                        [class.is-active-comment]="activeReviewCommentKey === getReviewCommentKey(rc)"
+                        (click)="onReviewCommentClick(rc, q)">
                         <div class="ri-left">
                           <span class="ri-icon incomplete">{{ rci + 1 }}</span>
                         </div>
@@ -1916,10 +1921,11 @@
                               </ng-template>
                             </ng-template>
                           </div>
-                          <div class="comment-edit-form" *ngIf="rc._editing">
+                          <div class="comment-edit-form" *ngIf="rc._editing" (click)="$event.stopPropagation()">
                             <textarea [(ngModel)]="rc._editedText" rows="2" class="edit-comment-input"></textarea>
                           </div>
-                          <div class="comment-actions-links" *ngIf="!isStudentReadOnly">
+                          <div class="comment-actions-links" *ngIf="!isStudentReadOnly && (activeReviewCommentKey === getReviewCommentKey(rc) || rc._editing)"
+                            (click)="$event.stopPropagation()">
                             <a href="javascript:void(0)" class="link-edit" *ngIf="!rc._editing"
                               (click)="startEditComment(rc)">
                               <mat-icon>edit</mat-icon> Edit

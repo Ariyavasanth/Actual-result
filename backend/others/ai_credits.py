@@ -443,7 +443,8 @@ class AICreditManager:
         test_type=None,
         student_id=None,
         attempt_id=None,
-        page_numbers=None
+        page_numbers=None,
+        session_id=None
     ):
         """
         Atomically records token consumption in openai_requests table.
@@ -459,7 +460,8 @@ class AICreditManager:
             test_type=test_type,
             student_id=student_id,
             attempt_id=attempt_id,
-            page_numbers=page_numbers
+            page_numbers=page_numbers,
+            session_id=session_id
         )
 
     @staticmethod
@@ -661,7 +663,8 @@ def record_ai_usage(
     test_type=None,
     student_id=None,
     attempt_id=None,
-    page_numbers=None
+    page_numbers=None,
+    session_id=None
 ):
     """
     Centralized function to log token usage and feature categorization into openai_requests,
@@ -737,6 +740,7 @@ def record_ai_usage(
         insert_record = openai_requests(
             id=response_json.get("id", None),
             endpoint=endpoint,
+            session_id=str(session_id).strip()[:500] if session_id else None,
             model=response_json.get("model", None),
             service_tier=response_json.get("service_tier", None),
             system_fingerprint=response_json.get("system_fingerprint", None),
@@ -3019,4 +3023,258 @@ def estimate_evaluation_credits_api(request_obj=None):
     )
     res = AICreditManager.calculate_evaluation_capacity(inst_id, students)
     return jsonify(res), 200 if res.get("status") else 500
+
+
+def get_qa_ai_usage_api():
+    """
+    GET /edu/api/ai-credits/qa-usage
+    Returns itemized AI credits consumption for Question & Answer creation/extraction,
+    separated by source_type ('manual' | 'ai_generated') and category ('question' | 'answer').
+    """
+    inst_id = resolve_institute_id(request)
+    if not inst_id:
+        return jsonify({"status": False, "statusMessage": "Institute scope is required"}), 400
+
+    source_filter = (request.args.get("source_type") or "all").lower().strip()
+    category_filter = (request.args.get("category") or "all").lower().strip()
+    start_date_str = request.args.get("start_date")
+    end_date_str = request.args.get("end_date")
+    search_term = (request.args.get("search") or "").strip().lower()
+
+    filter_institute_id = (request.args.get("filter_institute_id") or "").strip().lower()
+    subject_filters = {v.strip().lower() for v in (request.args.get("subject") or "").split(",") if v.strip()}
+    feature_filters = {v.strip().lower() for v in (request.args.get("feature") or "").split(",") if v.strip()}
+    created_by_me_flag = str(request.args.get("created_by_me") or "").strip().lower() in ("1", "true", "yes")
+    created_start_date = _parse_iso_date_only(request.args.get("created_start_date"))
+    created_end_date = _parse_iso_date_only(request.args.get("created_end_date"))
+
+    me_ids = set()
+    if created_by_me_flag and hasattr(g, "current_user") and g.current_user:
+        for attr in ("user_id", "user_name", "email", "full_name"):
+            val = getattr(g.current_user, attr, None)
+            if val and str(val).strip():
+                me_ids.add(str(val).strip().lower())
+
+    QA_FEATURE_CATEGORY = {
+        "AI Paper Structure Scan": ("question", "manual"),
+        "AI Question Extraction": ("question", "manual"),
+        "AI Question Generation": ("question", "ai_generated"),
+        "AI Question Fine-Tuning": ("question", "ai_generated"),
+        "AI Answer Key Extraction": ("answer", "manual"),
+        "AI Answer Generation": ("answer", "ai_generated"),
+        "AI Answer Fine-Tuning": ("answer", "ai_generated"),
+    }
+
+    QA_ENDPOINTS = (
+        "/scan-paper-structure",
+        "/extract-questions-from-paper",
+        "/create-question-using-ai",
+        "/fine-tune-question",
+        "/extract-and-map-answer-key",
+        "/generate-paper-answers",
+        "/fine-tune-paper-answer",
+    )
+
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
+
+    try:
+        ensure_openai_requests_columns(session)
+        base_q = session.query(openai_requests)
+        if str(inst_id).lower() != "all":
+            base_q = base_q.filter(openai_requests.institute_id == str(inst_id))
+
+        if start_date_str:
+            try:
+                sd = datetime.datetime.fromisoformat(start_date_str.replace("Z", ""))
+                base_q = base_q.filter(openai_requests.created_date >= sd)
+            except Exception:
+                pass
+
+        if end_date_str:
+            try:
+                ed = datetime.datetime.fromisoformat(end_date_str.replace("Z", ""))
+                base_q = base_q.filter(openai_requests.created_date <= ed)
+            except Exception:
+                pass
+
+        all_records = base_q.order_by(desc(openai_requests.created_date)).all()
+
+        groups = {}
+        available_subjects = set()
+        manual_credits = 0
+        ai_generated_credits = 0
+        question_credits = 0
+        answer_credits = 0
+
+        for r in all_records:
+            ep = str(r.endpoint or "").strip().lower()
+            norm_feat = normalize_feature_name(r.feature_name, endpoint=ep)
+            if norm_feat == "AI Fine-Tuning" or "/fine-tune-question" in ep:
+                display_feat = "AI Question Fine-Tuning"
+            else:
+                display_feat = norm_feat
+
+            if display_feat not in QA_FEATURE_CATEGORY and not any(qep in ep for qep in QA_ENDPOINTS):
+                continue
+            if display_feat not in QA_FEATURE_CATEGORY:
+                continue
+
+            category, default_source = QA_FEATURE_CATEGORY[display_feat]
+
+            # Parse optional session_id JSON metadata if present
+            meta_title = ""
+            meta_subject = ""
+            meta_source = ""
+            raw_sid = str(r.session_id or "").strip()
+            if raw_sid.startswith("{"):
+                try:
+                    parsed_meta = json.loads(raw_sid)
+                    if isinstance(parsed_meta, dict):
+                        meta_title = str(parsed_meta.get("title") or "").strip()
+                        meta_subject = str(parsed_meta.get("subject") or "").strip()
+                        meta_source = str(parsed_meta.get("source") or "").strip().lower()
+                except Exception:
+                    pass
+
+            source_type = meta_source if meta_source in ("manual", "ai_generated") else default_source
+            date_str = r.created_date.strftime("%Y-%m-%d") if r.created_date else "Unknown"
+            user_str = str(r.created_by or "System").strip()
+
+            if not meta_title:
+                meta_title = (
+                    f"Uploaded Paper — {date_str}"
+                    if source_type == "manual"
+                    else f"AI Question Bank — {date_str}"
+                )
+
+            p_tok = int(r.prompt_tokens or 0)
+            c_tok = int(r.completion_tokens or 0)
+            t_tok = int(r.total_tokens or (p_tok + c_tok))
+            cost_usd = calculate_token_cost_usd(p_tok, c_tok)
+
+            if source_type == "manual":
+                manual_credits += t_tok
+            else:
+                ai_generated_credits += t_tok
+
+            if category == "question":
+                question_credits += t_tok
+            else:
+                answer_credits += t_tok
+
+            if meta_subject:
+                available_subjects.add(meta_subject)
+
+            if filter_institute_id and filter_institute_id != "all":
+                if str(r.institute_id or "").strip().lower() != filter_institute_id:
+                    continue
+
+            if created_by_me_flag and me_ids:
+                if user_str.lower() not in me_ids:
+                    continue
+
+            if created_start_date and r.created_date:
+                if r.created_date.date() < created_start_date:
+                    continue
+            if created_end_date and r.created_date:
+                if r.created_date.date() > created_end_date:
+                    continue
+
+            if subject_filters:
+                if meta_subject.lower() not in subject_filters:
+                    continue
+
+            if feature_filters:
+                if display_feat.lower() not in feature_filters:
+                    continue
+
+            if source_filter != "all" and source_type != source_filter:
+                continue
+            if category_filter != "all" and category != category_filter:
+                continue
+
+            if search_term:
+                haystack = f"{meta_title} {meta_subject} {display_feat} {user_str}".lower()
+                if search_term not in haystack:
+                    continue
+
+            group_key = f"{source_type}|{category}|{meta_title.lower()}|{meta_subject.lower()}|{date_str}"
+            if group_key not in groups:
+                groups[group_key] = {
+                    "id": group_key,
+                    "title": meta_title,
+                    "subject": meta_subject,
+                    "source_type": source_type,
+                    "category": category,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "total_cost_usd": 0.0,
+                    "operations_count": 0,
+                    "last_activity": r.created_date.strftime("%Y-%m-%d %H:%M") if r.created_date else "",
+                    "_last_dt": r.created_date,
+                    "features": {},
+                    "expanded": False,
+                }
+
+            grp = groups[group_key]
+            grp["prompt_tokens"] += p_tok
+            grp["completion_tokens"] += c_tok
+            grp["total_tokens"] += t_tok
+            grp["total_cost_usd"] = round(grp["total_cost_usd"] + cost_usd, 6)
+            grp["operations_count"] += 1
+
+            if r.created_date and (not grp["_last_dt"] or r.created_date > grp["_last_dt"]):
+                grp["_last_dt"] = r.created_date
+                grp["last_activity"] = r.created_date.strftime("%Y-%m-%d %H:%M")
+
+            feat_map = grp["features"]
+            if display_feat not in feat_map:
+                feat_map[display_feat] = {
+                    "count": 0,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "credits": 0,
+                    "total_cost_usd": 0.0,
+                }
+            f_entry = feat_map[display_feat]
+            f_entry["count"] += 1
+            f_entry["prompt_tokens"] += p_tok
+            f_entry["completion_tokens"] += c_tok
+            f_entry["credits"] += t_tok
+            f_entry["total_cost_usd"] = round(f_entry["total_cost_usd"] + cost_usd, 6)
+
+        items = sorted(
+            groups.values(),
+            key=lambda x: x.get("_last_dt") or datetime.datetime.min,
+            reverse=True,
+        )
+        for item in items:
+            item.pop("_last_dt", None)
+
+        session.close()
+        return jsonify({
+            "status": True,
+            "data": {
+                "summary": {
+                    "manual_credits": manual_credits,
+                    "ai_generated_credits": ai_generated_credits,
+                    "question_credits": question_credits,
+                    "answer_credits": answer_credits,
+                    "grand_total": manual_credits + ai_generated_credits,
+                },
+                "items": items,
+                "filter_options": {
+                    "subjects": sorted(available_subjects, key=lambda s: s.lower()),
+                },
+            }
+        }), 200
+
+    except Exception as e:
+        session.close()
+        return jsonify({"status": False, "statusMessage": f"Error fetching Q&A AI usage: {str(e)}"}), 500
+
 

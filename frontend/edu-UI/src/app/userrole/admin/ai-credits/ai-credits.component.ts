@@ -245,6 +245,22 @@ export interface TestUsageItem {
   selectedStudentId?: string | null;
 }
 
+export interface QaUsageItem {
+  id: string;
+  title: string;
+  subject: string;
+  source_type: 'manual' | 'ai_generated';
+  category: 'question' | 'answer';
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  total_cost_usd?: number;
+  operations_count: number;
+  last_activity: string;
+  features: { [key: string]: TestFeatureItem };
+  expanded?: boolean;
+}
+
 export interface FilterOptionItem {
   id: string;
   name: string;
@@ -493,6 +509,23 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   testPageSize = 10;
   testPageSizeOptions = [5, 10, 25, 50];
 
+  // Question & Answer Generation AI Usage state
+  qaLoading = false;
+  qaUsageList: QaUsageItem[] = [];
+  qaSourceFilter: 'all' | 'manual' | 'ai_generated' = 'all';
+  qaCategoryFilter: 'all' | 'question' | 'answer' = 'all';
+  qaSearchTerm = '';
+  qaPageIndex = 0;
+  qaPageSize = 10;
+  qaPageSizeOptions = [5, 10, 25, 50];
+  qaSummary = {
+    manual_credits: 0,
+    ai_generated_credits: 0,
+    question_credits: 0,
+    answer_credits: 0,
+    grand_total: 0,
+  };
+
   // Logged-in institute scope & dynamic sector terminology
   loggedInstituteId = '';
   loggedIndustryType = '';
@@ -500,6 +533,55 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   // Anchored Filter Popover state (draft vs. applied so closing without Apply discards changes)
   @ViewChild('filtersBtn') filtersBtn?: ElementRef;
+  @ViewChild('qaFiltersBtn') qaFiltersBtn?: ElementRef;
+  @ViewChild('qaFiltersPanel') qaFiltersPanelTpl!: TemplateRef<any>;
+  qaFiltersOverlayRef: OverlayRef | null = null;
+
+  qaAvailableSubjects: string[] = [];
+  qaFeatureOptions: string[] = [
+    'AI Paper Structure Scan',
+    'AI Question Extraction',
+    'AI Question Generation',
+    'AI Question Fine-Tuning',
+    'AI Answer Key Extraction',
+    'AI Answer Generation',
+    'AI Answer Fine-Tuning',
+  ];
+  qaInstFilterSearch = '';
+  qaSubjectFilterSearch = '';
+  qaFeatureFilterSearch = '';
+
+  qaDraftFilters: {
+    institute_id: string;
+    subjects: string[];
+    features: string[];
+    start_date: string;
+    end_date: string;
+    created_by_me: boolean;
+  } = {
+    institute_id: '',
+    subjects: [],
+    features: [],
+    start_date: '',
+    end_date: '',
+    created_by_me: false,
+  };
+
+  qaAppliedFilters: {
+    institute_id: string;
+    subjects: string[];
+    features: string[];
+    start_date: string;
+    end_date: string;
+    created_by_me: boolean;
+  } = {
+    institute_id: '',
+    subjects: [],
+    features: [],
+    start_date: '',
+    end_date: '',
+    created_by_me: false,
+  };
   @ViewChild('filtersPanel') filtersPanelTpl!: TemplateRef<any>;
   filtersOverlayRef: OverlayRef | null = null;
   private currentUserIdentifiers = new Set<string>();
@@ -1155,6 +1237,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     this.loadAnalytics(this.selectedPeriod);
     this.loadFilterMasterData();
     this.loadTestUsageData();
+    this.loadQaUsageData();
   }
 
   private applyInstituteTestModes(allowOnline?: boolean | null, allowPaper?: boolean | null): void {
@@ -2963,6 +3046,297 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     if (!test.studentsExpanded) {
       test.selectedStudentId = null;
     }
+  }
+
+  get paginatedQaItems(): QaUsageItem[] {
+    const start = this.qaPageIndex * this.qaPageSize;
+    return this.qaUsageList.slice(start, start + this.qaPageSize);
+  }
+
+  onQaPageChange(event: PageEvent): void {
+    this.qaPageIndex = event.pageIndex;
+    this.qaPageSize = event.pageSize;
+  }
+
+  onQaSourceTabChange(source: 'all' | 'manual' | 'ai_generated'): void {
+    this.qaSourceFilter = source;
+    this.qaPageIndex = 0;
+    this.loadQaUsageData();
+  }
+
+  onQaCategoryTabChange(category: 'all' | 'question' | 'answer'): void {
+    this.qaCategoryFilter = category;
+    this.qaPageIndex = 0;
+    this.loadQaUsageData();
+  }
+
+  toggleQaExpand(item: QaUsageItem): void {
+    item.expanded = !item.expanded;
+  }
+
+  getQaTotalCostUsd(item: QaUsageItem): number {
+    if (item.total_cost_usd !== undefined && item.total_cost_usd !== null) {
+      return item.total_cost_usd;
+    }
+    return this.calculateInputCostUsd(item.prompt_tokens) + this.calculateOutputCostUsd(item.completion_tokens);
+  }
+
+  getQaFeatureKeys(item: QaUsageItem): string[] {
+    const map = item.features || {};
+    const keys = Object.keys(map);
+    const questionOrder = [
+      'AI Paper Structure Scan',
+      'AI Question Extraction',
+      'AI Question Generation',
+      'AI Question Fine-Tuning',
+    ];
+    const answerOrder = [
+      'AI Answer Key Extraction',
+      'AI Answer Generation',
+      'AI Answer Fine-Tuning',
+    ];
+    const allowedOrder = item.category === 'answer' ? answerOrder : questionOrder;
+    const filtered = keys.filter((k) => allowedOrder.includes(k));
+    return filtered.sort((a, b) => allowedOrder.indexOf(a) - allowedOrder.indexOf(b));
+  }
+
+  get qaActiveFilterCount(): number {
+    let count = 0;
+    if (this.isSuperAdmin && this.qaAppliedFilters.institute_id) count++;
+    if (this.qaAppliedFilters.subjects.length > 0) count++;
+    if (this.qaAppliedFilters.features.length > 0) count++;
+    if (this.qaAppliedFilters.start_date || this.qaAppliedFilters.end_date) count++;
+    if (this.qaAppliedFilters.created_by_me) count++;
+    return count;
+  }
+
+  get qaAppliedFilterChips(): { key: string; label: string }[] {
+    const chips: { key: string; label: string }[] = [];
+    if (this.isSuperAdmin && this.qaAppliedFilters.institute_id) {
+      const inst = this.institutesList.find((i) => i.institute_id === this.qaAppliedFilters.institute_id);
+      chips.push({ key: 'institute_id', label: `Institute: ${inst?.name || this.qaAppliedFilters.institute_id}` });
+    }
+    if (this.qaAppliedFilters.subjects.length > 0) {
+      chips.push({ key: 'subjects', label: `Subject: ${this.qaAppliedFilters.subjects.join(', ')}` });
+    }
+    if (this.qaAppliedFilters.features.length > 0) {
+      chips.push({ key: 'features', label: `Operation: ${this.qaAppliedFilters.features.join(', ')}` });
+    }
+    if (this.qaAppliedFilters.start_date || this.qaAppliedFilters.end_date) {
+      const s = this.qaAppliedFilters.start_date || '…';
+      const e = this.qaAppliedFilters.end_date || '…';
+      chips.push({ key: 'date_range', label: `Date: ${s} to ${e}` });
+    }
+    if (this.qaAppliedFilters.created_by_me) {
+      chips.push({ key: 'created_by_me', label: 'Created by me' });
+    }
+    return chips;
+  }
+
+  get filteredQaInstitutesForDraft(): InstituteOption[] {
+    const q = this.qaInstFilterSearch.trim().toLowerCase();
+    if (!q) return this.institutesList;
+    return this.institutesList.filter((i) => (i.name || '').toLowerCase().includes(q));
+  }
+
+  get filteredQaSubjectsForDraft(): string[] {
+    const q = this.qaSubjectFilterSearch.trim().toLowerCase();
+    if (!q) return this.qaAvailableSubjects;
+    return this.qaAvailableSubjects.filter((s) => s.toLowerCase().includes(q));
+  }
+
+  get filteredQaFeaturesForDraft(): string[] {
+    const q = this.qaFeatureFilterSearch.trim().toLowerCase();
+    if (!q) return this.qaFeatureOptions;
+    return this.qaFeatureOptions.filter((f) => f.toLowerCase().includes(q));
+  }
+
+  openQaFiltersOverlay(): void {
+    if (!this.qaFiltersBtn) return;
+    if (this.qaFiltersOverlayRef) {
+      this.closeQaFiltersOverlay();
+      return;
+    }
+    this.closeFiltersOverlay();
+    this.closeInstFiltersOverlay();
+
+    this.qaDraftFilters = {
+      institute_id: this.qaAppliedFilters.institute_id,
+      subjects: [...this.qaAppliedFilters.subjects],
+      features: [...this.qaAppliedFilters.features],
+      start_date: this.qaAppliedFilters.start_date || '',
+      end_date: this.qaAppliedFilters.end_date || '',
+      created_by_me: this.qaAppliedFilters.created_by_me,
+    };
+    this.qaInstFilterSearch = '';
+    this.qaSubjectFilterSearch = '';
+    this.qaFeatureFilterSearch = '';
+
+    const targetEl =
+      this.qaFiltersBtn?.nativeElement ||
+      (this.qaFiltersBtn as any)?._elementRef?.nativeElement ||
+      this.qaFiltersBtn;
+
+    const positionStrategy = this.overlay
+      .position()
+      .flexibleConnectedTo(targetEl)
+      .withPositions([
+        { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
+        { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
+      ])
+      .withPush(true);
+
+    this.qaFiltersOverlayRef = this.overlay.create({
+      positionStrategy,
+      hasBackdrop: true,
+      backdropClass: 'cdk-overlay-transparent-backdrop',
+      scrollStrategy: this.overlay.scrollStrategies.reposition(),
+    });
+
+    this.qaFiltersOverlayRef.backdropClick().subscribe(() => this.closeQaFiltersOverlay());
+    this.qaFiltersOverlayRef.keydownEvents().subscribe((ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') this.closeQaFiltersOverlay();
+    });
+
+    const portal = new TemplatePortal(this.qaFiltersPanelTpl, this.vcr);
+    this.qaFiltersOverlayRef.attach(portal);
+  }
+
+  closeQaFiltersOverlay(): void {
+    if (this.qaFiltersOverlayRef) {
+      try {
+        this.qaFiltersOverlayRef.dispose();
+      } catch (_) {}
+      this.qaFiltersOverlayRef = null;
+    }
+  }
+
+  applyQaFilters(): void {
+    this.qaAppliedFilters = {
+      institute_id: this.qaDraftFilters.institute_id,
+      subjects: [...this.qaDraftFilters.subjects],
+      features: [...this.qaDraftFilters.features],
+      start_date: this.qaDraftFilters.start_date || '',
+      end_date: this.qaDraftFilters.end_date || '',
+      created_by_me: this.qaDraftFilters.created_by_me,
+    };
+    this.closeQaFiltersOverlay();
+    this.loadQaUsageData();
+  }
+
+  resetQaFilters(): void {
+    this.qaDraftFilters = {
+      institute_id: '',
+      subjects: [],
+      features: [],
+      start_date: '',
+      end_date: '',
+      created_by_me: false,
+    };
+    this.qaAppliedFilters = {
+      institute_id: '',
+      subjects: [],
+      features: [],
+      start_date: '',
+      end_date: '',
+      created_by_me: false,
+    };
+    this.closeQaFiltersOverlay();
+    this.loadQaUsageData();
+  }
+
+  removeQaAppliedFilter(key: string): void {
+    if (key === 'institute_id') this.qaAppliedFilters.institute_id = '';
+    if (key === 'subjects') this.qaAppliedFilters.subjects = [];
+    if (key === 'features') this.qaAppliedFilters.features = [];
+    if (key === 'date_range') {
+      this.qaAppliedFilters.start_date = '';
+      this.qaAppliedFilters.end_date = '';
+    }
+    if (key === 'created_by_me') this.qaAppliedFilters.created_by_me = false;
+    this.loadQaUsageData();
+  }
+
+  loadQaUsageData(): void {
+    this.qaLoading = true;
+    const params: string[] = [
+      `source_type=${encodeURIComponent(this.qaSourceFilter)}`,
+      `category=${encodeURIComponent(this.qaCategoryFilter)}`,
+    ];
+    if (this.isSuperAdmin && this.selectedInstituteId) {
+      params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
+    }
+    if (this.isSuperAdmin && this.qaAppliedFilters.institute_id) {
+      params.push(`filter_institute_id=${encodeURIComponent(this.qaAppliedFilters.institute_id)}`);
+    }
+    if (this.qaAppliedFilters.subjects.length > 0) {
+      params.push(`subject=${encodeURIComponent(this.qaAppliedFilters.subjects.join(','))}`);
+    }
+    if (this.qaAppliedFilters.features.length > 0) {
+      params.push(`feature=${encodeURIComponent(this.qaAppliedFilters.features.join(','))}`);
+    }
+    if (this.qaAppliedFilters.created_by_me) {
+      params.push(`created_by_me=true`);
+    }
+    if (this.qaAppliedFilters.start_date) {
+      params.push(`created_start_date=${encodeURIComponent(this.qaAppliedFilters.start_date)}`);
+    }
+    if (this.qaAppliedFilters.end_date) {
+      params.push(`created_end_date=${encodeURIComponent(this.qaAppliedFilters.end_date)}`);
+    }
+    if (this.qaSearchTerm.trim()) {
+      params.push(`search=${encodeURIComponent(this.qaSearchTerm.trim())}`);
+    }
+    const gStart = this.formatIsoDateParam(this.globalStartDate);
+    if (gStart) {
+      params.push(`start_date=${encodeURIComponent(gStart)}`);
+    }
+    const gEnd = this.formatIsoDateParam(this.globalEndDate);
+    if (gEnd) {
+      params.push(`end_date=${encodeURIComponent(gEnd)}`);
+    }
+
+    const url = `${API_BASE}/ai-credits/qa-usage?${params.join('&')}`;
+    this.http
+      .get<{
+        status: boolean;
+        data: {
+          summary: {
+            manual_credits: number;
+            ai_generated_credits: number;
+            question_credits: number;
+            answer_credits: number;
+            grand_total: number;
+          };
+          items: QaUsageItem[];
+          filter_options?: {
+            subjects: string[];
+          };
+        };
+      }>(url)
+      .subscribe({
+        next: (res) => {
+          if (res?.status && res.data) {
+            this.qaSummary = res.data.summary || {
+              manual_credits: 0,
+              ai_generated_credits: 0,
+              question_credits: 0,
+              answer_credits: 0,
+              grand_total: 0,
+            };
+            this.qaUsageList = res.data.items || [];
+            if (res.data.filter_options?.subjects) {
+              this.qaAvailableSubjects = res.data.filter_options.subjects;
+            }
+            this.qaPageIndex = 0;
+          }
+          this.qaLoading = false;
+        },
+        error: () => {
+          this.qaUsageList = [];
+          this.qaLoading = false;
+        },
+      });
   }
 
   selectStudentForPageBreakdown(test: TestUsageItem, student: TestStudentUsageItem): void {

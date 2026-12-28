@@ -997,6 +997,240 @@
     </div>
   </div>
 
+  <!-- SECTION 6: Question & Answer Generation AI Usage -->
+  <div class="section-card test-usage-card">
+    <div class="card-header-clean">
+      <div class="card-title-group">
+        <mat-icon class="section-icon">auto_awesome</mat-icon>
+        <div>
+          <h3>Question &amp; Answer Generation AI Usage</h3>
+          <p class="chart-subtitle">
+            Track AI credits consumed for manually uploaded papers and AI-generated questions &amp; answers
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filters & Controls Bar -->
+    <div class="test-controls-bar">
+      <!-- Source Type Tabs: All / Manually Uploaded / AI Generated -->
+      <div class="type-filter-group">
+        <button
+          type="button"
+          class="test-filter-btn"
+          [class.active]="qaSourceFilter === 'all'"
+          (click)="onQaSourceTabChange('all')"
+        >
+          All Sources
+        </button>
+        <button
+          type="button"
+          class="test-filter-btn"
+          [class.active]="qaSourceFilter === 'manual'"
+          (click)="onQaSourceTabChange('manual')"
+        >
+          📄 Manually Uploaded
+        </button>
+        <button
+          type="button"
+          class="test-filter-btn"
+          [class.active]="qaSourceFilter === 'ai_generated'"
+          (click)="onQaSourceTabChange('ai_generated')"
+        >
+          ✨ AI Generated
+        </button>
+      </div>
+
+      <!-- Category Tabs + Search -->
+      <div class="test-search-filter-row">
+        <div class="type-filter-group">
+          <button
+            type="button"
+            class="test-filter-btn"
+            [class.active]="qaCategoryFilter === 'all'"
+            (click)="onQaCategoryTabChange('all')"
+          >
+            All (Q &amp; A)
+          </button>
+          <button
+            type="button"
+            class="test-filter-btn"
+            [class.active]="qaCategoryFilter === 'question'"
+            (click)="onQaCategoryTabChange('question')"
+          >
+            Question
+          </button>
+          <button
+            type="button"
+            class="test-filter-btn"
+            [class.active]="qaCategoryFilter === 'answer'"
+            (click)="onQaCategoryTabChange('answer')"
+          >
+            Answer
+          </button>
+        </div>
+
+        <div class="test-search-box">
+          <mat-icon class="search-box-icon">search</mat-icon>
+          <input
+            type="text"
+            placeholder="Search paper name, subject, or feature..."
+            [(ngModel)]="qaSearchTerm"
+            (input)="loadQaUsageData()"
+          />
+        </div>
+
+        <button
+          #qaFiltersBtn
+          type="button"
+          class="open-filter-btn"
+          [class.has-active-filters]="qaActiveFilterCount > 0"
+          (click)="$event.stopPropagation(); openQaFiltersOverlay()"
+        >
+          <mat-icon>tune</mat-icon>
+          <span>Filter</span>
+          <span class="filter-count-badge" *ngIf="qaActiveFilterCount > 0">{{ qaActiveFilterCount }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Applied Q&A Filters Bar -->
+    <div class="applied-filters-bar" *ngIf="qaAppliedFilterChips.length > 0">
+      <span class="applied-filters-label">APPLIED FILTERS</span>
+      <span class="applied-filter-chip" *ngFor="let chip of qaAppliedFilterChips">
+        <span>{{ chip.label }}</span>
+        <button
+          type="button"
+          class="chip-remove-btn"
+          (click)="removeQaAppliedFilter(chip.key)"
+          aria-label="Remove filter"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </span>
+      <button type="button" class="clear-all-filters-btn" (click)="resetQaFilters()">
+        Clear all
+      </button>
+    </div>
+
+    <!-- Q&A Table -->
+    <div class="table-responsive">
+      <table class="ai-table test-data-table">
+        <thead>
+          <tr>
+            <th>Test Name &amp; Subject</th>
+            <th>Type</th>
+            <th>Category</th>
+            <th>Tokens (In / Out / Total)</th>
+            <th>Token Cost</th>
+            <th>Calls</th>
+            <th>Last Activity</th>
+            <th class="text-center">Detailed Breakdown</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let qa of paginatedQaItems">
+            <tr class="test-row-item" [class.expanded-highlight]="qa.expanded" (click)="toggleQaExpand(qa)">
+              <td class="test-title-cell">
+                <strong>{{ qa.title }}</strong>
+                <span class="sub-label-text" *ngIf="qa.subject">{{ qa.subject }}</span>
+              </td>
+              <td>
+                <span
+                  class="test-badge"
+                  [class.badge-manual]="qa.source_type === 'manual'"
+                  [class.badge-ai-gen]="qa.source_type === 'ai_generated'"
+                >
+                  {{ qa.source_type === 'manual' ? 'Manually Uploaded' : 'AI Generated' }}
+                </span>
+              </td>
+              <td>
+                <span
+                  class="test-badge"
+                  [class.badge-question]="qa.category === 'question'"
+                  [class.badge-answer]="qa.category === 'answer'"
+                >
+                  {{ qa.category === 'question' ? 'Question' : 'Answer' }}
+                </span>
+              </td>
+              <td class="tokens-split-cell">
+                <span class="tok-in">In: {{ qa.prompt_tokens | number }}</span>
+                <span class="tok-out">Out: {{ qa.completion_tokens | number }}</span>
+                <span class="tok-total">Total: {{ ((qa.prompt_tokens || 0) + (qa.completion_tokens || 0)) | number }}</span>
+              </td>
+              <td class="credits-bold-cell cost-usd-cell">
+                ${{ getQaTotalCostUsd(qa) | number:'1.4-4' }}
+              </td>
+              <td>{{ qa.operations_count }} calls</td>
+              <td class="small-muted">{{ qa.last_activity || '—' }}</td>
+              <td class="text-center">
+                <button
+                  *ngIf="qa.operations_count > 0; else noQaBreakdownLbl"
+                  mat-stroked-button
+                  class="breakdown-toggle-btn"
+                  (click)="$event.stopPropagation(); toggleQaExpand(qa)"
+                >
+                  {{ qa.expanded ? 'Hide Breakdown' : 'View Breakdown' }}
+                  <mat-icon iconPositionEnd>{{ qa.expanded ? 'expand_less' : 'expand_more' }}</mat-icon>
+                </button>
+                <ng-template #noQaBreakdownLbl>
+                  <span class="small-muted">No AI usage yet</span>
+                </ng-template>
+              </td>
+            </tr>
+
+            <!-- Expanded Details Sub-Row -->
+            <tr *ngIf="qa.expanded && qa.operations_count > 0" class="expandable-detail-row">
+              <td colspan="8">
+                <div class="expanded-detail-box">
+                  <div class="detail-box-header">
+                    <mat-icon>insights</mat-icon>
+                    <h4>AI Operation Breakdown for: {{ qa.title }} ({{ qa.category === 'question' ? 'Question' : 'Answer' }})</h4>
+                  </div>
+
+                  <div class="detail-features-grid">
+                    <div class="feature-detail-tile" *ngFor="let fKey of getQaFeatureKeys(qa)">
+                      <div class="tile-header">
+                        <span class="tile-name">{{ fKey }}</span>
+                        <span class="tile-calls">{{ (qa.features[fKey]?.count || 0) | number }} calls</span>
+                      </div>
+                      <div class="tile-credits">
+                        ${{ getFeatureCostUsd(qa.features[fKey]) | number:'1.4-4' }} <small>USD</small>
+                      </div>
+                      <div class="tile-tokens">
+                        In: {{ (qa.features[fKey]?.prompt_tokens || 0) | number }} | Out: {{ (qa.features[fKey]?.completion_tokens || 0) | number }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="!qaLoading && qaUsageList.length === 0">
+            <td colspan="8" class="empty-test-state">
+              <mat-icon>inbox</mat-icon>
+              <p>No Question &amp; Answer AI usage recorded for the selected filters.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Paginator -->
+      <mat-paginator
+        *ngIf="qaUsageList.length > qaPageSizeOptions[0]"
+        [length]="qaUsageList.length"
+        [pageIndex]="qaPageIndex"
+        [pageSize]="qaPageSize"
+        [pageSizeOptions]="qaPageSizeOptions"
+        (page)="onQaPageChange($event)"
+        showFirstLastButtons
+        class="custom-paginator"
+        aria-label="Select Q&A usage page"
+      ></mat-paginator>
+    </div>
+  </div>
+
   <!-- Anchored Filter Popover (rendered into CDK Overlay below Filter button) -->
   <ng-template #filtersPanel>
     <div class="filters-panel view-questions-filters-panel ai-credits-filters-panel" (click)="$event.stopPropagation()">
@@ -1491,6 +1725,129 @@
           <mat-icon>refresh</mat-icon> Reset
         </button>
         <button mat-flat-button type="button" (click)="applyFilters()" class="filter-apply-btn">
+          <mat-icon>check</mat-icon> Apply
+        </button>
+      </div>
+    </div>
+  </ng-template>
+
+  <!-- Anchored Q&A Filter Popover (rendered into CDK Overlay below Q&A Filter button) -->
+  <ng-template #qaFiltersPanel>
+    <div class="filters-panel view-questions-filters-panel ai-credits-filters-panel" (click)="$event.stopPropagation()">
+      <div class="filters-panel-header">
+        <h4><mat-icon>tune</mat-icon> Q&amp;A Filters</h4>
+      </div>
+
+      <div class="filter-block filter-grid">
+        <!-- Super Admin Only: Institute -->
+        <div class="filter-col-full" *ngIf="isSuperAdmin">
+          <mat-form-field appearance="outline" class="filter-item">
+            <mat-label>Institute</mat-label>
+            <mat-select [(ngModel)]="qaDraftFilters.institute_id" placeholder="All Institutes">
+              <div class="select-search-option" (click)="$event.stopPropagation()">
+                <input
+                  type="text"
+                  class="select-search-input"
+                  placeholder="Search institute..."
+                  [(ngModel)]="qaInstFilterSearch"
+                  [ngModelOptions]="{ standalone: true }"
+                  (click)="$event.stopPropagation()"
+                  (keydown)="stopFilterSearchEvent($event)"
+                  (keyup)="stopFilterSearchEvent($event)"
+                  (input)="onDropdownSearchInput($event)"
+                />
+              </div>
+              <mat-option value="">All Institutes</mat-option>
+              <mat-option *ngFor="let inst of filteredQaInstitutesForDraft" [value]="inst.institute_id">
+                {{ inst.name }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <!-- Subject -->
+        <div class="filter-col-full">
+          <mat-form-field appearance="outline" class="filter-item">
+            <mat-label>Subject</mat-label>
+            <mat-select [(ngModel)]="qaDraftFilters.subjects" multiple placeholder="All Subjects">
+              <div class="select-search-option" (click)="$event.stopPropagation()">
+                <input
+                  type="text"
+                  class="select-search-input"
+                  placeholder="Search subject..."
+                  [(ngModel)]="qaSubjectFilterSearch"
+                  [ngModelOptions]="{ standalone: true }"
+                  (click)="$event.stopPropagation()"
+                  (keydown)="stopFilterSearchEvent($event)"
+                  (keyup)="stopFilterSearchEvent($event)"
+                  (input)="onDropdownSearchInput($event)"
+                />
+              </div>
+              <mat-option *ngIf="filteredQaSubjectsForDraft.length === 0" disabled>No subjects found</mat-option>
+              <mat-option *ngFor="let subj of filteredQaSubjectsForDraft" [value]="subj">
+                {{ subj }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <!-- AI Operation / Feature -->
+        <div class="filter-col-full">
+          <mat-form-field appearance="outline" class="filter-item">
+            <mat-label>AI Operation</mat-label>
+            <mat-select [(ngModel)]="qaDraftFilters.features" multiple placeholder="All Operations">
+              <div class="select-search-option" (click)="$event.stopPropagation()">
+                <input
+                  type="text"
+                  class="select-search-input"
+                  placeholder="Search operation..."
+                  [(ngModel)]="qaFeatureFilterSearch"
+                  [ngModelOptions]="{ standalone: true }"
+                  (click)="$event.stopPropagation()"
+                  (keydown)="stopFilterSearchEvent($event)"
+                  (keyup)="stopFilterSearchEvent($event)"
+                  (input)="onDropdownSearchInput($event)"
+                />
+              </div>
+              <mat-option *ngFor="let feat of filteredQaFeaturesForDraft" [value]="feat">
+                {{ feat }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <!-- Date Range (Start / End) -->
+        <div class="filter-col-full filter-row-two-col">
+          <div class="filter-field-wrap">
+            <mat-form-field appearance="outline" class="filter-item">
+              <mat-label>From Date</mat-label>
+              <input matInput type="date" [(ngModel)]="qaDraftFilters.start_date" />
+            </mat-form-field>
+          </div>
+          <div class="filter-field-wrap">
+            <mat-form-field appearance="outline" class="filter-item">
+              <mat-label>To Date</mat-label>
+              <input matInput type="date" [(ngModel)]="qaDraftFilters.end_date" />
+            </mat-form-field>
+          </div>
+        </div>
+      </div>
+
+      <!-- Created by me Checkbox -->
+      <div class="filter-checks">
+        <div class="checkbox-item">
+          <mat-checkbox [(ngModel)]="qaDraftFilters.created_by_me" color="primary">
+            Created by me
+          </mat-checkbox>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="filter-actions">
+        <button mat-flat-button type="button" (click)="resetQaFilters()" class="filter-reset-btn">
+          <mat-icon>refresh</mat-icon> Reset
+        </button>
+        <button mat-flat-button type="button" (click)="applyQaFilters()" class="filter-apply-btn">
           <mat-icon>check</mat-icon> Apply
         </button>
       </div>

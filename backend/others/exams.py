@@ -5112,6 +5112,16 @@ def get_student_evaluation_details(request, current_user=None):
         # 3. Bulk Review Comments
         rc_by_qid = {}
         if attempt and att_id_str:
+            try:
+                session.execute(text("IF COL_LENGTH('ExamReviewComments', 'regions') IS NULL ALTER TABLE ExamReviewComments ADD regions NVARCHAR(MAX) NULL"))
+                session.commit()
+            except Exception:
+                session.rollback()
+                try:
+                    session.execute(text("ALTER TABLE ExamReviewComments ADD COLUMN regions TEXT"))
+                    session.commit()
+                except Exception:
+                    session.rollback()
             all_rc = (
                 session.query(ExamReviewComments)
                 .filter(
@@ -5231,6 +5241,16 @@ def get_student_evaluation_details(request, current_user=None):
                         rc_topic = sub[0].strip("() \t\n\r")
                         rc_issue = sub[1].strip()
 
+                rc_regions = []
+                raw_reg = getattr(rc, "regions", None)
+                if raw_reg:
+                    try:
+                        parsed_reg = json.loads(raw_reg) if isinstance(raw_reg, str) else raw_reg
+                        if isinstance(parsed_reg, list):
+                            rc_regions = parsed_reg
+                    except Exception:
+                        rc_regions = []
+
                 review_comments.append(
                     {
                         "comment_id": str(rc.comment_id),
@@ -5241,6 +5261,7 @@ def get_student_evaluation_details(request, current_user=None):
                         "statement": rc_statement,
                         "category": rc.category or "missing",
                         "action": rc.action,
+                        "regions": rc_regions,
                         "updated_by": rc.updated_by or rc.created_by,
                         "updated_date": (
                             rc.updated_date.isoformat()
@@ -6743,6 +6764,23 @@ def process_single_student_answer_sheet(
                                         continue
                                     comment_text = f"({top}): {iss} {lbl}: {stmt}" if top and iss and stmt else (f"{top}: {iss}" if top and not stmt else (f"{iss} {lbl}: {stmt}" if stmt and iss else (iss or stmt or top)))
                                     comment_text = comment_text[:255]
+                                    raw_regions = item.get("regions")
+                                    regions_json = None
+                                    if isinstance(raw_regions, list) and raw_regions:
+                                        try:
+                                            regions_json = json.dumps(raw_regions)
+                                        except Exception:
+                                            regions_json = None
+                                    try:
+                                        q_session.execute(text("IF COL_LENGTH('ExamReviewComments', 'regions') IS NULL ALTER TABLE ExamReviewComments ADD regions NVARCHAR(MAX) NULL"))
+                                        q_session.commit()
+                                    except Exception:
+                                        q_session.rollback()
+                                        try:
+                                            q_session.execute(text("ALTER TABLE ExamReviewComments ADD COLUMN regions TEXT"))
+                                            q_session.commit()
+                                        except Exception:
+                                            q_session.rollback()
                                     rc = ExamReviewComments(
                                         comment_id=str(uuid.uuid4()),
                                         attempt_id=str(attempt_id),
@@ -6753,6 +6791,7 @@ def process_single_student_answer_sheet(
                                         statement=stmt,
                                         comment_text=comment_text,
                                         category=cat,
+                                        regions=regions_json,
                                         reviewer_id=None,
                                     )
                                     q_session.add(rc)

@@ -98,6 +98,7 @@ class openai_client:
         student_id=None,
         attempt_id=None,
         page_numbers=None,
+        session_id=None,
     ):
         if not self.api_key:
             return _ErrorResponse(
@@ -312,6 +313,7 @@ class openai_client:
                         student_id=student_id,
                         attempt_id=attempt_id,
                         page_numbers=page_numbers,
+                        session_id=session_id,
                     )
                 except Exception as _track_err:
                     print(f"[TOKEN AUDIT] Automatic tracking error: {_track_err}", flush=True)
@@ -1792,7 +1794,8 @@ EVALUATION RULES:
 
 5. FEEDBACK & CONFIDENCE:
    - "detected_on_pages": Include ONLY the page number(s) where the student's actual answer for this question is written on the primary page. Ignore question numbers peeking from an adjacent/facing notebook page in a two-page spread, and return [] if unattempted.
-   - "answer_regions": For each page in "detected_on_pages", include {"page": <int page number>, "box_2d": [ymin, xmin, ymax, xmax]} using normalized 0-1000 coordinates enclosing the student's answer for this question on that page (return [] if unattempted).
+   - "answer_regions": For each page in "detected_on_pages", include {"page": <int page number>, "box_2d": [ymin, xmin, ymax, xmax]} using normalized 0-1000 coordinates enclosing the student's answer for this question on that page (return [] if unattempted; exclude adjacent questions).
+   - For each "incomplete" and "incorrect" item, also include "regions": [{"page": <int>, "box_2d": [ymin, xmin, ymax, xmax]}] tightly bounding ONLY the exact handwritten lines or sub-part where that specific incomplete/incorrect point occurs. NEVER copy the full question's "answer_regions" into "regions" when only one sub-part or specific lines are incomplete/incorrect—set ymin/ymax strictly around ONLY the relevant lines (for example, if (a) is complete and only (b) is incomplete, start ymin at (b) and exclude (a), other sub-parts, and adjacent questions).
    - "feedback": 1-2 concise student-friendly sentences explaining what was correct and why the score was awarded.
    - "confidence_breakdown": Required object for EVERY question evaluating six independent visual/identification criteria. Judge each criterion independently from the actual answer-sheet images and whole-sheet context for that specific question (do NOT compute a weighted average yourself, do NOT let one question's handwriting or ambiguity affect another question, and do NOT confuse answer correctness with confidence—a clearly readable incorrect, incomplete, or cleanly unattempted answer can still have high confidence, whereas visual or identification uncertainty must reduce the relevant criterion's score):
      * "handwriting_readability" (integer 0-100): How clearly the student's handwritten text/selection for this question can be read.
@@ -1873,7 +1876,8 @@ OUTPUT JSON STRUCTURE:
           "topic": "<Specific Topic/Concept>",
           "issue": "<what was incomplete in this topic>",
           "label": "Complete",
-          "statement": "<what statement completes the concept>"
+          "statement": "<what statement completes the concept>",
+          "regions": [{"page": <int>, "box_2d": [<ymin>, <xmin>, <ymax>, <xmax>]}]
         }
       ],
       "incorrect": [
@@ -1881,7 +1885,8 @@ OUTPUT JSON STRUCTURE:
           "topic": "<Specific Topic/Concept>",
           "issue": "<what statement student got incorrect>",
           "label": "Correct",
-          "statement": "<accurate scientific correction statement>"
+          "statement": "<accurate scientific correction statement>",
+          "regions": [{"page": <int>, "box_2d": [<ymin>, <xmin>, <ymax>, <xmax>]}]
         }
       ],
       "feedback": "<concise 1-2 sentence feedback explaining score>"
