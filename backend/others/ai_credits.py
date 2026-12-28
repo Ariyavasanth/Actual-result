@@ -1120,6 +1120,7 @@ def get_ai_feature_breakdown_api():
         query = session.query(
             openai_requests.feature_name,
             openai_requests.endpoint,
+            openai_requests.model,
             func.count(openai_requests.request_id).label('op_count'),
             func.coalesce(func.sum(openai_requests.prompt_tokens), 0).label('prompt_tok'),
             func.coalesce(func.sum(openai_requests.completion_tokens), 0).label('comp_tok'),
@@ -1133,7 +1134,7 @@ def get_ai_feature_breakdown_api():
         if ed:
             query = query.filter(openai_requests.created_date <= ed)
 
-        rows = query.group_by(openai_requests.feature_name, openai_requests.endpoint).all()
+        rows = query.group_by(openai_requests.feature_name, openai_requests.endpoint, openai_requests.model).all()
 
         # Map by normalized feature title
         aggregated = {}
@@ -1141,12 +1142,33 @@ def get_ai_feature_breakdown_api():
             norm_title = normalize_feature_name(r.feature_name, endpoint=r.endpoint)
             if norm_title not in aggregated:
                 aggregated[norm_title] = {
-                    "count": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "last_used": None
+                    "count": 0,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "input_cost_usd": 0.0,
+                    "output_cost_usd": 0.0,
+                    "total_cost_usd": 0.0,
+                    "last_used": None,
                 }
+            r_prompt = int(r.prompt_tok or 0)
+            r_comp = int(r.comp_tok or 0)
+            r_total = int(r.total_tok or 0)
+            r_cost = calculate_token_cost_usd(r_prompt, r_comp, model=r.model)
+
             aggregated[norm_title]["count"] += int(r.op_count or 0)
-            aggregated[norm_title]["prompt_tokens"] += int(r.prompt_tok or 0)
-            aggregated[norm_title]["completion_tokens"] += int(r.comp_tok or 0)
-            aggregated[norm_title]["total_tokens"] += int(r.total_tok or 0)
+            aggregated[norm_title]["prompt_tokens"] += r_prompt
+            aggregated[norm_title]["completion_tokens"] += r_comp
+            aggregated[norm_title]["total_tokens"] += r_total
+            aggregated[norm_title]["input_cost_usd"] = round(
+                aggregated[norm_title]["input_cost_usd"] + r_cost["input_cost_usd"], 6
+            )
+            aggregated[norm_title]["output_cost_usd"] = round(
+                aggregated[norm_title]["output_cost_usd"] + r_cost["output_cost_usd"], 6
+            )
+            aggregated[norm_title]["total_cost_usd"] = round(
+                aggregated[norm_title]["input_cost_usd"] + aggregated[norm_title]["output_cost_usd"], 6
+            )
             if r.last_used:
                 r_dt_str = r.last_used.strftime("%Y-%m-%d %H:%M")
                 if not aggregated[norm_title]["last_used"] or r_dt_str > aggregated[norm_title]["last_used"]:
@@ -1159,22 +1181,36 @@ def get_ai_feature_breakdown_api():
         grand_prompt_tokens = 0
         grand_comp_tokens = 0
         grand_total_tokens = 0
+        grand_input_cost_usd = 0.0
+        grand_output_cost_usd = 0.0
 
         for cfg in FEATURE_CONFIG:
             title = cfg["title"]
             data = aggregated.get(title, {
-                "count": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "last_used": None
+                "count": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+                "input_cost_usd": 0.0,
+                "output_cost_usd": 0.0,
+                "total_cost_usd": 0.0,
+                "last_used": None,
             })
             op_count = data["count"]
             p_tok = data["prompt_tokens"]
             c_tok = data["completion_tokens"]
             t_tok = data["total_tokens"]
+            in_cost = data["input_cost_usd"]
+            out_cost = data["output_cost_usd"]
+            tot_cost = data["total_cost_usd"]
             last_used_dt = data["last_used"]
 
             grand_total_ops += op_count
             grand_prompt_tokens += p_tok
             grand_comp_tokens += c_tok
             grand_total_tokens += t_tok
+            grand_input_cost_usd = round(grand_input_cost_usd + in_cost, 6)
+            grand_output_cost_usd = round(grand_output_cost_usd + out_cost, 6)
 
             feature_entry = {
                 "key": cfg["key"],
@@ -1185,6 +1221,9 @@ def get_ai_feature_breakdown_api():
                 "completion_tokens": c_tok,
                 "total_tokens": t_tok,
                 "credits_consumed": t_tok,
+                "input_cost_usd": in_cost,
+                "output_cost_usd": out_cost,
+                "total_cost_usd": tot_cost,
                 "last_used": last_used_dt
             }
             columns.append(feature_entry)
@@ -1201,7 +1240,10 @@ def get_ai_feature_breakdown_api():
                     "prompt_tokens": grand_prompt_tokens,
                     "completion_tokens": grand_comp_tokens,
                     "total_tokens": grand_total_tokens,
-                    "credits_consumed": grand_total_tokens
+                    "credits_consumed": grand_total_tokens,
+                    "input_cost_usd": grand_input_cost_usd,
+                    "output_cost_usd": grand_output_cost_usd,
+                    "total_cost_usd": round(grand_input_cost_usd + grand_output_cost_usd, 6),
                 }
             }
         }), 200

@@ -613,10 +613,21 @@
                 <span class="credits-val">{{ group.total_tokens | number }}</span>
               </td>
               <td class="text-center">
-                <div class="token-split-pill group-pill">
-                  <span class="pill-in" title="Group Input (Prompt) Credits">In: {{ group.prompt_tokens | number }}</span>
-                  <span class="pill-sep">•</span>
-                  <span class="pill-out" title="Group Output (Completion) Credits">Out: {{ group.completion_tokens | number }}</span>
+                <div class="credit-split-box">
+                  <div class="split-line">
+                    <span class="split-label">Input:</span>
+                    <span class="split-tokens pill-in">{{ group.prompt_tokens | number }} tokens</span>
+                    <span class="split-cost">Cost: ${{ group.input_cost_usd | number:'1.4-4' }}</span>
+                  </div>
+                  <div class="split-line">
+                    <span class="split-label">Output:</span>
+                    <span class="split-tokens pill-out">{{ group.completion_tokens | number }} tokens</span>
+                    <span class="split-cost">Cost: ${{ group.output_cost_usd | number:'1.4-4' }}</span>
+                  </div>
+                  <div class="split-total-line">
+                    <span>Total API Cost:</span>
+                    <span class="split-total-val">${{ group.total_cost_usd | number:'1.4-4' }}</span>
+                  </div>
                 </div>
               </td>
               <td class="text-center">
@@ -649,10 +660,21 @@
                   <span class="credits-val">{{ (col.total_tokens || col.credits_consumed || 0) | number }}</span>
                 </td>
                 <td class="text-center">
-                  <div class="token-split-pill">
-                    <span class="pill-in" title="Input (Prompt) Credits">In: {{ (col.prompt_tokens || 0) | number }}</span>
-                    <span class="pill-sep">•</span>
-                    <span class="pill-out" title="Output (Completion) Credits">Out: {{ (col.completion_tokens || 0) | number }}</span>
+                  <div class="credit-split-box">
+                    <div class="split-line">
+                      <span class="split-label">Input:</span>
+                      <span class="split-tokens pill-in">{{ (col.prompt_tokens || 0) | number }} tokens</span>
+                      <span class="split-cost">Cost: ${{ (col.input_cost_usd || 0) | number:'1.4-4' }}</span>
+                    </div>
+                    <div class="split-line">
+                      <span class="split-label">Output:</span>
+                      <span class="split-tokens pill-out">{{ (col.completion_tokens || 0) | number }} tokens</span>
+                      <span class="split-cost">Cost: ${{ (col.output_cost_usd || 0) | number:'1.4-4' }}</span>
+                    </div>
+                    <div class="split-total-line">
+                      <span>Total API Cost:</span>
+                      <span class="split-total-val">${{ (col.total_cost_usd || 0) | number:'1.4-4' }}</span>
+                    </div>
                   </div>
                 </td>
                 <td class="text-center">
@@ -688,10 +710,21 @@
               <span class="credits-val total-credits">{{ (totals.total_tokens || totals.credits_consumed || 0) | number }}</span>
             </td>
             <td class="text-center total-cell">
-              <div class="token-split-pill total-pill">
-                <span class="pill-in" title="Total Input Credits">In: {{ (totals.prompt_tokens || 0) | number }}</span>
-                <span class="pill-sep">•</span>
-                <span class="pill-out" title="Total Output Credits">Out: {{ (totals.completion_tokens || 0) | number }}</span>
+              <div class="credit-split-box total-split-box">
+                <div class="split-line">
+                  <span class="split-label">Input:</span>
+                  <span class="split-tokens pill-in">{{ (totals.prompt_tokens || 0) | number }} tokens</span>
+                  <span class="split-cost">Cost: ${{ (totals.input_cost_usd || 0) | number:'1.4-4' }}</span>
+                </div>
+                <div class="split-line">
+                  <span class="split-label">Output:</span>
+                  <span class="split-tokens pill-out">{{ (totals.completion_tokens || 0) | number }} tokens</span>
+                  <span class="split-cost">Cost: ${{ (totals.output_cost_usd || 0) | number:'1.4-4' }}</span>
+                </div>
+                <div class="split-total-line">
+                  <span>Total API Cost:</span>
+                  <span class="split-total-val">${{ (totals.total_cost_usd || 0) | number:'1.4-4' }}</span>
+                </div>
               </div>
             </td>
             <td class="text-center total-cell">

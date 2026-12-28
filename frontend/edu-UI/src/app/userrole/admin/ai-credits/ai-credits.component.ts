@@ -65,6 +65,9 @@ export interface FeatureColumnItem {
   completion_tokens: number;
   total_tokens: number;
   credits_consumed: number;
+  input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
   last_used?: string | null;
 }
 
@@ -77,6 +80,9 @@ interface FeatureBreakdownItem {
   completion_tokens: number;
   total_tokens: number;
   credits_consumed: number;
+  input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
   last_used?: string | null;
 }
 
@@ -86,6 +92,9 @@ interface BreakdownTotals {
   completion_tokens: number;
   total_tokens: number;
   credits_consumed: number;
+  input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
 }
 
 interface FeatureGroupSection {
@@ -96,6 +105,9 @@ interface FeatureGroupSection {
   total_tokens: number;
   prompt_tokens: number;
   completion_tokens: number;
+  input_cost_usd: number;
+  output_cost_usd: number;
+  total_cost_usd: number;
   count: number;
   utilization: number;
 }
@@ -3077,10 +3089,17 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       });
       if (items.length === 0) continue;
 
+      if (this.collapsedFeatureGroups[def.id] === undefined) {
+        this.collapsedFeatureGroups[def.id] = true;
+      }
+
       items.forEach((item) => assigned.add(item));
       const total_tokens = items.reduce((s, c) => s + (c.total_tokens || c.credits_consumed || 0), 0);
       const prompt_tokens = items.reduce((s, c) => s + (c.prompt_tokens || 0), 0);
       const completion_tokens = items.reduce((s, c) => s + (c.completion_tokens || 0), 0);
+      const input_cost_usd = items.reduce((s, c) => s + (c.input_cost_usd || 0), 0);
+      const output_cost_usd = items.reduce((s, c) => s + (c.output_cost_usd || 0), 0);
+      const total_cost_usd = input_cost_usd + output_cost_usd;
       const count = items.reduce((s, c) => s + (c.count || 0), 0);
       const utilization = overallTokens > 0 ? (total_tokens / overallTokens) * 100 : 0;
 
@@ -3092,6 +3111,9 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
         total_tokens,
         prompt_tokens,
         completion_tokens,
+        input_cost_usd,
+        output_cost_usd,
+        total_cost_usd,
         count,
         utilization,
       });
@@ -3099,9 +3121,15 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
     const remaining = this.featureColumns.filter((col) => !assigned.has(col));
     if (remaining.length > 0) {
+      if (this.collapsedFeatureGroups['other'] === undefined) {
+        this.collapsedFeatureGroups['other'] = true;
+      }
       const total_tokens = remaining.reduce((s, c) => s + (c.total_tokens || c.credits_consumed || 0), 0);
       const prompt_tokens = remaining.reduce((s, c) => s + (c.prompt_tokens || 0), 0);
       const completion_tokens = remaining.reduce((s, c) => s + (c.completion_tokens || 0), 0);
+      const input_cost_usd = remaining.reduce((s, c) => s + (c.input_cost_usd || 0), 0);
+      const output_cost_usd = remaining.reduce((s, c) => s + (c.output_cost_usd || 0), 0);
+      const total_cost_usd = input_cost_usd + output_cost_usd;
       const count = remaining.reduce((s, c) => s + (c.count || 0), 0);
       const utilization = overallTokens > 0 ? (total_tokens / overallTokens) * 100 : 0;
 
@@ -3113,6 +3141,9 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
         total_tokens,
         prompt_tokens,
         completion_tokens,
+        input_cost_usd,
+        output_cost_usd,
+        total_cost_usd,
         count,
         utilization,
       });
