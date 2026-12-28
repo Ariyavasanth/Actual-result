@@ -935,7 +935,7 @@ def _validate_answers_impl(attempt_id):
                 institute_id=auth_inst_id,
                 user_id=user_name,
                 estimated_tokens=500,
-                feature_name="AI Evaluation",
+                feature_name="AI Online Test Evaluation",
                 session=session
             )
             if not has_acc:
@@ -1135,7 +1135,7 @@ def _validate_answers_impl(attempt_id):
                         written_text=student_text,
                         user_name=user_name,
                         institute_id=auth_inst_id,
-                        feature_name="AI Evaluation",
+                        feature_name="AI Online Test Evaluation",
                         endpoint=f"/validate-answers/{attempt_id}",
                         exam_id=getattr(attempt_rec, "exam_id", None),
                         test_type="online",

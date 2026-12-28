@@ -289,17 +289,17 @@ class openai_client:
                         elif "visual answer sheet grader" in sys_str or "handwritten answer sheet" in sys_str or "rubric & point-by-point" in sys_str:
                             inferred_feature = "Paper Evaluation"
                         elif "examination setter" in sys_str or "generate" in sys_str:
-                            inferred_feature = "AI Question Generation"
+                            inferred_feature = "AI Question & Answer Generation"
                         elif "wrong answer" in sys_str or "diagnostic" in sys_str or "misconception" in sys_str:
                             inferred_feature = "Exam Diagnostics"
                         elif "subtopic" in sys_str:
                             inferred_feature = "Subtopic Classification"
                         elif "fine-tune" in sys_str or "improve the provided question" in sys_str:
-                            inferred_feature = "AI Fine-Tuning"
+                            inferred_feature = "AI Online Question Fine-Tuning"
                         elif "evaluat" in sys_str or "rubric" in sys_str or "marking" in sys_str:
-                            inferred_feature = "AI Evaluation"
+                            inferred_feature = "AI Online Test Evaluation"
                         else:
-                            inferred_feature = "AI Question Generation"
+                            inferred_feature = "AI Question & Answer Generation"
 
                     AICreditManager.record_and_reconcile(
                         resp_json,
@@ -495,7 +495,7 @@ working, or text outside the JSON object."""
             user_message,
             user_name=user_name,
             institute_id=institute_id,
-            feature_name="AI Evaluation",
+            feature_name="AI Online Test Evaluation",
             endpoint=endpoint or "/validate-answers",
             exam_id=exam_id,
             test_type=test_type or "online",
@@ -2269,7 +2269,7 @@ OUTPUT JSON STRUCTURE:
 
 
 def vision_evaluate_question_images(
-    api_client, question_dict, answer_images, written_text=None, timeout=60.0, user_name=None, institute_id=None, feature_name="AI Evaluation", endpoint="/validate-answers", exam_id=None, test_type="online", student_id=None, attempt_id=None
+    api_client, question_dict, answer_images, written_text=None, timeout=60.0, user_name=None, institute_id=None, feature_name="AI Online Test Evaluation", endpoint="/validate-answers", exam_id=None, test_type="online", student_id=None, attempt_id=None
 ):
     """
     Evaluates one question's handwritten answer images (and optional typed text)
@@ -2312,7 +2312,7 @@ def vision_evaluate_question_images(
     }
     res = vision_evaluate_answersheet(
         api_client, exam_rubric, answer_images, timeout=timeout, user_name=user_name,
-        institute_id=institute_id, feature_name=feature_name or "AI Evaluation", endpoint=endpoint or "/validate-answers",
+        institute_id=institute_id, feature_name=feature_name or "AI Online Test Evaluation", endpoint=endpoint or "/validate-answers",
         exam_id=exam_id, test_type=test_type or "online", student_id=student_id, attempt_id=attempt_id
     )
     if res and res.get("status"):

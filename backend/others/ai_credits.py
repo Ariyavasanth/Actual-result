@@ -706,7 +706,7 @@ def record_ai_usage(
                 "AI Paper Structure Scan", "Answer Sheet Transcription"
             ]:
                 test_type = "paper"
-            elif feature_name in ["AI Evaluation"]:
+            elif feature_name in ["AI Evaluation", "AI Online Test Evaluation"]:
                 test_type = "online"
             else:
                 test_type = "general"
@@ -1017,9 +1017,9 @@ def get_ai_credits_summary_api():
 
 
 FEATURE_CONFIG = [
-    {"key": "question_generation", "title": "AI Question Generation", "icon": "help_outline"},
-    {"key": "fine_tuning", "title": "AI Fine-Tuning", "icon": "tune"},
-    {"key": "ai_evaluation", "title": "AI Evaluation", "icon": "fact_check"},
+    {"key": "question_generation", "title": "AI Question & Answer Generation", "icon": "help_outline"},
+    {"key": "fine_tuning", "title": "AI Online Question Fine-Tuning", "icon": "tune"},
+    {"key": "ai_evaluation", "title": "AI Online Test Evaluation", "icon": "fact_check"},
     {"key": "paper_evaluation", "title": "Paper Evaluation", "icon": "description"},
     {"key": "anchor_detection", "title": "Question Anchor Detection", "icon": "pin_drop"},
     {"key": "student_identification", "title": "Student Identification", "icon": "person_search"},
@@ -1047,7 +1047,7 @@ def normalize_feature_name(raw_name, endpoint=None):
         return "AI Answer Fine-Tuning"
 
     # 3. Answer Generation
-    if ("answer" in n and ("generat" in n or "gen" in n)) or "generate-paper-answers" in ep:
+    if ("answer" in n and "question" not in n and ("generat" in n or "gen" in n)) or "generate-paper-answers" in ep:
         return "AI Answer Generation"
 
     # 4. Question Extraction from Paper
@@ -1076,7 +1076,7 @@ def normalize_feature_name(raw_name, endpoint=None):
 
     # 10. General Fine-Tuning
     if "fine" in n or "fine-tune" in ep:
-        return "AI Fine-Tuning"
+        return "AI Online Question Fine-Tuning"
 
     # 10a. Paper Structure Scan
     if "structure" in n or "scan-paper-structure" in ep:
@@ -1092,13 +1092,13 @@ def normalize_feature_name(raw_name, endpoint=None):
 
     # 12. General Question Generation
     if "question" in n or "create-question" in ep:
-        return "AI Question Generation"
+        return "AI Question & Answer Generation"
 
-    # 13. AI Evaluation
+    # 13. AI Online Test Evaluation
     if "evaluat" in n or "validate-answers" in ep or "review" in ep:
-        return "AI Evaluation"
+        return "AI Online Test Evaluation"
 
-    return "AI Evaluation"
+    return "AI Online Test Evaluation"
 
 
 def get_ai_feature_breakdown_api():
@@ -3504,7 +3504,7 @@ def get_qa_ai_usage_api():
     QA_FEATURE_CATEGORY = {
         "AI Paper Structure Scan": ("question", "manual"),
         "AI Question Extraction": ("question", "manual"),
-        "AI Question Generation": ("question", "ai_generated"),
+        "AI Question & Answer Generation": ("question", "ai_generated"),
         "AI Question Fine-Tuning": ("question", "ai_generated"),
         "AI Answer Key Extraction": ("answer", "manual"),
         "AI Answer Generation": ("answer", "ai_generated"),
@@ -3558,7 +3558,7 @@ def get_qa_ai_usage_api():
         for r in all_records:
             ep = str(r.endpoint or "").strip().lower()
             norm_feat = normalize_feature_name(r.feature_name, endpoint=ep)
-            if norm_feat == "AI Fine-Tuning" or "/fine-tune-question" in ep:
+            if norm_feat == "AI Online Question Fine-Tuning" or "/fine-tune-question" in ep:
                 display_feat = "AI Question Fine-Tuning"
             else:
                 display_feat = norm_feat

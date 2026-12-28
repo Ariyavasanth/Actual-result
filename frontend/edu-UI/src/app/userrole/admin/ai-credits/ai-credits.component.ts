@@ -88,6 +88,18 @@ interface BreakdownTotals {
   credits_consumed: number;
 }
 
+interface FeatureGroupSection {
+  id: string;
+  title: string;
+  icon: string;
+  items: FeatureColumnItem[];
+  total_tokens: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  count: number;
+  utilization: number;
+}
+
 interface ChartBar {
   x: number;
   y: number;
@@ -379,6 +391,8 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   summary: CreditSummary | null = null;
   breakdown: FeatureBreakdownItem[] = [];
   featureColumns: FeatureColumnItem[] = [];
+  groupedFeatureSections: FeatureGroupSection[] = [];
+  collapsedFeatureGroups: { [groupId: string]: boolean } = {};
   totals: BreakdownTotals | null = null;
 
   // Super Admin view state
@@ -556,7 +570,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   qaFeatureOptions: string[] = [
     'AI Paper Structure Scan',
     'AI Question Extraction',
-    'AI Question Generation',
+    'AI Question & Answer Generation',
     'AI Question Fine-Tuning',
     'AI Answer Key Extraction',
     'AI Answer Generation',
@@ -2705,6 +2719,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
             this.featureColumns = res.data.columns || res.data.breakdown || [];
             this.breakdown = res.data.breakdown || [];
             this.totals = res.data.totals || null;
+            this.rebuildGroupedFeatureSections();
           }
         },
         error: (err) => {
@@ -2977,6 +2992,135 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     return (featureTokens / overallTokens) * 100;
   }
 
+  toggleFeatureGroup(groupId: string): void {
+    this.collapsedFeatureGroups[groupId] = !this.collapsedFeatureGroups[groupId];
+  }
+
+  isFeatureGroupCollapsed(groupId: string): boolean {
+    return !!this.collapsedFeatureGroups[groupId];
+  }
+
+  private rebuildGroupedFeatureSections(): void {
+    const groupDefs: Array<{
+      id: string;
+      title: string;
+      icon: string;
+      keys: string[];
+      titles: string[];
+    }> = [
+      {
+        id: 'question_bank',
+        title: '1. Question Bank (Online Questions)',
+        icon: 'help_outline',
+        keys: ['question_generation', 'fine_tuning'],
+        titles: ['AI Question & Answer Generation', 'AI Question Generation', 'AI Online Question Fine-Tuning', 'AI Fine-Tuning'],
+      },
+      {
+        id: 'online_test',
+        title: '2. Online Test',
+        icon: 'fact_check',
+        keys: ['ai_evaluation'],
+        titles: ['AI Online Test Evaluation', 'AI Evaluation'],
+      },
+      {
+        id: 'paper_setup',
+        title: '3. Question Paper & Answer Key Setup',
+        icon: 'description',
+        keys: [
+          'paper_structure_scan',
+          'question_extraction',
+          'answer_key_extraction',
+          'answer_generation',
+          'answer_fine_tuning',
+        ],
+        titles: [
+          'AI Paper Structure Scan',
+          'AI Question Extraction',
+          'AI Answer Key Extraction',
+          'AI Answer Generation',
+          'AI Answer Fine-Tuning',
+        ],
+      },
+      {
+        id: 'paper_upload',
+        title: '4. Paper Sheet Upload & Matching',
+        icon: 'upload_file',
+        keys: ['pdf_splitting', 'student_identification'],
+        titles: ['PDF Sheet Splitting', 'Student Identification'],
+      },
+      {
+        id: 'paper_eval',
+        title: '5. Evaluate Matched Sheets (Paper Evaluation)',
+        icon: 'grading',
+        keys: ['anchor_detection', 'answer_sheet_transcription', 'paper_evaluation'],
+        titles: ['Question Anchor Detection', 'Answer Sheet Transcription', 'Paper Evaluation'],
+      },
+      {
+        id: 'analytics',
+        title: '6. Exam Analytics & Tagging',
+        icon: 'analytics',
+        keys: ['exam_diagnostics', 'subtopic_classification'],
+        titles: ['Exam Diagnostics', 'Subtopic Classification'],
+      },
+    ];
+
+    const overallTokens = this.totals?.total_tokens || this.totals?.credits_consumed || 0;
+    const assigned = new Set<FeatureColumnItem>();
+    const sections: FeatureGroupSection[] = [];
+
+    for (const def of groupDefs) {
+      const items = this.featureColumns.filter((col) => {
+        if (assigned.has(col)) return false;
+        const key = (col.key || '').toLowerCase();
+        const title = (col.feature || '').trim();
+        return (key && def.keys.includes(key)) || def.titles.includes(title);
+      });
+      if (items.length === 0) continue;
+
+      items.forEach((item) => assigned.add(item));
+      const total_tokens = items.reduce((s, c) => s + (c.total_tokens || c.credits_consumed || 0), 0);
+      const prompt_tokens = items.reduce((s, c) => s + (c.prompt_tokens || 0), 0);
+      const completion_tokens = items.reduce((s, c) => s + (c.completion_tokens || 0), 0);
+      const count = items.reduce((s, c) => s + (c.count || 0), 0);
+      const utilization = overallTokens > 0 ? (total_tokens / overallTokens) * 100 : 0;
+
+      sections.push({
+        id: def.id,
+        title: def.title,
+        icon: def.icon,
+        items,
+        total_tokens,
+        prompt_tokens,
+        completion_tokens,
+        count,
+        utilization,
+      });
+    }
+
+    const remaining = this.featureColumns.filter((col) => !assigned.has(col));
+    if (remaining.length > 0) {
+      const total_tokens = remaining.reduce((s, c) => s + (c.total_tokens || c.credits_consumed || 0), 0);
+      const prompt_tokens = remaining.reduce((s, c) => s + (c.prompt_tokens || 0), 0);
+      const completion_tokens = remaining.reduce((s, c) => s + (c.completion_tokens || 0), 0);
+      const count = remaining.reduce((s, c) => s + (c.count || 0), 0);
+      const utilization = overallTokens > 0 ? (total_tokens / overallTokens) * 100 : 0;
+
+      sections.push({
+        id: 'other',
+        title: 'Other AI Services',
+        icon: 'smart_toy',
+        items: remaining,
+        total_tokens,
+        prompt_tokens,
+        completion_tokens,
+        count,
+        utilization,
+      });
+    }
+
+    this.groupedFeatureSections = sections;
+  }
+
   openGlobalDateRangePicker(): void {
     const dialogRef = this.dialog.open(DateRangePickerDialogComponent, {
       panelClass: 'date-range-dialog-panel',
@@ -3034,7 +3178,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       'Question Anchor Detection',
       'Answer Sheet Transcription',
       'Paper Evaluation',
-      'AI Evaluation',
+      'AI Online Test Evaluation',
     ];
     return keys.sort((a, b) => {
       const idxA = priorityOrder.indexOf(a);
@@ -3089,7 +3233,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     const questionOrder = [
       'AI Paper Structure Scan',
       'AI Question Extraction',
-      'AI Question Generation',
+      'AI Question & Answer Generation',
       'AI Question Fine-Tuning',
     ];
     const answerOrder = [
@@ -3570,6 +3714,20 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       case 'low_balance': return 'warning';
       default: return 'check_circle';
     }
+  }
+
+  get remainingPercentage(): number {
+    const allocated = Number(this.summary?.allocated_credits ?? 0);
+    if (allocated <= 0) return 0;
+    const remaining = Number(this.summary?.remaining_credits ?? 0);
+    return Math.min(100, Math.max(0, (remaining / allocated) * 100));
+  }
+
+  get burnedPercentage(): number {
+    const allocated = Number(this.summary?.allocated_credits ?? 0);
+    if (allocated <= 0) return 0;
+    const burned = Number(this.summary?.total_tokens ?? 0);
+    return Math.min(100, Math.max(0, (burned / allocated) * 100));
   }
 
   getStatusBadgeClass(status: string): string {

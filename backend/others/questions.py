@@ -1702,7 +1702,7 @@ Return strictly valid JSON with no surrounding markdown or conversational text."
             timeout=120.0,
             institute_id=target_inst_id,
             user_name=user_id,
-            feature_name="AI Question Generation",
+            feature_name="AI Question & Answer Generation",
             endpoint="/create-question-using-ai",
             session_id=_build_qa_session_meta(
                 title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
@@ -1811,7 +1811,7 @@ Task: Expand the answer by adding essential scientific/academic details, underly
                         max_tokens=max(answer_max_char_limit, 1000),
                         institute_id=target_inst_id,
                         user_name=user_id,
-                        feature_name="AI Question Generation",
+                        feature_name="AI Question & Answer Generation",
                         endpoint="/create-question-using-ai",
                         session_id=_build_qa_session_meta(
                             title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
@@ -1840,7 +1840,7 @@ Task: Rewrite the model answer more concisely while preserving all essential aca
                         max_tokens=max(answer_max_char_limit, 1000),
                         institute_id=target_inst_id,
                         user_name=user_id,
-                        feature_name="AI Question Generation",
+                        feature_name="AI Question & Answer Generation",
                         endpoint="/create-question-using-ai",
                         session_id=_build_qa_session_meta(
                             title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
@@ -1897,7 +1897,7 @@ def response_tracker(response_json, institute_id=None, user_id=None, endpoint="/
     try:
         from others.ai_credits import record_ai_usage
         if not feature_name:
-            feature_name = "AI Fine-Tuning" if "fine-tune" in str(endpoint).lower() else "AI Question Generation"
+            feature_name = "AI Online Question Fine-Tuning" if "fine-tune" in str(endpoint).lower() else "AI Question & Answer Generation"
         record_ai_usage(response_json, institute_id=institute_id, user_id=user_id, feature_name=feature_name, endpoint=endpoint)
     except Exception as db_err:
         print(f"[response_tracker] Failed to save request metrics: {db_err}")
@@ -1968,7 +1968,7 @@ def fine_tune_questions_using_llm(request):
             max_tokens=2500,
             institute_id=institute_id,
             user_name=user_id,
-            feature_name="AI Fine-Tuning",
+            feature_name="AI Online Question Fine-Tuning",
             endpoint="/fine-tune-question",
             session_id=_build_qa_session_meta(
                 title=gv("paper_title") or gv("topic") or "Question Fine-Tuning",

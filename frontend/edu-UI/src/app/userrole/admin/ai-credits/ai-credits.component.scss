@@ -348,11 +348,21 @@
   .kpi-content {
     display: flex;
     flex-direction: column;
+    flex: 1;
+    min-width: 0;
 
     .kpi-label {
       font-size: 13px;
       font-weight: 500;
       color: #64748b;
+    }
+
+    .kpi-value-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .kpi-value {
@@ -361,6 +371,43 @@
       color: #0f172a;
       line-height: 1.2;
       margin: 4px 0;
+    }
+
+    .kpi-pct {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.2;
+
+      &.kpi-pct-green {
+        color: #16a34a;
+      }
+
+      &.kpi-pct-orange {
+        color: #ea580c;
+      }
+    }
+
+    .kpi-progress-track {
+      width: 100%;
+      height: 6px;
+      background-color: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 4px 0 6px;
+
+      .kpi-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.3s ease;
+
+        &.fill-green {
+          background-color: #16a34a;
+        }
+
+        &.fill-orange {
+          background-color: #f97316;
+        }
+      }
     }
 
     .kpi-subtext {
@@ -714,6 +761,54 @@
       .feature-name-cell {
         background: #f8fafc;
       }
+    }
+  }
+
+  .feature-group-row {
+    background: #f1f5f9;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background: #e2e8f0;
+
+      .feature-group-cell {
+        background: #e2e8f0;
+      }
+    }
+
+    .feature-group-cell {
+      background: #f1f5f9;
+      transition: background-color 0.15s ease;
+
+      .group-chevron {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: #475569;
+        margin-right: 2px;
+      }
+
+      .group-icon {
+        color: #4338ca;
+      }
+
+      .group-title {
+        font-weight: 700;
+        color: #0f172a;
+        font-size: 13.5px;
+      }
+    }
+
+    .group-bar-fill {
+      background: linear-gradient(90deg, #4338ca, #3730a3);
+    }
+  }
+
+  .feature-child-row {
+    .feature-child-cell {
+      padding-left: 34px;
     }
   }
 

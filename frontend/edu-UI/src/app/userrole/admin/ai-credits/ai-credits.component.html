@@ -79,10 +79,14 @@
       </div>
       <div class="kpi-content">
         <span class="kpi-label">Remaining Credits</span>
-        <span class="kpi-value">{{ (summary?.remaining_credits || 0) | number }}</span>
-        <span class="kpi-subtext" [ngClass]="'text-' + creditTierStatus">
-          {{ kpiSubtext }}
-        </span>
+        <div class="kpi-value-row">
+          <span class="kpi-value">{{ (summary?.remaining_credits || 0) | number }}</span>
+          <span class="kpi-pct kpi-pct-green">{{ remainingPercentage | number:'1.2-2' }}%</span>
+        </div>
+        <div class="kpi-progress-track">
+          <div class="kpi-progress-fill fill-green" [style.width.%]="remainingPercentage"></div>
+        </div>
+        <span class="kpi-subtext">Available Balance</span>
       </div>
     </div>
 
@@ -93,10 +97,14 @@
       </div>
       <div class="kpi-content">
         <span class="kpi-label">Total Credits Burned</span>
-        <span class="kpi-value">{{ (summary?.total_tokens || 0) | number }}</span>
-        <span class="kpi-subtext">
-          In: {{ (summary?.prompt_tokens || 0) | number }} | Out: {{ (summary?.completion_tokens || 0) | number }}
-        </span>
+        <div class="kpi-value-row">
+          <span class="kpi-value">{{ (summary?.total_tokens || 0) | number }}</span>
+          <span class="kpi-pct kpi-pct-orange">{{ burnedPercentage | number:'1.2-2' }}%</span>
+        </div>
+        <div class="kpi-progress-track">
+          <div class="kpi-progress-fill fill-orange" [style.width.%]="burnedPercentage"></div>
+        </div>
+        <span class="kpi-subtext">Credit Utilization</span>
       </div>
     </div>
   </div>
@@ -585,41 +593,88 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let col of featureColumns" class="feature-usage-row">
-            <td class="feature-name-cell">
-              <div class="feature-label">
-                <mat-icon class="feature-row-icon">{{ col.icon || getFeatureIcon(col.feature) }}</mat-icon>
-                <span class="feature-row-title">{{ col.feature }}</span>
-              </div>
-            </td>
-            <td class="text-right font-bold value-hero">
-              <span class="credits-val">{{ (col.total_tokens || col.credits_consumed || 0) | number }}</span>
-            </td>
-            <td class="text-center">
-              <div class="token-split-pill">
-                <span class="pill-in" title="Input (Prompt) Credits">In: {{ (col.prompt_tokens || 0) | number }}</span>
-                <span class="pill-sep">•</span>
-                <span class="pill-out" title="Output (Completion) Credits">Out: {{ (col.completion_tokens || 0) | number }}</span>
-              </div>
-            </td>
-            <td class="text-center">
-              <span class="op-badge" [class.has-ops]="col.count > 0">{{ (col.count || 0) | number }} calls</span>
-            </td>
-            <td class="text-center">
-              <div class="utilization-cell">
-                <div class="utilization-bar-track">
-                  <div
-                    class="utilization-bar-fill"
-                    [style.width.%]="getFeatureUtilization(col)"
-                  ></div>
+          <ng-container *ngFor="let group of groupedFeatureSections">
+            <!-- Group Header Row -->
+            <tr
+              class="feature-group-row"
+              [class.collapsed]="isFeatureGroupCollapsed(group.id)"
+              (click)="toggleFeatureGroup(group.id)"
+            >
+              <td class="feature-name-cell feature-group-cell">
+                <div class="feature-label">
+                  <mat-icon class="group-chevron">
+                    {{ isFeatureGroupCollapsed(group.id) ? 'chevron_right' : 'expand_more' }}
+                  </mat-icon>
+                  <mat-icon class="feature-row-icon group-icon">{{ group.icon }}</mat-icon>
+                  <span class="feature-row-title group-title">{{ group.title }}</span>
                 </div>
-                <span class="utilization-pct">{{ getFeatureUtilization(col) | number:'1.2-2' }}%</span>
-              </div>
-            </td>
-            <td class="text-center text-muted small-text">
-              {{ col.last_used || '—' }}
-            </td>
-          </tr>
+              </td>
+              <td class="text-right font-bold value-hero">
+                <span class="credits-val">{{ group.total_tokens | number }}</span>
+              </td>
+              <td class="text-center">
+                <div class="token-split-pill group-pill">
+                  <span class="pill-in" title="Group Input (Prompt) Credits">In: {{ group.prompt_tokens | number }}</span>
+                  <span class="pill-sep">•</span>
+                  <span class="pill-out" title="Group Output (Completion) Credits">Out: {{ group.completion_tokens | number }}</span>
+                </div>
+              </td>
+              <td class="text-center">
+                <span class="op-badge group-badge" [class.has-ops]="group.count > 0">{{ group.count | number }} calls</span>
+              </td>
+              <td class="text-center">
+                <div class="utilization-cell">
+                  <div class="utilization-bar-track">
+                    <div
+                      class="utilization-bar-fill group-bar-fill"
+                      [style.width.%]="group.utilization"
+                    ></div>
+                  </div>
+                  <span class="utilization-pct">{{ group.utilization | number:'1.2-2' }}%</span>
+                </div>
+              </td>
+              <td class="text-center text-muted small-text">—</td>
+            </tr>
+
+            <!-- Child Feature Rows -->
+            <ng-container *ngIf="!isFeatureGroupCollapsed(group.id)">
+              <tr *ngFor="let col of group.items" class="feature-usage-row feature-child-row">
+                <td class="feature-name-cell feature-child-cell">
+                  <div class="feature-label">
+                    <mat-icon class="feature-row-icon">{{ col.icon || getFeatureIcon(col.feature) }}</mat-icon>
+                    <span class="feature-row-title">{{ col.feature }}</span>
+                  </div>
+                </td>
+                <td class="text-right font-bold value-hero">
+                  <span class="credits-val">{{ (col.total_tokens || col.credits_consumed || 0) | number }}</span>
+                </td>
+                <td class="text-center">
+                  <div class="token-split-pill">
+                    <span class="pill-in" title="Input (Prompt) Credits">In: {{ (col.prompt_tokens || 0) | number }}</span>
+                    <span class="pill-sep">•</span>
+                    <span class="pill-out" title="Output (Completion) Credits">Out: {{ (col.completion_tokens || 0) | number }}</span>
+                  </div>
+                </td>
+                <td class="text-center">
+                  <span class="op-badge" [class.has-ops]="col.count > 0">{{ (col.count || 0) | number }} calls</span>
+                </td>
+                <td class="text-center">
+                  <div class="utilization-cell">
+                    <div class="utilization-bar-track">
+                      <div
+                        class="utilization-bar-fill"
+                        [style.width.%]="getFeatureUtilization(col)"
+                      ></div>
+                    </div>
+                    <span class="utilization-pct">{{ getFeatureUtilization(col) | number:'1.2-2' }}%</span>
+                  </div>
+                </td>
+                <td class="text-center text-muted small-text">
+                  {{ col.last_used || '—' }}
+                </td>
+              </tr>
+            </ng-container>
+          </ng-container>
         </tbody>
         <tfoot *ngIf="totals">
           <tr class="total-footer-row">
