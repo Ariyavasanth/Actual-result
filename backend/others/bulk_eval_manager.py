@@ -157,7 +157,7 @@ class BulkEvaluationManager:
             if sess_temp:
                 exam_obj = (
                     sess_temp.query(Exam)
-                    .filter(or_(Exam.exam_id == str(exam_id), Exam.schedule_id == str(exam_id)))
+                    .filter(Exam.exam_id == str(exam_id))
                     .first()
                 )
                 ps_tmp = None

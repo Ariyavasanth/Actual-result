@@ -35,7 +35,9 @@ import {
   getInstituteTerminology,
   InstituteTerminology,
 } from 'src/app/shared/services/institute-terminology.service';
+import { GlobalInstituteContextService } from 'src/app/shared/services/global-institute-context.service';
 import { Subscription } from 'rxjs';
+import { finalize } from 'rxjs/operators';
 
 interface CreditSummary {
   institute_id: string;
@@ -47,13 +49,47 @@ interface CreditSummary {
   remaining_credits: number;
   percentage_used: number;
   prompt_tokens: number;
+  cached_input_tokens?: number;
   completion_tokens: number;
   total_tokens: number;
   total_operations: number;
+  input_cost_usd?: number;
+  cached_input_cost_usd?: number;
+  output_cost_usd?: number;
+  total_cost_usd?: number;
+  cost_status_counts?: Record<string, number>;
   is_low_credit: boolean;
   alert_threshold: number;
   allow_online_test?: boolean;
   allow_paper_test?: boolean;
+}
+
+export interface ModelBreakdownItem {
+  model: string;
+  count: number;
+  prompt_tokens: number;
+  cached_input_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  input_cost_usd: number;
+  cached_input_cost_usd: number;
+  output_cost_usd: number;
+  total_cost_usd: number;
+  cost_status_counts?: Record<string, number>;
+}
+
+export interface DateWiseCostItem {
+  date: string;
+  operations_count: number;
+  prompt_tokens: number;
+  cached_input_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  input_cost_usd: number;
+  cached_input_cost_usd: number;
+  output_cost_usd: number;
+  total_cost_usd: number;
+  cost_status_counts?: Record<string, number>;
 }
 
 export interface FeatureColumnItem {
@@ -66,6 +102,7 @@ export interface FeatureColumnItem {
   total_tokens: number;
   credits_consumed: number;
   input_cost_usd?: number;
+  cached_input_cost_usd?: number;
   output_cost_usd?: number;
   total_cost_usd?: number;
   last_used?: string | null;
@@ -81,6 +118,7 @@ interface FeatureBreakdownItem {
   total_tokens: number;
   credits_consumed: number;
   input_cost_usd?: number;
+  cached_input_cost_usd?: number;
   output_cost_usd?: number;
   total_cost_usd?: number;
   last_used?: string | null;
@@ -93,6 +131,7 @@ interface BreakdownTotals {
   total_tokens: number;
   credits_consumed: number;
   input_cost_usd?: number;
+  cached_input_cost_usd?: number;
   output_cost_usd?: number;
   total_cost_usd?: number;
 }
@@ -406,6 +445,12 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   groupedFeatureSections: FeatureGroupSection[] = [];
   collapsedFeatureGroups: { [groupId: string]: boolean } = {};
   totals: BreakdownTotals | null = null;
+  modelBreakdown: ModelBreakdownItem[] = [];
+  dateWiseReport: DateWiseCostItem[] = [];
+  pricingMonitoring: any = null;
+  pricingVersions: any[] = [];
+  showPricingVersions = false;
+  isPricingSyncing = false;
 
   // Super Admin view state
   isSuperAdmin = false;
@@ -1229,6 +1274,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   hoveredBar: ChartBar | null = null;
 
   private subs: Subscription = new Subscription();
+  private pendingCoreLoads = 0;
 
   constructor(
     private http: HttpClient,
@@ -1236,7 +1282,8 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     private pageMeta: PageMetaService,
     private dialog: MatDialog,
     private overlay: Overlay,
-    private vcr: ViewContainerRef
+    private vcr: ViewContainerRef,
+    private instituteContext: GlobalInstituteContextService
   ) {}
 
   ngOnInit(): void {
@@ -1261,11 +1308,37 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (this.isSuperAdmin) {
+      const ctxInst = (this.instituteContext.activeInstituteId || '').trim();
+      this.selectedInstituteId = ctxInst || 'all';
+      this.subs.add(
+        this.instituteContext.activeInstitute$.subscribe((ctx) => {
+          const nextInst = (ctx?.institute_id || '').trim() || 'all';
+          if (nextInst !== this.selectedInstituteId) {
+            this.onInstituteChange(nextInst);
+          }
+        })
+      );
+    }
+
     this.refreshTerminology();
     this.loadAllData();
   }
 
+  private beginCoreLoad(): void {
+    this.pendingCoreLoads += 1;
+    this.isLoading = true;
+  }
+
+  private endCoreLoad(): void {
+    this.pendingCoreLoads = Math.max(0, this.pendingCoreLoads - 1);
+    if (this.pendingCoreLoads === 0) {
+      this.isLoading = false;
+    }
+  }
+
   loadAllData(): void {
+    this.pendingCoreLoads = 0;
     this.isLoading = true;
     if (this.isSuperAdmin) {
       this.loadInstFilterMasterData();
@@ -1275,10 +1348,14 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     }
     this.loadSummary();
     this.loadBreakdown();
+    this.loadDateWiseReport();
     this.loadAnalytics(this.selectedPeriod);
     this.loadFilterMasterData();
     this.loadTestUsageData();
     this.loadQaUsageData();
+    if (this.isSuperAdmin) {
+      this.loadPricingMonitoring();
+    }
   }
 
   private applyInstituteTestModes(allowOnline?: boolean | null, allowPaper?: boolean | null): void {
@@ -1950,14 +2027,21 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   private getAuthHeaders(): { [key: string]: string } {
     const token = sessionStorage.getItem('token');
-    const headers: { [key: string]: string } = {};
+    const headers: { [key: string]: string } = {
+      'X-Skip-Institute-Context': '1',
+    };
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    const globalInst = sessionStorage.getItem('globalInstituteId');
-    if (globalInst) {
-      headers['X-Institute-Id'] = globalInst;
-      headers['X-Global-Institute-Id'] = globalInst;
+    if (this.isSuperAdmin && this.selectedInstituteId && this.selectedInstituteId !== 'all') {
+      headers['X-Institute-Id'] = this.selectedInstituteId;
+      headers['X-Global-Institute-Id'] = this.selectedInstituteId;
+    } else if (this.isSuperAdmin) {
+      const globalInst = (this.instituteContext.activeInstituteId || '').trim();
+      if (globalInst && globalInst.toLowerCase() !== 'all') {
+        headers['X-Institute-Id'] = globalInst;
+        headers['X-Global-Institute-Id'] = globalInst;
+      }
     }
     return headers;
   }
@@ -2670,10 +2754,12 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     }
     const url = `${API_BASE}/ai-credits/summary${params.length ? '?' + params.join('&') : ''}`;
 
+    this.beginCoreLoad();
     this.http
       .get<{ status: boolean; data: CreditSummary }>(url, {
         headers: this.getAuthHeaders(),
       })
+      .pipe(finalize(() => this.endCoreLoad()))
       .subscribe({
         next: (res) => {
           if (res && res.status && res.data) {
@@ -2714,28 +2800,165 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     if (gEnd) params.push(`end_date=${encodeURIComponent(gEnd)}`);
     const url = `${API_BASE}/ai-credits/feature-breakdown${params.length ? '?' + params.join('&') : ''}`;
 
+    this.beginCoreLoad();
     this.http
       .get<{
         status: boolean;
         data: {
           columns?: FeatureColumnItem[];
           breakdown: FeatureBreakdownItem[];
+          model_breakdown?: ModelBreakdownItem[];
           totals: BreakdownTotals;
         };
       }>(url, {
         headers: this.getAuthHeaders(),
       })
+      .pipe(finalize(() => this.endCoreLoad()))
       .subscribe({
         next: (res) => {
           if (res && res.status && res.data) {
             this.featureColumns = res.data.columns || res.data.breakdown || [];
             this.breakdown = res.data.breakdown || [];
+            this.modelBreakdown = res.data.model_breakdown || [];
             this.totals = res.data.totals || null;
             this.rebuildGroupedFeatureSections();
           }
         },
         error: (err) => {
           console.error('Error fetching breakdown:', err);
+        },
+      });
+  }
+
+  loadDateWiseReport(): void {
+    const params: string[] = [];
+    if (this.isSuperAdmin && this.selectedInstituteId) {
+      params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
+    }
+    const gStart = this.formatIsoDateParam(this.globalStartDate);
+    if (gStart) params.push(`start_date=${encodeURIComponent(gStart)}`);
+    const gEnd = this.formatIsoDateParam(this.globalEndDate);
+    if (gEnd) params.push(`end_date=${encodeURIComponent(gEnd)}`);
+    const url = `${API_BASE}/ai-credits/date-wise-report${params.length ? '?' + params.join('&') : ''}`;
+
+    this.http
+      .get<{ status: boolean; data: DateWiseCostItem[] }>(url, {
+        headers: this.getAuthHeaders(),
+      })
+      .subscribe({
+        next: (res) => {
+          if (res && res.status && Array.isArray(res.data)) {
+            this.dateWiseReport = res.data;
+          }
+        },
+        error: (err) => {
+          console.error('Error fetching date-wise AI report:', err);
+        },
+      });
+  }
+
+  loadPricingMonitoring(): void {
+    if (!this.isSuperAdmin) return;
+    this.http
+      .get<{ status: boolean; data: any }>(`${API_BASE}/ai-credits/pricing/status`, {
+        headers: this.getAuthHeaders(),
+      })
+      .subscribe({
+        next: (res) => {
+          if (res && res.status) {
+            this.pricingMonitoring = res.data;
+          }
+        },
+        error: (err) => console.error('Error fetching pricing status:', err),
+      });
+  }
+
+  togglePricingVersions(): void {
+    if (!this.isSuperAdmin) return;
+    this.showPricingVersions = !this.showPricingVersions;
+    if (this.showPricingVersions && this.pricingVersions.length === 0) {
+      this.loadPricingVersions();
+    }
+  }
+
+  loadPricingVersions(): void {
+    if (!this.isSuperAdmin) return;
+    this.http
+      .get<{ status: boolean; data: any[] }>(`${API_BASE}/ai-credits/pricing/versions`, {
+        headers: this.getAuthHeaders(),
+      })
+      .subscribe({
+        next: (res) => {
+          if (res && res.status && Array.isArray(res.data)) {
+            this.pricingVersions = res.data;
+          }
+        },
+        error: (err) => console.error('Error fetching pricing versions:', err),
+      });
+  }
+
+  triggerManualPricingSync(): void {
+    if (!this.isSuperAdmin || this.isPricingSyncing) return;
+    this.isPricingSyncing = true;
+    this.http
+      .post<{ status: boolean; data: any }>(`${API_BASE}/ai-credits/pricing/sync`, {}, {
+        headers: this.getAuthHeaders(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.isPricingSyncing = false;
+          this.snackBar.open(
+            `Pricing sync finished: ${res?.data?.status || 'DONE'}`,
+            'Close',
+            { duration: 4000 }
+          );
+          this.loadPricingMonitoring();
+          if (this.showPricingVersions) this.loadPricingVersions();
+        },
+        error: (err) => {
+          this.isPricingSyncing = false;
+          this.snackBar.open(err?.error?.statusMessage || 'Pricing sync failed', 'Close', { duration: 4000 });
+        },
+      });
+  }
+
+  approvePendingPrice(pricingVersionId: string): void {
+    if (!this.isSuperAdmin) return;
+    this.http
+      .post<{ status: boolean; data: any }>(
+        `${API_BASE}/ai-credits/pricing/approve`,
+        { pricing_version_id: pricingVersionId, reconcile_pending: true },
+        { headers: this.getAuthHeaders() }
+      )
+      .subscribe({
+        next: () => {
+          this.snackBar.open('Pricing version approved', 'Close', { duration: 3000 });
+          this.loadPricingMonitoring();
+          if (this.showPricingVersions) this.loadPricingVersions();
+          this.loadAllData();
+        },
+        error: (err) => {
+          this.snackBar.open(err?.error?.statusMessage || 'Approval failed', 'Close', { duration: 4000 });
+        },
+      });
+  }
+
+  rejectPendingPrice(pricingVersionId: string): void {
+    if (!this.isSuperAdmin) return;
+    this.http
+      .post<{ status: boolean; data: any }>(
+        `${API_BASE}/ai-credits/pricing/reject`,
+        { pricing_version_id: pricingVersionId, reason: 'Rejected by Super Admin' },
+        { headers: this.getAuthHeaders() }
+      )
+      .subscribe({
+        next: () => {
+          this.snackBar.open('Pricing version rejected', 'Close', { duration: 3000 });
+          this.loadPricingMonitoring();
+          if (this.showPricingVersions) this.loadPricingVersions();
+        },
+        error: (err) => {
+          this.snackBar.open(err?.error?.statusMessage || 'Rejection failed', 'Close', { duration: 4000 });
         },
       });
   }
@@ -2881,6 +3104,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       url += `&institute_id=${encodeURIComponent(this.selectedInstituteId)}`;
     }
 
+    this.beginCoreLoad();
     this.http
       .get<{
         status: boolean;
@@ -2888,10 +3112,14 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       }>(url, {
         headers: this.getAuthHeaders(),
       })
+      .pipe(
+        finalize(() => {
+          this.chartLoading = false;
+          this.endCoreLoad();
+        })
+      )
       .subscribe({
         next: (res) => {
-          this.isLoading = false;
-          this.chartLoading = false;
           if (res && res.status && res.data) {
             const d = res.data;
             this.chartGranularity =
@@ -2920,8 +3148,6 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
           }
         },
         error: (err) => {
-          this.isLoading = false;
-          this.chartLoading = false;
           console.error('Error fetching analytics:', err);
         },
       });
@@ -3094,29 +3320,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       }
 
       items.forEach((item) => assigned.add(item));
-      const total_tokens = items.reduce((s, c) => s + (c.total_tokens || c.credits_consumed || 0), 0);
-      const prompt_tokens = items.reduce((s, c) => s + (c.prompt_tokens || 0), 0);
-      const completion_tokens = items.reduce((s, c) => s + (c.completion_tokens || 0), 0);
-      const input_cost_usd = items.reduce((s, c) => s + (c.input_cost_usd || 0), 0);
-      const output_cost_usd = items.reduce((s, c) => s + (c.output_cost_usd || 0), 0);
-      const total_cost_usd = input_cost_usd + output_cost_usd;
-      const count = items.reduce((s, c) => s + (c.count || 0), 0);
-      const utilization = overallTokens > 0 ? (total_tokens / overallTokens) * 100 : 0;
-
-      sections.push({
-        id: def.id,
-        title: def.title,
-        icon: def.icon,
-        items,
-        total_tokens,
-        prompt_tokens,
-        completion_tokens,
-        input_cost_usd,
-        output_cost_usd,
-        total_cost_usd,
-        count,
-        utilization,
-      });
+      sections.push(this.buildFeatureSection(def.id, def.title, def.icon, items, overallTokens));
     }
 
     const remaining = this.featureColumns.filter((col) => !assigned.has(col));
@@ -3124,32 +3328,54 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
       if (this.collapsedFeatureGroups['other'] === undefined) {
         this.collapsedFeatureGroups['other'] = true;
       }
-      const total_tokens = remaining.reduce((s, c) => s + (c.total_tokens || c.credits_consumed || 0), 0);
-      const prompt_tokens = remaining.reduce((s, c) => s + (c.prompt_tokens || 0), 0);
-      const completion_tokens = remaining.reduce((s, c) => s + (c.completion_tokens || 0), 0);
-      const input_cost_usd = remaining.reduce((s, c) => s + (c.input_cost_usd || 0), 0);
-      const output_cost_usd = remaining.reduce((s, c) => s + (c.output_cost_usd || 0), 0);
-      const total_cost_usd = input_cost_usd + output_cost_usd;
-      const count = remaining.reduce((s, c) => s + (c.count || 0), 0);
-      const utilization = overallTokens > 0 ? (total_tokens / overallTokens) * 100 : 0;
-
-      sections.push({
-        id: 'other',
-        title: 'Other AI Services',
-        icon: 'smart_toy',
-        items: remaining,
-        total_tokens,
-        prompt_tokens,
-        completion_tokens,
-        input_cost_usd,
-        output_cost_usd,
-        total_cost_usd,
-        count,
-        utilization,
-      });
+      sections.push(
+        this.buildFeatureSection('other', 'Other AI Services', 'smart_toy', remaining, overallTokens)
+      );
     }
 
     this.groupedFeatureSections = sections;
+  }
+
+  private buildFeatureSection(
+    id: string,
+    title: string,
+    icon: string,
+    items: FeatureColumnItem[],
+    overallTokens: number
+  ): FeatureGroupSection {
+    const total_tokens = items.reduce((s, c) => s + (c.total_tokens || c.credits_consumed || 0), 0);
+    const prompt_tokens = items.reduce((s, c) => s + (c.prompt_tokens || 0), 0);
+    const completion_tokens = items.reduce((s, c) => s + (c.completion_tokens || 0), 0);
+    const input_cost_usd = items.reduce(
+      (s, c) => s + (c.input_cost_usd || 0) + (c.cached_input_cost_usd || 0),
+      0
+    );
+    const output_cost_usd = items.reduce((s, c) => s + (c.output_cost_usd || 0), 0);
+    const total_cost_usd = items.reduce(
+      (s, c) =>
+        s +
+        (c.total_cost_usd !== undefined && c.total_cost_usd !== null
+          ? c.total_cost_usd
+          : (c.input_cost_usd || 0) + (c.cached_input_cost_usd || 0) + (c.output_cost_usd || 0)),
+      0
+    );
+    const count = items.reduce((s, c) => s + (c.count || 0), 0);
+    const utilization = overallTokens > 0 ? (total_tokens / overallTokens) * 100 : 0;
+
+    return {
+      id,
+      title,
+      icon,
+      items,
+      total_tokens,
+      prompt_tokens,
+      completion_tokens,
+      input_cost_usd,
+      output_cost_usd,
+      total_cost_usd,
+      count,
+      utilization,
+    };
   }
 
   openGlobalDateRangePicker(): void {
@@ -3165,6 +3391,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
         this.globalStartDate = res.startDate;
         this.globalEndDate = res.endDate;
         this.loadBreakdown();
+        this.loadDateWiseReport();
       }
     });
   }
@@ -3173,6 +3400,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     this.globalStartDate = null;
     this.globalEndDate = null;
     this.loadBreakdown();
+    this.loadDateWiseReport();
   }
 
   getTestTotalCostUsd(test: TestUsageItem): number {
@@ -3481,7 +3709,9 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
             subjects: string[];
           };
         };
-      }>(url)
+      }>(url, {
+        headers: this.getAuthHeaders(),
+      })
       .subscribe({
         next: (res) => {
           if (res?.status && res.data) {
@@ -3757,7 +3987,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   get burnedPercentage(): number {
     const allocated = Number(this.summary?.allocated_credits ?? 0);
     if (allocated <= 0) return 0;
-    const burned = Number(this.summary?.total_tokens ?? 0);
+    const burned = Number(this.summary?.used_credits ?? this.summary?.total_tokens ?? 0);
     return Math.min(100, Math.max(0, (burned / allocated) * 100));
   }
 

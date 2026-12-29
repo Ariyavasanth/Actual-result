@@ -1,0 +1,11 @@
+$kind: http-example
+request:
+  url: ""
+  method: GET
+response:
+  statusCode: 200
+  statusText: ""
+  body:
+    type: json
+    content: '{"data":{"alert_threshold":10,"allocated_credits":42109868,"allow_online_test":false,"allow_paper_test":true,"cached_input_cost_usd":0.0061319,"cached_input_tokens":613190,"completion_tokens":2375492,"cost_status_counts":{"CALCULATED":120,"ESTIMATED_CURRENT_PRICE":1539,"LEGACY_UNPRICED":0,"PENDING_PRICING":0,"RECONCILED":0,"USAGE_MISSING":0},"credit_tier":"healthy","industry_sector":"School","industry_type":"School","input_cost_usd":1.7124392,"institute_id":"ca0159f0-22b0-41a0-8825-f9832be45c7f","institute_name":"San Academy Group Of Schools","is_critical_credit":false,"is_exhausted":false,"is_low_credit":false,"output_cost_usd":1.187746,"percentage_used":47.8,"prompt_tokens":17737582,"remaining_credits":21996794,"status":"Active","total_cost_usd":2.9063171,"total_operations":1659,"total_tokens":20113074,"used_credits":20113074},"status":true}'
+order: 1000

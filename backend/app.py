@@ -12,7 +12,20 @@ from others.institute import (
     delete_institute, manage_institute, update_institute, update_institute_credits,
     add_or_deduct_institute_credits, get_institute_credit_transactions
 )
-from others.ai_credits import get_ai_credits_summary_api, get_ai_feature_breakdown_api, get_ai_analytics_api, get_all_institutes_overview_api, get_test_ai_usage_api, get_qa_ai_usage_api
+from others.ai_credits import (
+    get_ai_credits_summary_api,
+    get_ai_feature_breakdown_api,
+    get_ai_analytics_api,
+    get_all_institutes_overview_api,
+    get_test_ai_usage_api,
+    get_qa_ai_usage_api,
+    get_ai_date_wise_report_api,
+    get_pricing_monitoring_status_api,
+    get_pricing_versions_api,
+    trigger_pricing_sync_api,
+    approve_pricing_version_api,
+    reject_pricing_version_api,
+)
 from others.users import insert_user, get_user_page_access, get_user_details, get_user_list, get_user_limit, user_bulk_upload, update_user_details, delete_user
 from others.exams import add_exam, autosave_exam_answers, get_active_exam_status, get_exam_details, get_exam_list, launch_exam_details, submit_exam_answers,get_user_exam_details
 from others.examschedule import add_exam_schedule, get_exam_schedule_details, delete_exam_schedule
@@ -296,6 +309,8 @@ def admin_required(f):
         if scope_result is not None:
             return scope_result
         current_user = get_current_user_from_request()
+        if current_user and getattr(g, "current_user", None) is None:
+            g.current_user = current_user
         if not current_user or not is_admin(current_user):
             return jsonify({"status": False, "statusMessage": "Admin access required"}), 403
         return f(*args, **kwargs)
@@ -313,6 +328,8 @@ def super_admin_required(f):
         if scope_result is not None:
             return scope_result
         current_user = get_current_user_from_request()
+        if current_user and getattr(g, "current_user", None) is None:
+            g.current_user = current_user
         if not current_user or not is_super_admin(current_user):
             return jsonify({"status": False, "statusMessage": "Super Admin access required"}), 403
         return f(*args, **kwargs)
@@ -388,9 +405,45 @@ def ai_credits_analytics_route():
     return get_ai_analytics_api()
 
 @edu_blueprint.route('/ai-credits/institutes-overview', methods=['GET'])
-@admin_required
+@super_admin_required
 def ai_credits_institutes_overview_route():
     return get_all_institutes_overview_api()
+
+@edu_blueprint.route('/ai-credits/date-wise-report', methods=['GET'])
+@admin_required
+def ai_credits_date_wise_report_route():
+    return get_ai_date_wise_report_api()
+
+@edu_blueprint.route('/ai-credits/pricing/status', methods=['GET'])
+@super_admin_required
+def ai_credits_pricing_status_route():
+    return get_pricing_monitoring_status_api()
+
+@edu_blueprint.route('/ai-credits/pricing/versions', methods=['GET'])
+@super_admin_required
+def ai_credits_pricing_versions_route():
+    return get_pricing_versions_api()
+
+@edu_blueprint.route('/ai-credits/pricing/sync', methods=['POST'])
+@super_admin_required
+def ai_credits_pricing_sync_route():
+    current_user = get_current_user_from_request()
+    uid = getattr(current_user, 'user_id', None) or getattr(current_user, 'email', 'super_admin')
+    return trigger_pricing_sync_api(triggered_by=str(uid))
+
+@edu_blueprint.route('/ai-credits/pricing/approve', methods=['POST'])
+@super_admin_required
+def ai_credits_pricing_approve_route():
+    current_user = get_current_user_from_request()
+    uid = getattr(current_user, 'user_id', None) or getattr(current_user, 'email', 'super_admin')
+    return approve_pricing_version_api(approved_by=str(uid))
+
+@edu_blueprint.route('/ai-credits/pricing/reject', methods=['POST'])
+@super_admin_required
+def ai_credits_pricing_reject_route():
+    current_user = get_current_user_from_request()
+    uid = getattr(current_user, 'user_id', None) or getattr(current_user, 'email', 'super_admin')
+    return reject_pricing_version_api(rejected_by=str(uid))
 
 @edu_blueprint.route('/ai-credits/test-usage', methods=['GET'])
 @admin_required
@@ -2109,6 +2162,8 @@ def handle_global_exception(e):
 
 app.register_blueprint(edu_blueprint)
 if __name__ == '__main__':
+    from jobs.pricing_sync_job import start_pricing_sync_scheduler
+    start_pricing_sync_scheduler(run_immediately=False)
     app.run(debug=False, threaded=True, host='0.0.0.0', port=5001)
  
 

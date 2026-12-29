@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy import (
-     Column, Date, String, Unicode, UnicodeText, Integer, Boolean, DateTime, ForeignKey, Text, CheckConstraint, UniqueConstraint, Float, BigInteger
+     Column, Date, String, Unicode, UnicodeText, Integer, Boolean, DateTime, ForeignKey, Text, CheckConstraint, UniqueConstraint, Float, BigInteger, Numeric, Index, text
 )
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.dialects.mssql import UNIQUEIDENTIFIER
@@ -621,8 +621,19 @@ class openai_requests(Base):
      prompt_tokens = Column(Integer)
      completion_tokens = Column(Integer)
      total_tokens = Column(Integer)
+     cached_input_tokens = Column(Integer, nullable=False, default=0)
      latency_ms = Column(Integer)
      estimated_cost = Column(Float)
+     pricing_version_id = Column(UNIQUEIDENTIFIER(as_uuid=False), ForeignKey('AI_Model_Pricing_Versions.pricing_version_id'), nullable=True)
+     applied_input_rate = Column(Numeric(18, 8), nullable=True)
+     applied_output_rate = Column(Numeric(18, 8), nullable=True)
+     applied_cached_input_rate = Column(Numeric(18, 8), nullable=True)
+     input_cost_usd = Column(Numeric(28, 12), nullable=True)
+     output_cost_usd = Column(Numeric(28, 12), nullable=True)
+     cached_input_cost_usd = Column(Numeric(28, 12), nullable=True)
+     total_cost_usd = Column(Numeric(28, 12), nullable=True)
+     cost_status = Column(String(32), nullable=False, default='PENDING_PRICING')
+     cost_unavailable_reason = Column(String(500), nullable=True)
      feature_name = Column(String(100))
      credits_consumed = Column(Integer, default=0)
      institute_id = Column(String)
@@ -649,6 +660,13 @@ class AIPageTokenUsage(Base):
      input_tokens = Column(Integer, default=0)
      output_tokens = Column(Integer, default=0)
      total_tokens = Column(Integer, default=0)
+     cached_input_tokens = Column(Integer, nullable=False, default=0)
+     pricing_version_id = Column(UNIQUEIDENTIFIER(as_uuid=False), ForeignKey('AI_Model_Pricing_Versions.pricing_version_id'), nullable=True)
+     input_cost_usd = Column(Numeric(28, 12), nullable=True)
+     output_cost_usd = Column(Numeric(28, 12), nullable=True)
+     cached_input_cost_usd = Column(Numeric(28, 12), nullable=True)
+     total_cost_usd = Column(Numeric(28, 12), nullable=True)
+     cost_status = Column(String(32), nullable=False, default='PENDING_PRICING')
      created_date = Column(DateTime, default=datetime.datetime.utcnow)
 
 class DemoRequest(Base):
@@ -763,6 +781,67 @@ class AICreditNotification(Base):
     read_by = Column(String(64), nullable=True)
     created_by = Column(String(100), default='System')
     created_date = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class AIPricingSyncLog(Base):
+    __tablename__ = 'AI_Pricing_Sync_Logs'
+    sync_id = Column(UNIQUEIDENTIFIER(as_uuid=False), primary_key=True, default=generate_uuid)
+    provider = Column(String(64), nullable=False, default='openai')
+    source_url = Column(String(500), nullable=True)
+    started_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    completed_at = Column(DateTime, nullable=True)
+    status = Column(String(32), nullable=False)
+    is_verified_update = Column(Boolean, nullable=False, default=False)
+    models_discovered = Column(Integer, nullable=False, default=0)
+    new_models_count = Column(Integer, nullable=False, default=0)
+    price_changes_count = Column(Integer, nullable=False, default=0)
+    discontinued_count = Column(Integer, nullable=False, default=0)
+    pending_approvals_count = Column(Integer, nullable=False, default=0)
+    rejected_count = Column(Integer, nullable=False, default=0)
+    error_message = Column(Text, nullable=True)
+    triggered_by = Column(String(64), nullable=False, default='scheduler')
+
+
+class AIModelPricingVersion(Base):
+    __tablename__ = 'AI_Model_Pricing_Versions'
+    pricing_version_id = Column(UNIQUEIDENTIFIER(as_uuid=False), primary_key=True, default=generate_uuid)
+    provider = Column(String(64), nullable=False, default='openai')
+    model_id = Column(String(128), nullable=False)
+    model_display_name = Column(String(200), nullable=True)
+    processing_tier = Column(String(32), nullable=False, default='standard')
+    context_tier = Column(String(64), nullable=False, default='default')
+    context_min_tokens = Column(Integer, nullable=True)
+    context_max_tokens = Column(Integer, nullable=True)
+    input_price_per_m = Column(Numeric(18, 8), nullable=False)
+    output_price_per_m = Column(Numeric(18, 8), nullable=False)
+    cached_input_price_per_m = Column(Numeric(18, 8), nullable=True)
+    extra_rates_json = Column(Text, nullable=True)
+    currency = Column(String(10), nullable=False, default='USD')
+    effective_start = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    effective_end = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    verification_status = Column(String(32), nullable=False, default='VERIFIED')
+    source_url = Column(String(500), nullable=False)
+    sync_id = Column(UNIQUEIDENTIFIER(as_uuid=False), ForeignKey('AI_Pricing_Sync_Logs.sync_id'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    approved_by = Column(String(64), nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    notes = Column(String(500), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint('effective_end IS NULL OR effective_end >= effective_start', name='CK_AIMPV_EffectiveRange'),
+        CheckConstraint(
+            'input_price_per_m >= 0 AND output_price_per_m >= 0 AND (cached_input_price_per_m IS NULL OR cached_input_price_per_m >= 0)',
+            name='CK_AIMPV_RatesNonNegative',
+        ),
+        Index(
+            'UX_AIMPV_Active_Current',
+            'provider', 'model_id', 'processing_tier', 'context_tier',
+            unique=True,
+            mssql_where=text("effective_end IS NULL AND verification_status = 'VERIFIED' AND is_active = 1"),
+            sqlite_where=text("effective_end IS NULL AND verification_status = 'VERIFIED' AND is_active = 1"),
+        ),
+    )
 
 
 _UNICODE_SCHEMA_VERIFIED = False

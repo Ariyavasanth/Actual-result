@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{baseUrl}}/edu/api/get-ai-credit-summary"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_11sv}}"
+examples: .resources/Get Legacy AI Credit Summary.resources/examples
+order: 2000

@@ -1,13 +1,16 @@
 import calendar
 import datetime
+import json
 import threading
+import weakref
 from datetime import timedelta, timezone
+from decimal import Decimal
 try:
     from zoneinfo import ZoneInfo
 except ImportError:  # pragma: no cover
     ZoneInfo = None
-from flask import jsonify, request, g
-from sqlalchemy import func, cast, Date, String, desc, or_, text
+from flask import jsonify, request, g, has_request_context, has_app_context
+from sqlalchemy import func, cast, Date, String, desc, or_, text, case
 from db.db import SQLiteDB
 from db.models import (
     Institute,
@@ -31,49 +34,140 @@ from db.models import (
 )
 
 
-def resolve_institute_id(request_obj=None, explicit_inst_id=None, user_id=None, exam_id=None, schedule_id=None):
+def _clean_inst_id(val, allow_all=False):
+    """Normalize an institute_id value, treating empty/placeholder strings as None."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() in ("null", "none", "undefined", "nan"):
+        return None
+    if not allow_all and s.lower() == "all":
+        return None
+    return s
+
+
+def _extract_user_identifier(user_val):
+    """Safely extract a scalar user identifier string from a User object, dict, or primitive."""
+    if user_val is None:
+        return None
+    if hasattr(user_val, "user_id") and getattr(user_val, "user_id", None):
+        return str(getattr(user_val, "user_id")).strip()
+    if isinstance(user_val, dict):
+        for k in ("user_id", "id", "user_name", "email"):
+            if user_val.get(k):
+                return str(user_val.get(k)).strip()
+        return None
+    s = str(user_val).strip()
+    return s if s and s.lower() not in ("null", "none", "undefined") else None
+
+
+def _effective_tokens_sql():
     """
-    Helper to resolve institute_id with strict multi-tenant priority:
+    Canonical SQL expression for tokens/credits burned per openai_requests row.
+    Falls back to credits_consumed or prompt_tokens + completion_tokens if total_tokens is 0/NULL.
+    """
+    return case(
+        (func.coalesce(openai_requests.total_tokens, 0) > 0, openai_requests.total_tokens),
+        (func.coalesce(openai_requests.credits_consumed, 0) > 0, openai_requests.credits_consumed),
+        else_=func.coalesce(openai_requests.prompt_tokens, 0) + func.coalesce(openai_requests.completion_tokens, 0),
+    )
+
+
+def _rec_total_tokens(rec):
+    """Python-side canonical token count for an openai_requests row."""
+    t = getattr(rec, "total_tokens", None)
+    if t and int(t) > 0:
+        return int(t)
+    c = getattr(rec, "credits_consumed", None)
+    if c and int(c) > 0:
+        return int(c)
+    return int(getattr(rec, "prompt_tokens", None) or 0) + int(getattr(rec, "completion_tokens", None) or 0)
+
+
+def _inst_match_filter(col, inst_id):
+    """Case-insensitive, whitespace-safe institute_id filter."""
+    return func.lower(func.trim(cast(col, String))) == str(inst_id).strip().lower()
+
+
+def _get_current_user_safe():
+    """Safely read g.current_user without raising outside Flask application/request context."""
+    try:
+        if has_app_context() or has_request_context():
+            return getattr(g, "current_user", None)
+    except Exception:
+        pass
+    return None
+
+
+def _is_super_admin_user(user_obj):
+    if not user_obj:
+        return False
+    role = str(getattr(user_obj, "user_role", "") or getattr(user_obj, "role", "") or "").lower()
+    return "super" in role
+
+
+def resolve_institute_id(
+    request_obj=None,
+    explicit_inst_id=None,
+    user_id=None,
+    exam_id=None,
+    schedule_id=None,
+    allow_all=True,
+    attempt_id=None,
+):
+    """
+    Helper to resolve institute_id safely across both Flask HTTP requests and background threads:
     1. Explicit institute_id argument
-    2. Form data / JSON payload / Query args / HTTP Headers (X-Institute-Id)
-    3. Exam / Schedule lookup in database (PaperSchedule, Exam, ExamSchedule)
-    4. User database record (if user is not super_admin)
-    5. Flask g.current_user (if not super_admin)
-    6. Super admin default fallback
+    2. For authenticated non-superadmin HTTP requests without explicit_inst_id: user's own institute_id
+    3. Form data / JSON payload / Query args / HTTP Headers (X-Institute-Id) / g.global_institute_id
+    4. Exam / Schedule / Attempt lookup in database (PaperSchedule, Exam, ExamSchedule, Exam_Attempt)
+    5. User database record (if user is not super_admin)
+    6. Flask g.current_user (if not super_admin)
     """
-    if explicit_inst_id and str(explicit_inst_id).strip():
-        return str(explicit_inst_id).strip()
+    cleaned_explicit = _clean_inst_id(explicit_inst_id, allow_all=allow_all)
+    if cleaned_explicit:
+        return cleaned_explicit
+
+    cur_user = _get_current_user_safe()
+    # Non-superadmin users on HTTP read endpoints must stay strictly scoped to their own institute
+    if request_obj is not None and cur_user and not _is_super_admin_user(cur_user):
+        cu_inst = _clean_inst_id(getattr(cur_user, "institute_id", None), allow_all=False)
+        if cu_inst:
+            return cu_inst
 
     req = request_obj
     if req is None:
         try:
-            from flask import request as flask_req
-            req = flask_req
+            if has_request_context():
+                req = request
         except Exception:
             req = None
 
     resolved_exam_id = exam_id
     resolved_sched_id = schedule_id
 
-    if req:
+    if req is not None:
         # Check Form Data (multipart/form-data)
-        if hasattr(req, 'form') and req.form:
-            f_inst = req.form.get('institute_id')
-            if f_inst and str(f_inst).strip():
-                return str(f_inst).strip()
-            if not resolved_exam_id:
-                resolved_exam_id = req.form.get('exam_id')
-            if not resolved_sched_id:
-                resolved_sched_id = req.form.get('schedule_id')
+        try:
+            if hasattr(req, 'form') and req.form:
+                f_inst = _clean_inst_id(req.form.get('institute_id'), allow_all=allow_all)
+                if f_inst:
+                    return f_inst
+                if not resolved_exam_id:
+                    resolved_exam_id = req.form.get('exam_id')
+                if not resolved_sched_id:
+                    resolved_sched_id = req.form.get('schedule_id')
+        except Exception:
+            pass
 
         # Check JSON payload
         if hasattr(req, 'get_json'):
             try:
                 j_data = req.get_json(silent=True) or {}
                 if isinstance(j_data, dict):
-                    j_inst = j_data.get('institute_id')
-                    if j_inst and str(j_inst).strip():
-                        return str(j_inst).strip()
+                    j_inst = _clean_inst_id(j_data.get('institute_id'), allow_all=allow_all)
+                    if j_inst:
+                        return j_inst
                     if not resolved_exam_id:
                         resolved_exam_id = j_data.get('exam_id')
                     if not resolved_sched_id:
@@ -82,86 +176,125 @@ def resolve_institute_id(request_obj=None, explicit_inst_id=None, user_id=None, 
                 pass
 
         # Check Query String
-        if hasattr(req, 'args') and req.args:
-            args_inst = req.args.get('institute_id')
-            if args_inst and str(args_inst).strip():
-                return str(args_inst).strip()
-            if not resolved_exam_id:
-                resolved_exam_id = req.args.get('exam_id')
-            if not resolved_sched_id:
-                resolved_sched_id = req.args.get('schedule_id')
+        try:
+            if hasattr(req, 'args') and req.args:
+                args_inst = _clean_inst_id(req.args.get('institute_id'), allow_all=allow_all)
+                if args_inst:
+                    return args_inst
+                if not resolved_exam_id:
+                    resolved_exam_id = req.args.get('exam_id')
+                if not resolved_sched_id:
+                    resolved_sched_id = req.args.get('schedule_id')
+        except Exception:
+            pass
 
         # Check Headers
-        if hasattr(req, 'headers') and req.headers:
-            header_inst = req.headers.get('X-Institute-Id') or req.headers.get('X-Global-Institute-Id')
-            if header_inst and str(header_inst).strip():
-                return str(header_inst).strip()
+        try:
+            if hasattr(req, 'headers') and req.headers:
+                header_inst = _clean_inst_id(
+                    req.headers.get('X-Institute-Id') or req.headers.get('X-Global-Institute-Id'),
+                    allow_all=allow_all,
+                )
+                if header_inst:
+                    return header_inst
+        except Exception:
+            pass
 
-    # Look up institute from exam_id / schedule_id in DB (guarantees school credits for exams)
+    # Check g.global_institute_id if set by middleware
+    try:
+        if has_app_context() or has_request_context():
+            g_inst = _clean_inst_id(getattr(g, "global_institute_id", None), allow_all=allow_all)
+            if g_inst:
+                return g_inst
+    except Exception:
+        pass
+
+    # Look up institute from exam_id / schedule_id / attempt_id in DB (guarantees school credits for exams)
     target_id = resolved_exam_id or resolved_sched_id
-    if target_id and str(target_id).strip():
+    if (target_id and str(target_id).strip()) or (attempt_id and str(attempt_id).strip()):
+        session = None
         try:
             db = SQLiteDB()
             session = db.connect()
-            str_target = str(target_id).strip()
-            # 1. Check PaperSchedule
-            ps = session.query(PaperSchedule).filter(
-                (PaperSchedule.schedule_id == str_target) | (PaperSchedule.exam_id == str_target)
-            ).first()
-            if ps and ps.institute_id:
-                inst = str(ps.institute_id).strip()
-                session.close()
-                return inst
+            if session:
+                str_target = str(target_id).strip() if target_id else None
+                if not str_target and attempt_id:
+                    att = session.query(Exam_Attempt).filter(
+                        cast(Exam_Attempt.attempt_id, String) == str(attempt_id).strip()
+                    ).first()
+                    if att and getattr(att, "schedule_id", None):
+                        str_target = str(att.schedule_id).strip()
 
-            # 2. Check Exam
-            ex = session.query(Exam).filter(
-                (Exam.exam_id == str_target) | (Exam.schedule_id == str_target)
-            ).first()
-            if ex and ex.institute_id:
-                inst = str(ex.institute_id).strip()
-                session.close()
-                return inst
+                if str_target:
+                    # 1. Check PaperSchedule
+                    ps = session.query(PaperSchedule).filter(
+                        (cast(PaperSchedule.schedule_id, String) == str_target)
+                        | (cast(PaperSchedule.exam_id, String) == str_target)
+                    ).first()
+                    if ps and ps.institute_id:
+                        inst = _clean_inst_id(ps.institute_id, allow_all=False)
+                        if inst:
+                            return inst
 
-            # 3. Check ExamSchedule
-            es = session.query(ExamSchedule).filter(
-                (ExamSchedule.schedule_id == str_target) | (ExamSchedule.exam_id == str_target)
-            ).first()
-            if es and es.institute_id:
-                inst = str(es.institute_id).strip()
-                session.close()
-                return inst
+                    # 2. Check Exam
+                    ex = session.query(Exam).filter(
+                        cast(Exam.exam_id, String) == str_target
+                    ).first()
+                    if ex and ex.institute_id:
+                        inst = _clean_inst_id(ex.institute_id, allow_all=False)
+                        if inst:
+                            return inst
 
-            session.close()
+                    # 3. Check ExamSchedule
+                    es = session.query(ExamSchedule).filter(
+                        (cast(ExamSchedule.schedule_id, String) == str_target)
+                        | (cast(ExamSchedule.exam_id, String) == str_target)
+                    ).first()
+                    if es and es.institute_id:
+                        inst = _clean_inst_id(es.institute_id, allow_all=False)
+                        if inst:
+                            return inst
         except Exception:
             pass
+        finally:
+            if session is not None:
+                try:
+                    session.close()
+                except Exception:
+                    pass
 
-    # Check user record if user is non-superadmin
-    if user_id:
+    # Check user record if user is non-superadmin (matching user_id, user_name, or email safely)
+    u_val = _extract_user_identifier(user_id)
+    if u_val:
+        session = None
         try:
             db = SQLiteDB()
             session = db.connect()
-            u_val = user_id
-            if hasattr(u_val, "user_id"):
-                u_val = getattr(u_val, "user_id")
-            elif isinstance(u_val, dict) and "user_id" in u_val:
-                u_val = u_val["user_id"]
-            u = session.query(User).filter_by(user_id=str(u_val)).first()
-            if u and u.institute_id:
-                role = str(getattr(u, 'role', '') or getattr(u, 'user_role', '')).lower()
-                inst = str(u.institute_id).strip()
-                session.close()
-                if 'super' not in role:
-                    return inst
-            else:
-                session.close()
+            if session:
+                u = session.query(User).filter(
+                    or_(
+                        cast(User.user_id, String) == u_val,
+                        User.user_name == u_val,
+                        User.email == u_val,
+                    )
+                ).first()
+                if u and u.institute_id:
+                    role = str(getattr(u, 'user_role', '') or getattr(u, 'role', '')).lower()
+                    inst = _clean_inst_id(u.institute_id, allow_all=False)
+                    if inst and 'super' not in role:
+                        return inst
         except Exception:
             pass
+        finally:
+            if session is not None:
+                try:
+                    session.close()
+                except Exception:
+                    pass
 
-    # Check g.current_user ONLY if not super admin and no exam/schedule context was given
-    if hasattr(g, 'current_user') and g.current_user and getattr(g.current_user, 'institute_id', None):
-        u_role = str(getattr(g.current_user, 'role', '') or getattr(g.current_user, 'user_role', '')).lower()
-        if 'super' not in u_role:
-            return str(g.current_user.institute_id).strip()
+    # Check g.current_user ONLY if not super admin
+    if cur_user and getattr(cur_user, 'institute_id', None) and not _is_super_admin_user(cur_user):
+        return _clean_inst_id(cur_user.institute_id, allow_all=False)
 
     return None
 
@@ -228,28 +361,56 @@ class AICreditManager:
         return any(k in fn for k in EVALUATION_FEATURES)
 
     @staticmethod
-    def resolve_institute_id(request_obj=None, explicit_inst_id=None, user_id=None, exam_id=None, schedule_id=None):
-        return resolve_institute_id(request_obj, explicit_inst_id, user_id, exam_id, schedule_id)
+    def resolve_institute_id(
+        request_obj=None,
+        explicit_inst_id=None,
+        user_id=None,
+        exam_id=None,
+        schedule_id=None,
+        allow_all=True,
+        attempt_id=None,
+    ):
+        return resolve_institute_id(
+            request_obj,
+            explicit_inst_id,
+            user_id,
+            exam_id=exam_id,
+            schedule_id=schedule_id,
+            allow_all=allow_all,
+            attempt_id=attempt_id,
+        )
 
     @staticmethod
     def get_institute_balance(session, institute_id):
         """
         Returns (allocated, used, remaining, has_allocation) for an institute.
         """
-        if not institute_id:
+        clean_id = _clean_inst_id(institute_id, allow_all=False)
+        if not clean_id:
             return 0, 0, 0, False
-        inst = session.query(Institute).filter(
-            Institute.institute_id == str(institute_id).strip()
-        ).first()
+        try:
+            inst = session.query(Institute).filter(
+                cast(Institute.institute_id, String) == clean_id
+            ).first()
+            if not inst:
+                inst = session.query(Institute).filter(
+                    _inst_match_filter(Institute.institute_id, clean_id)
+                ).first()
+        except Exception:
+            try:
+                session.rollback()
+            except Exception:
+                pass
+            return 0, 0, 0, False
         if not inst:
             return 0, 0, 0, False
         allocated = getattr(inst, 'allocated_credits', None)
         if allocated is None or allocated <= 0:
             return 0, 0, 0, False
         used_tokens = session.query(
-            func.coalesce(func.sum(openai_requests.total_tokens), 0)
+            func.coalesce(func.sum(_effective_tokens_sql()), 0)
         ).filter(
-            openai_requests.institute_id == str(inst.institute_id)
+            _inst_match_filter(openai_requests.institute_id, inst.institute_id)
         ).scalar() or 0
         remaining = max(0, int(allocated - used_tokens))
         return int(allocated), int(used_tokens), remaining, True
@@ -286,13 +447,19 @@ class AICreditManager:
         - Other AI features (Questions, Answers, OCR): reserve floor is 0 (can use all tokens).
         Returns: (has_access: bool, error_message: str or None, status_code: int, remaining: int)
         """
-        inst_id = resolve_institute_id(request_obj, institute_id, user_id, exam_id=exam_id, schedule_id=schedule_id)
+        inst_id = resolve_institute_id(
+            request_obj,
+            institute_id,
+            user_id,
+            exam_id=exam_id,
+            schedule_id=schedule_id,
+            allow_all=False,
+        )
         if not inst_id:
             # Only allow global super admin bypass when there is NO institute/exam/schedule context
-            if not exam_id and not schedule_id and hasattr(g, 'current_user') and g.current_user:
-                role = getattr(g.current_user, 'role', '') or getattr(g.current_user, 'user_role', '')
-                if 'super' in str(role).lower():
-                    return True, None, 200, 999999999
+            cur_user = _get_current_user_safe()
+            if not exam_id and not schedule_id and cur_user and _is_super_admin_user(cur_user):
+                return True, None, 200, 999999999
             if exam_id or schedule_id:
                 return False, "Unable to identify institute for this exam. Please ensure the exam belongs to an institute with allocated AI credits.", 403, 0
             return True, None, 200, 999999999
@@ -517,125 +684,286 @@ def infer_test_type(r_test_type, r_feature_name):
     return "general"
 
 
+_VERIFIED_SCHEMA_KEYS = set()
+_SCHEMA_VERIFY_LOCK = threading.Lock()
+
+
+def _trunc(val, max_len):
+    if val is None:
+        return None
+    s = str(val).strip()
+    return s[:max_len] if s else None
+
+
 def ensure_openai_requests_columns(session):
     """
-    Safely adds exam_id, schedule_id, and test_type to openai_requests table if they do not exist,
-    and backfills test_type for existing records.
+    Idempotently ensures required columns and tables exist on openai_requests,
+    ai_page_token_usage, AI_Pricing_Sync_Logs, and AI_Model_Pricing_Versions
+    for both SQL Server and SQLite, verified once per engine/database URL.
     """
+    if session is None:
+        return
     try:
-        session.execute(text("""
-            IF COL_LENGTH('openai_requests', 'exam_id') IS NULL
-            BEGIN
-                ALTER TABLE openai_requests ADD exam_id NVARCHAR(64) NULL;
-            END;
+        bind = session.get_bind()
+    except Exception:
+        bind = None
 
-            IF COL_LENGTH('openai_requests', 'schedule_id') IS NULL
-            BEGIN
-                ALTER TABLE openai_requests ADD schedule_id NVARCHAR(64) NULL;
-            END;
+    dialect = (bind.dialect.name.lower() if bind and getattr(bind, "dialect", None) else "")
+    cache_key = None
+    if bind is not None:
+        cache_key = (dialect, id(bind) if "sqlite" in dialect else str(getattr(bind, "url", id(bind))))
+        with _SCHEMA_VERIFY_LOCK:
+            if cache_key in _VERIFIED_SCHEMA_KEYS:
+                return
 
-            IF COL_LENGTH('openai_requests', 'test_type') IS NULL
-            BEGIN
-                ALTER TABLE openai_requests ADD test_type NVARCHAR(32) NULL;
-            END;
+    is_mssql = "mssql" in dialect or "pyodbc" in dialect
 
-            IF COL_LENGTH('openai_requests', 'student_id') IS NULL
-            BEGIN
-                ALTER TABLE openai_requests ADD student_id NVARCHAR(64) NULL;
-            END;
+    try:
+        if is_mssql:
+            session.execute(text("""
+                IF OBJECT_ID('dbo.AI_Pricing_Sync_Logs', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.AI_Pricing_Sync_Logs (
+                        sync_id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+                        provider NVARCHAR(64) NOT NULL DEFAULT ('openai'),
+                        source_url NVARCHAR(500) NULL,
+                        started_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                        completed_at DATETIME2 NULL,
+                        status NVARCHAR(32) NOT NULL,
+                        is_verified_update BIT NOT NULL DEFAULT (0),
+                        models_discovered INT NOT NULL DEFAULT (0),
+                        new_models_count INT NOT NULL DEFAULT (0),
+                        price_changes_count INT NOT NULL DEFAULT (0),
+                        discontinued_count INT NOT NULL DEFAULT (0),
+                        pending_approvals_count INT NOT NULL DEFAULT (0),
+                        rejected_count INT NOT NULL DEFAULT (0),
+                        error_message NVARCHAR(MAX) NULL,
+                        triggered_by NVARCHAR(64) NOT NULL DEFAULT ('scheduler')
+                    );
+                END;
 
-            IF COL_LENGTH('openai_requests', 'attempt_id') IS NULL
-            BEGIN
-                ALTER TABLE openai_requests ADD attempt_id NVARCHAR(64) NULL;
-            END;
+                IF OBJECT_ID('dbo.AI_Model_Pricing_Versions', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.AI_Model_Pricing_Versions (
+                        pricing_version_id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+                        provider NVARCHAR(64) NOT NULL DEFAULT ('openai'),
+                        model_id NVARCHAR(128) NOT NULL,
+                        model_display_name NVARCHAR(200) NULL,
+                        processing_tier NVARCHAR(32) NOT NULL DEFAULT ('standard'),
+                        context_tier NVARCHAR(64) NOT NULL DEFAULT ('default'),
+                        context_min_tokens INT NULL,
+                        context_max_tokens INT NULL,
+                        input_price_per_m DECIMAL(18, 8) NOT NULL,
+                        output_price_per_m DECIMAL(18, 8) NOT NULL,
+                        cached_input_price_per_m DECIMAL(18, 8) NULL,
+                        extra_rates_json NVARCHAR(MAX) NULL,
+                        currency NVARCHAR(10) NOT NULL DEFAULT ('USD'),
+                        effective_start DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                        effective_end DATETIME2 NULL,
+                        is_active BIT NOT NULL DEFAULT (1),
+                        verification_status NVARCHAR(32) NOT NULL DEFAULT ('VERIFIED'),
+                        source_url NVARCHAR(500) NOT NULL,
+                        sync_id UNIQUEIDENTIFIER NULL,
+                        created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                        approved_by NVARCHAR(64) NULL,
+                        approved_at DATETIME2 NULL,
+                        notes NVARCHAR(500) NULL
+                    );
+                END;
 
-            IF COL_LENGTH('openai_requests', 'page_count') IS NULL
-            BEGIN
-                ALTER TABLE openai_requests ADD page_count INT NULL;
-            END;
+                IF COL_LENGTH('openai_requests', 'exam_id') IS NULL
+                    ALTER TABLE openai_requests ADD exam_id NVARCHAR(64) NULL;
+                IF COL_LENGTH('openai_requests', 'schedule_id') IS NULL
+                    ALTER TABLE openai_requests ADD schedule_id NVARCHAR(64) NULL;
+                IF COL_LENGTH('openai_requests', 'test_type') IS NULL
+                    ALTER TABLE openai_requests ADD test_type NVARCHAR(32) NULL;
+                IF COL_LENGTH('openai_requests', 'student_id') IS NULL
+                    ALTER TABLE openai_requests ADD student_id NVARCHAR(64) NULL;
+                IF COL_LENGTH('openai_requests', 'attempt_id') IS NULL
+                    ALTER TABLE openai_requests ADD attempt_id NVARCHAR(64) NULL;
+                IF COL_LENGTH('openai_requests', 'page_count') IS NULL
+                    ALTER TABLE openai_requests ADD page_count INT NULL;
+                IF COL_LENGTH('openai_requests', 'cached_input_tokens') IS NULL
+                    ALTER TABLE openai_requests ADD cached_input_tokens INT NOT NULL DEFAULT (0);
+                IF COL_LENGTH('openai_requests', 'pricing_version_id') IS NULL
+                    ALTER TABLE openai_requests ADD pricing_version_id UNIQUEIDENTIFIER NULL;
+                IF COL_LENGTH('openai_requests', 'applied_input_rate') IS NULL
+                    ALTER TABLE openai_requests ADD applied_input_rate DECIMAL(18, 8) NULL;
+                IF COL_LENGTH('openai_requests', 'applied_output_rate') IS NULL
+                    ALTER TABLE openai_requests ADD applied_output_rate DECIMAL(18, 8) NULL;
+                IF COL_LENGTH('openai_requests', 'applied_cached_input_rate') IS NULL
+                    ALTER TABLE openai_requests ADD applied_cached_input_rate DECIMAL(18, 8) NULL;
+                IF COL_LENGTH('openai_requests', 'input_cost_usd') IS NULL
+                    ALTER TABLE openai_requests ADD input_cost_usd DECIMAL(28, 12) NULL;
+                IF COL_LENGTH('openai_requests', 'output_cost_usd') IS NULL
+                    ALTER TABLE openai_requests ADD output_cost_usd DECIMAL(28, 12) NULL;
+                IF COL_LENGTH('openai_requests', 'cached_input_cost_usd') IS NULL
+                    ALTER TABLE openai_requests ADD cached_input_cost_usd DECIMAL(28, 12) NULL;
+                IF COL_LENGTH('openai_requests', 'total_cost_usd') IS NULL
+                    ALTER TABLE openai_requests ADD total_cost_usd DECIMAL(28, 12) NULL;
+                IF COL_LENGTH('openai_requests', 'cost_status') IS NULL
+                    ALTER TABLE openai_requests ADD cost_status NVARCHAR(32) NOT NULL DEFAULT ('PENDING_PRICING');
+                IF COL_LENGTH('openai_requests', 'cost_unavailable_reason') IS NULL
+                    ALTER TABLE openai_requests ADD cost_unavailable_reason NVARCHAR(500) NULL;
+                IF COL_LENGTH('openai_requests', 'session_id') IS NOT NULL AND COL_LENGTH('openai_requests', 'session_id') < 2000
+                    ALTER TABLE openai_requests ALTER COLUMN session_id NVARCHAR(1000) NULL;
+                IF COL_LENGTH('openai_requests', 'id') IS NOT NULL AND COL_LENGTH('openai_requests', 'id') < 256
+                    ALTER TABLE openai_requests ALTER COLUMN id NVARCHAR(128) NULL;
+                IF COL_LENGTH('openai_requests', 'service_tier') IS NOT NULL AND COL_LENGTH('openai_requests', 'service_tier') < 64
+                    ALTER TABLE openai_requests ALTER COLUMN service_tier NVARCHAR(32) NULL;
+                IF COL_LENGTH('openai_requests', 'system_fingerprint') IS NOT NULL AND COL_LENGTH('openai_requests', 'system_fingerprint') < 256
+                    ALTER TABLE openai_requests ALTER COLUMN system_fingerprint NVARCHAR(128) NULL;
+                IF COL_LENGTH('openai_requests', 'role') IS NOT NULL AND COL_LENGTH('openai_requests', 'role') < 64
+                    ALTER TABLE openai_requests ALTER COLUMN role NVARCHAR(32) NULL;
+                IF COL_LENGTH('openai_requests', 'finish_reason') IS NOT NULL AND COL_LENGTH('openai_requests', 'finish_reason') < 128
+                    ALTER TABLE openai_requests ALTER COLUMN finish_reason NVARCHAR(64) NULL;
+                IF COL_LENGTH('openai_requests', 'created_by') IS NOT NULL AND COL_LENGTH('openai_requests', 'created_by') < 510
+                    ALTER TABLE openai_requests ALTER COLUMN created_by NVARCHAR(255) NULL;
+                IF COL_LENGTH('openai_requests', 'model') IS NOT NULL AND COL_LENGTH('openai_requests', 'model') < 256
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_OpenAIReq_PendingPricing' AND object_id = OBJECT_ID('openai_requests'))
+                        DROP INDEX IX_OpenAIReq_PendingPricing ON openai_requests;
+                    ALTER TABLE openai_requests ALTER COLUMN model NVARCHAR(128) NULL;
+                END;
 
-            IF OBJECT_ID('ai_page_token_usage', 'U') IS NULL
-            BEGIN
-                CREATE TABLE ai_page_token_usage (
-                    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
-                    request_id NVARCHAR(64) NOT NULL,
-                    institute_id NVARCHAR(64) NULL,
-                    exam_id NVARCHAR(64) NULL,
-                    schedule_id NVARCHAR(64) NULL,
-                    student_id NVARCHAR(64) NULL,
-                    attempt_id NVARCHAR(64) NULL,
-                    feature_name NVARCHAR(100) NULL,
-                    page_number INT NOT NULL,
-                    input_tokens INT DEFAULT 0,
-                    output_tokens INT DEFAULT 0,
-                    total_tokens INT DEFAULT 0,
-                    created_date DATETIME DEFAULT GETUTCDATE()
-                );
-            END;
-
-            UPDATE openai_requests
-            SET test_type = 'paper'
-            WHERE (test_type IS NULL OR test_type = '')
-              AND (
-                  feature_name LIKE '%Paper%'
-                  OR feature_name LIKE '%Anchor%'
-                  OR feature_name LIKE '%Student%'
-                  OR feature_name LIKE '%Split%'
-              );
-
-            UPDATE openai_requests
-            SET test_type = 'online'
-            WHERE (test_type IS NULL OR test_type = '')
-              AND (
-                  feature_name LIKE '%Evaluation%'
-                  OR feature_name LIKE '%Validate%'
-              );
-        """))
-        session.commit()
-    except Exception as e:
-        session.rollback()
-        # Fallback for SQLite in local test environments
-        try:
-            session.execute(text("ALTER TABLE openai_requests ADD COLUMN exam_id VARCHAR(64)"))
+                IF OBJECT_ID('ai_page_token_usage', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE ai_page_token_usage (
+                        id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                        request_id NVARCHAR(64) NOT NULL,
+                        institute_id NVARCHAR(64) NULL,
+                        exam_id NVARCHAR(64) NULL,
+                        schedule_id NVARCHAR(64) NULL,
+                        student_id NVARCHAR(64) NULL,
+                        attempt_id NVARCHAR(64) NULL,
+                        feature_name NVARCHAR(100) NULL,
+                        page_number INT NOT NULL,
+                        input_tokens INT DEFAULT 0,
+                        output_tokens INT DEFAULT 0,
+                        total_tokens INT DEFAULT 0,
+                        cached_input_tokens INT NOT NULL DEFAULT (0),
+                        pricing_version_id UNIQUEIDENTIFIER NULL,
+                        input_cost_usd DECIMAL(28, 12) NULL,
+                        output_cost_usd DECIMAL(28, 12) NULL,
+                        cached_input_cost_usd DECIMAL(28, 12) NULL,
+                        total_cost_usd DECIMAL(28, 12) NULL,
+                        cost_status NVARCHAR(32) NOT NULL DEFAULT ('PENDING_PRICING'),
+                        created_date DATETIME DEFAULT GETUTCDATE()
+                    );
+                END
+                ELSE
+                BEGIN
+                    IF COL_LENGTH('ai_page_token_usage', 'cached_input_tokens') IS NULL
+                        ALTER TABLE ai_page_token_usage ADD cached_input_tokens INT NOT NULL DEFAULT (0);
+                    IF COL_LENGTH('ai_page_token_usage', 'pricing_version_id') IS NULL
+                        ALTER TABLE ai_page_token_usage ADD pricing_version_id UNIQUEIDENTIFIER NULL;
+                    IF COL_LENGTH('ai_page_token_usage', 'input_cost_usd') IS NULL
+                        ALTER TABLE ai_page_token_usage ADD input_cost_usd DECIMAL(28, 12) NULL;
+                    IF COL_LENGTH('ai_page_token_usage', 'output_cost_usd') IS NULL
+                        ALTER TABLE ai_page_token_usage ADD output_cost_usd DECIMAL(28, 12) NULL;
+                    IF COL_LENGTH('ai_page_token_usage', 'cached_input_cost_usd') IS NULL
+                        ALTER TABLE ai_page_token_usage ADD cached_input_cost_usd DECIMAL(28, 12) NULL;
+                    IF COL_LENGTH('ai_page_token_usage', 'total_cost_usd') IS NULL
+                        ALTER TABLE ai_page_token_usage ADD total_cost_usd DECIMAL(28, 12) NULL;
+                    IF COL_LENGTH('ai_page_token_usage', 'cost_status') IS NULL
+                        ALTER TABLE ai_page_token_usage ADD cost_status NVARCHAR(32) NOT NULL DEFAULT ('PENDING_PRICING');
+                END;
+            """))
             session.commit()
-        except Exception:
-            pass
-        try:
-            session.execute(text("ALTER TABLE openai_requests ADD COLUMN schedule_id VARCHAR(64)"))
+
+            session.execute(text("""
+                IF COL_LENGTH('openai_requests', 'cost_status') IS NOT NULL
+                   AND COL_LENGTH('openai_requests', 'model') IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_OpenAIReq_PendingPricing' AND object_id = OBJECT_ID('openai_requests'))
+                    CREATE INDEX IX_OpenAIReq_PendingPricing ON openai_requests (cost_status, model) WHERE cost_status = 'PENDING_PRICING';
+
+                UPDATE openai_requests
+                SET test_type = 'paper'
+                WHERE (test_type IS NULL OR test_type = '')
+                  AND (
+                      feature_name LIKE '%Paper%'
+                      OR feature_name LIKE '%Anchor%'
+                      OR feature_name LIKE '%Student%'
+                      OR feature_name LIKE '%Split%'
+                  );
+
+                UPDATE openai_requests
+                SET test_type = 'online'
+                WHERE (test_type IS NULL OR test_type = '')
+                  AND (
+                      feature_name LIKE '%Evaluation%'
+                      OR feature_name LIKE '%Validate%'
+                  );
+            """))
             session.commit()
-        except Exception:
-            pass
-        try:
-            session.execute(text("ALTER TABLE openai_requests ADD COLUMN test_type VARCHAR(32)"))
-            session.commit()
-        except Exception:
-            pass
-        for col_sql in (
-            "ALTER TABLE openai_requests ADD COLUMN student_id VARCHAR(64)",
-            "ALTER TABLE openai_requests ADD COLUMN attempt_id VARCHAR(64)",
-            "ALTER TABLE openai_requests ADD COLUMN page_count INTEGER",
-            """CREATE TABLE IF NOT EXISTS ai_page_token_usage (
-                id VARCHAR(36) PRIMARY KEY,
-                request_id VARCHAR(64) NOT NULL,
-                institute_id VARCHAR(64),
-                exam_id VARCHAR(64),
-                schedule_id VARCHAR(64),
-                student_id VARCHAR(64),
-                attempt_id VARCHAR(64),
-                feature_name VARCHAR(100),
-                page_number INTEGER NOT NULL,
-                input_tokens INTEGER DEFAULT 0,
-                output_tokens INTEGER DEFAULT 0,
-                total_tokens INTEGER DEFAULT 0,
-                created_date DATETIME
-            )"""
-        ):
-            try:
-                session.execute(text(col_sql))
-                session.commit()
-            except Exception:
-                pass
-        try:
+        else:
+            existing_req_cols = {
+                row[1]
+                for row in session.execute(text("PRAGMA table_info(openai_requests)")).fetchall()
+            }
+            req_col_defs = (
+                ("exam_id", "VARCHAR(64)"),
+                ("schedule_id", "VARCHAR(64)"),
+                ("test_type", "VARCHAR(32)"),
+                ("student_id", "VARCHAR(64)"),
+                ("attempt_id", "VARCHAR(64)"),
+                ("page_count", "INTEGER"),
+                ("cached_input_tokens", "INTEGER DEFAULT 0"),
+                ("pricing_version_id", "VARCHAR(36)"),
+                ("applied_input_rate", "NUMERIC(18, 8)"),
+                ("applied_output_rate", "NUMERIC(18, 8)"),
+                ("applied_cached_input_rate", "NUMERIC(18, 8)"),
+                ("input_cost_usd", "NUMERIC(28, 12)"),
+                ("output_cost_usd", "NUMERIC(28, 12)"),
+                ("cached_input_cost_usd", "NUMERIC(28, 12)"),
+                ("total_cost_usd", "NUMERIC(28, 12)"),
+                ("cost_status", "VARCHAR(32) DEFAULT 'PENDING_PRICING'"),
+                ("cost_unavailable_reason", "VARCHAR(500)"),
+            )
+            for col_name, col_type in req_col_defs:
+                if col_name not in existing_req_cols:
+                    session.execute(text(f"ALTER TABLE openai_requests ADD COLUMN {col_name} {col_type}"))
+
+            session.execute(text("""
+                CREATE TABLE IF NOT EXISTS ai_page_token_usage (
+                    id VARCHAR(36) PRIMARY KEY,
+                    request_id VARCHAR(64) NOT NULL,
+                    institute_id VARCHAR(64),
+                    exam_id VARCHAR(64),
+                    schedule_id VARCHAR(64),
+                    student_id VARCHAR(64),
+                    attempt_id VARCHAR(64),
+                    feature_name VARCHAR(100),
+                    page_number INTEGER NOT NULL,
+                    input_tokens INTEGER DEFAULT 0,
+                    output_tokens INTEGER DEFAULT 0,
+                    total_tokens INTEGER DEFAULT 0,
+                    cached_input_tokens INTEGER DEFAULT 0,
+                    pricing_version_id VARCHAR(36),
+                    input_cost_usd NUMERIC(28, 12),
+                    output_cost_usd NUMERIC(28, 12),
+                    cached_input_cost_usd NUMERIC(28, 12),
+                    total_cost_usd NUMERIC(28, 12),
+                    cost_status VARCHAR(32) DEFAULT 'PENDING_PRICING',
+                    created_date DATETIME
+                )
+            """))
+            existing_pg_cols = {
+                row[1]
+                for row in session.execute(text("PRAGMA table_info(ai_page_token_usage)")).fetchall()
+            }
+            for col_name, col_type in (
+                ("cached_input_tokens", "INTEGER DEFAULT 0"),
+                ("pricing_version_id", "VARCHAR(36)"),
+                ("input_cost_usd", "NUMERIC(28, 12)"),
+                ("output_cost_usd", "NUMERIC(28, 12)"),
+                ("cached_input_cost_usd", "NUMERIC(28, 12)"),
+                ("total_cost_usd", "NUMERIC(28, 12)"),
+                ("cost_status", "VARCHAR(32) DEFAULT 'PENDING_PRICING'"),
+            ):
+                if col_name not in existing_pg_cols:
+                    session.execute(text(f"ALTER TABLE ai_page_token_usage ADD COLUMN {col_name} {col_type}"))
+
             session.execute(text("""
                 UPDATE openai_requests
                 SET test_type = 'paper'
@@ -648,6 +976,48 @@ def ensure_openai_requests_columns(session):
                   )
             """))
             session.commit()
+
+        _backfill_unattributed_usage(session)
+
+        if cache_key is not None:
+            with _SCHEMA_VERIFY_LOCK:
+                _VERIFIED_SCHEMA_KEYS.add(cache_key)
+    except Exception as e:
+        print(f"[ensure_openai_requests_columns] Schema verification notice: {e}", flush=True)
+        try:
+            session.rollback()
+        except Exception:
+            pass
+
+
+def _backfill_unattributed_usage(session):
+    """Best-effort one-time backfill for historical openai_requests rows missing institute_id."""
+    try:
+        orphan_rows = session.query(openai_requests).filter(
+            or_(
+                openai_requests.institute_id.is_(None),
+                cast(openai_requests.institute_id, String) == "",
+            )
+        ).limit(500).all()
+        if not orphan_rows:
+            return
+        updated = False
+        for row in orphan_rows:
+            resolved = resolve_institute_id(
+                user_id=getattr(row, "created_by", None),
+                exam_id=getattr(row, "exam_id", None),
+                schedule_id=getattr(row, "schedule_id", None),
+                attempt_id=getattr(row, "attempt_id", None),
+                allow_all=False,
+            )
+            if resolved:
+                row.institute_id = resolved
+                updated = True
+        if updated:
+            session.commit()
+    except Exception:
+        try:
+            session.rollback()
         except Exception:
             pass
 
@@ -674,12 +1044,18 @@ def record_ai_usage(
         return
 
     choices = response_json.get("choices")
-    if not choices or not isinstance(choices, list) or len(choices) == 0:
+    has_choices = isinstance(choices, list) and len(choices) > 0
+    usage_obj = response_json.get("usage")
+    has_usage = isinstance(usage_obj, dict) and len(usage_obj) > 0
+    if not has_choices and not has_usage:
         return
 
+    session = None
     try:
         db = SQLiteDB()
         session = db.connect()
+        if not session:
+            return
         ensure_openai_requests_columns(session)
 
         # Idempotency check: prevent duplicate logging of the same OpenAI completion
@@ -691,7 +1067,13 @@ def record_ai_usage(
                 return
 
         resolved_inst = resolve_institute_id(
-            None, institute_id, user_id, exam_id=exam_id, schedule_id=schedule_id
+            None,
+            institute_id,
+            user_id,
+            exam_id=exam_id,
+            schedule_id=schedule_id,
+            allow_all=False,
+            attempt_id=attempt_id,
         )
 
         # Standardize feature names
@@ -711,15 +1093,25 @@ def record_ai_usage(
             else:
                 test_type = "general"
 
-        msg = choices[0].get("message") or {}
+        first_choice = choices[0] if has_choices and isinstance(choices[0], dict) else {}
+        msg = first_choice.get("message") or {}
         role = msg.get("role", None)
         content = msg.get("content", None)
-        finish_reason = choices[0].get("finish_reason", None)
+        finish_reason = first_choice.get("finish_reason", None)
 
-        usage = response_json.get("usage") or {}
-        prompt_tokens = usage.get("prompt_tokens", 0) or 0
-        completion_tokens = usage.get("completion_tokens", 0) or 0
-        total_tokens = usage.get("total_tokens", 0) or (prompt_tokens + completion_tokens)
+        from services.ai_pricing.pricing_calculator import PricingCalculator
+
+        calc = PricingCalculator.calculate_for_response(session, response_json)
+        prompt_tokens = calc.prompt_tokens
+        completion_tokens = calc.completion_tokens
+        total_tokens = calc.total_tokens
+        cached_input_tokens = calc.cached_input_tokens
+        unavailable_reason = calc.unavailable_reason
+        if calc.cost_status == "USAGE_MISSING" and response_json.get("credit_exhausted"):
+            unavailable_reason = (
+                "Interrupted stream (credit limit reached mid-stream); "
+                "OpenAI API did not emit final token usage"
+            )
 
         norm_pages = []
         if page_numbers is not None:
@@ -738,42 +1130,49 @@ def record_ai_usage(
         resolved_attempt_id = str(attempt_id).strip() if attempt_id else None
 
         insert_record = openai_requests(
-            id=response_json.get("id", None),
-            endpoint=endpoint,
-            session_id=str(session_id).strip()[:500] if session_id else None,
-            model=response_json.get("model", None),
-            service_tier=response_json.get("service_tier", None),
-            system_fingerprint=response_json.get("system_fingerprint", None),
-            role=role,
+            id=_trunc(response_json.get("id", None), 128),
+            endpoint=_trunc(endpoint, 255),
+            session_id=_trunc(session_id, 1000),
+            model=_trunc(response_json.get("model", None), 128),
+            service_tier=_trunc(response_json.get("service_tier", None), 32),
+            system_fingerprint=_trunc(response_json.get("system_fingerprint", None), 128),
+            role=_trunc(role, 32),
             content=content,
-            finish_reason=finish_reason,
+            finish_reason=_trunc(finish_reason, 64),
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
-            feature_name=feature_name,
+            cached_input_tokens=cached_input_tokens,
+            pricing_version_id=calc.pricing_version_id,
+            applied_input_rate=calc.applied_input_rate,
+            applied_output_rate=calc.applied_output_rate,
+            applied_cached_input_rate=calc.applied_cached_input_rate,
+            input_cost_usd=calc.input_cost_usd,
+            output_cost_usd=calc.output_cost_usd,
+            cached_input_cost_usd=calc.cached_input_cost_usd,
+            total_cost_usd=calc.total_cost_usd,
+            cost_status=_trunc(calc.cost_status, 32),
+            cost_unavailable_reason=_trunc(unavailable_reason, 500),
+            feature_name=_trunc(feature_name, 100),
             credits_consumed=total_tokens,
-            institute_id=resolved_inst,
-            exam_id=str(exam_id).strip() if exam_id else None,
-            schedule_id=str(schedule_id).strip() if schedule_id else None,
-            test_type=test_type,
-            student_id=resolved_student_id,
-            attempt_id=resolved_attempt_id,
+            institute_id=_trunc(resolved_inst, 64),
+            exam_id=_trunc(exam_id, 64),
+            schedule_id=_trunc(schedule_id, 64),
+            test_type=_trunc(test_type, 32),
+            student_id=_trunc(resolved_student_id, 64),
+            attempt_id=_trunc(resolved_attempt_id, 64),
             page_count=len(norm_pages) if norm_pages else None,
-            created_by=user_id,
+            created_by=_trunc(_extract_user_identifier(user_id), 255),
             created_date=datetime.datetime.utcnow()
         )
         session.add(insert_record)
         session.flush()
 
-        # Page-wise token tracking (exact sum of real API prompt_tokens & completion_tokens)
+        # Page-wise token & reconciled cost tracking (exact sum of parent request)
         if norm_pages:
-            k = len(norm_pages)
-            in_base, in_rem = divmod(int(prompt_tokens), k)
-            out_base, out_rem = divmod(int(completion_tokens), k)
+            page_allocs = PricingCalculator.allocate_page_costs(calc, norm_pages)
             req_uuid_str = str(insert_record.request_id)
-            for idx, p_num in enumerate(norm_pages):
-                p_in = in_base + (1 if idx < in_rem else 0)
-                p_out = out_base + (1 if idx < out_rem else 0)
+            for alloc in page_allocs:
                 session.add(AIPageTokenUsage(
                     request_id=req_uuid_str,
                     institute_id=resolved_inst,
@@ -782,10 +1181,17 @@ def record_ai_usage(
                     student_id=resolved_student_id,
                     attempt_id=resolved_attempt_id,
                     feature_name=feature_name,
-                    page_number=p_num,
-                    input_tokens=p_in,
-                    output_tokens=p_out,
-                    total_tokens=p_in + p_out,
+                    page_number=alloc.page_number,
+                    input_tokens=alloc.input_tokens,
+                    output_tokens=alloc.output_tokens,
+                    total_tokens=alloc.total_tokens,
+                    cached_input_tokens=alloc.cached_input_tokens,
+                    pricing_version_id=calc.pricing_version_id,
+                    input_cost_usd=alloc.input_cost_usd,
+                    output_cost_usd=alloc.output_cost_usd,
+                    cached_input_cost_usd=alloc.cached_input_cost_usd,
+                    total_cost_usd=alloc.total_cost_usd,
+                    cost_status=alloc.cost_status,
                     created_date=insert_record.created_date,
                 ))
 
@@ -808,7 +1214,14 @@ def record_ai_usage(
 
         session.close()
     except Exception as db_err:
-        print(f"[record_ai_usage] Failed to record usage: {db_err}")
+        import traceback
+        print(f"[record_ai_usage] Failed to record usage: {db_err}\n{traceback.format_exc()}", flush=True)
+        try:
+            if 'session' in locals() and session is not None:
+                session.rollback()
+                session.close()
+        except Exception:
+            pass
 
 
 def calculate_token_cost_usd(input_tokens, output_tokens, model=None):
@@ -822,6 +1235,97 @@ def calculate_token_cost_usd(input_tokens, output_tokens, model=None):
         "input_cost_usd": round(in_cost, 6),
         "output_cost_usd": round(out_cost, 6),
         "total_cost_usd": round(in_cost + out_cost, 6),
+    }
+
+
+_COST_STATUS_KEYS = (
+    "CALCULATED",
+    "RECONCILED",
+    "ESTIMATED_CURRENT_PRICE",
+    "PENDING_PRICING",
+    "USAGE_MISSING",
+    "LEGACY_UNPRICED",
+)
+
+_PRICED_STATUSES = ("CALCULATED", "RECONCILED", "ESTIMATED_CURRENT_PRICE")
+
+
+def _to_dec(val) -> Decimal:
+    if val is None:
+        return Decimal("0")
+    if isinstance(val, Decimal):
+        return val
+    return Decimal(str(val))
+
+
+def _empty_status_counts() -> dict:
+    return {k: 0 for k in _COST_STATUS_KEYS}
+
+
+def _stored_row_costs(row) -> dict:
+    """
+    Reads immutable stored USD costs from an openai_requests or AIPageTokenUsage row.
+    Never recalculates historical or unpriced rows using current pricing.
+    """
+    status = str(getattr(row, "cost_status", None) or "LEGACY_UNPRICED")
+    if status not in _PRICED_STATUSES:
+        return {
+            "input_cost_usd": Decimal("0"),
+            "cached_input_cost_usd": Decimal("0"),
+            "output_cost_usd": Decimal("0"),
+            "total_cost_usd": Decimal("0"),
+            "cost_status": status,
+        }
+    return {
+        "input_cost_usd": _to_dec(getattr(row, "input_cost_usd", None)),
+        "cached_input_cost_usd": _to_dec(getattr(row, "cached_input_cost_usd", None)),
+        "output_cost_usd": _to_dec(getattr(row, "output_cost_usd", None)),
+        "total_cost_usd": _to_dec(getattr(row, "total_cost_usd", None)),
+        "cost_status": status,
+    }
+
+
+def _aggregate_stored_summary_costs(session, inst_id=None, sd=None, ed=None) -> dict:
+    q = session.query(
+        openai_requests.cost_status,
+        func.count(openai_requests.request_id),
+        func.coalesce(func.sum(openai_requests.cached_input_tokens), 0),
+        func.coalesce(func.sum(openai_requests.input_cost_usd), 0),
+        func.coalesce(func.sum(openai_requests.cached_input_cost_usd), 0),
+        func.coalesce(func.sum(openai_requests.output_cost_usd), 0),
+        func.coalesce(func.sum(openai_requests.total_cost_usd), 0),
+    )
+    if inst_id and str(inst_id).lower() != "all":
+        q = q.filter(_inst_match_filter(openai_requests.institute_id, inst_id))
+    if sd:
+        q = q.filter(openai_requests.created_date >= sd)
+    if ed:
+        q = q.filter(openai_requests.created_date <= ed)
+
+    status_counts = _empty_status_counts()
+    cached_tokens = 0
+    in_cost = Decimal("0")
+    cached_cost = Decimal("0")
+    out_cost = Decimal("0")
+    tot_cost = Decimal("0")
+
+    for st, cnt, c_tok, ic, cc, oc, tc in q.group_by(openai_requests.cost_status).all():
+        st_key = str(st or "LEGACY_UNPRICED")
+        status_counts[st_key] = status_counts.get(st_key, 0) + int(cnt or 0)
+        cached_tokens += int(c_tok or 0)
+        if st_key in _PRICED_STATUSES:
+            in_cost += _to_dec(ic)
+            cached_cost += _to_dec(cc)
+            out_cost += _to_dec(oc)
+            tot_cost += _to_dec(tc)
+
+    return {
+        "cached_input_tokens": cached_tokens,
+        "input_cost_usd": float(in_cost),
+        "cached_input_cost_usd": float(cached_cost),
+        "output_cost_usd": float(out_cost),
+        "total_cost_usd": float(tot_cost),
+        "cost_status_counts": status_counts,
     }
 
 
@@ -860,6 +1364,7 @@ def get_ai_credits_summary_api():
         return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
 
     try:
+        ensure_openai_requests_columns(session)
         sd, ed = _parse_created_date_range(request)
         if str(inst_id).lower() == 'all':
             allocated_credits = session.query(
@@ -871,7 +1376,7 @@ def get_ai_credits_summary_api():
             alert_threshold = 10
 
             uq = session.query(
-                func.coalesce(func.sum(openai_requests.total_tokens), 0),
+                func.coalesce(func.sum(_effective_tokens_sql()), 0),
                 func.coalesce(func.sum(openai_requests.prompt_tokens), 0),
                 func.coalesce(func.sum(openai_requests.completion_tokens), 0),
                 func.count(openai_requests.request_id)
@@ -910,6 +1415,8 @@ def get_ai_credits_summary_api():
             is_critical_credit = credit_tier in ("critical", "exhausted")
             is_exhausted = credit_tier == "exhausted"
 
+            stored_costs = _aggregate_stored_summary_costs(session, inst_id="all", sd=sd, ed=ed)
+
             session.close()
             return jsonify({
                 "status": True,
@@ -923,9 +1430,15 @@ def get_ai_credits_summary_api():
                     "remaining_credits": remaining_credits,
                     "percentage_used": percentage_used,
                     "prompt_tokens": prompt_tokens,
+                    "cached_input_tokens": stored_costs["cached_input_tokens"],
                     "completion_tokens": completion_tokens,
                     "total_tokens": used_credits,
                     "total_operations": total_operations,
+                    "input_cost_usd": stored_costs["input_cost_usd"],
+                    "cached_input_cost_usd": stored_costs["cached_input_cost_usd"],
+                    "output_cost_usd": stored_costs["output_cost_usd"],
+                    "total_cost_usd": stored_costs["total_cost_usd"],
+                    "cost_status_counts": stored_costs["cost_status_counts"],
                     "is_low_credit": is_low_credit,
                     "is_critical_credit": is_critical_credit,
                     "is_exhausted": is_exhausted,
@@ -937,17 +1450,19 @@ def get_ai_credits_summary_api():
                 }
             }), 200
 
-        inst = session.query(Institute).filter_by(institute_id=inst_id).first()
+        inst = session.query(Institute).filter(
+            _inst_match_filter(Institute.institute_id, inst_id)
+        ).first()
         allocated_credits = int(getattr(inst, "allocated_credits", 0) or 0) if inst else 0
         alert_threshold = int(getattr(inst, "credit_alert_threshold", 10) or 10) if inst else 10
 
         # Aggregate total tokens used by this institute
         uq = session.query(
-            func.coalesce(func.sum(openai_requests.total_tokens), 0),
+            func.coalesce(func.sum(_effective_tokens_sql()), 0),
             func.coalesce(func.sum(openai_requests.prompt_tokens), 0),
             func.coalesce(func.sum(openai_requests.completion_tokens), 0),
             func.count(openai_requests.request_id)
-        ).filter(openai_requests.institute_id == str(inst_id))
+        ).filter(_inst_match_filter(openai_requests.institute_id, inst_id))
         if sd:
             uq = uq.filter(openai_requests.created_date >= sd)
         if ed:
@@ -985,6 +1500,8 @@ def get_ai_credits_summary_api():
         allow_online_test = bool(inst.allow_online_test) if inst and getattr(inst, "allow_online_test", None) is not None else True
         allow_paper_test = bool(inst.allow_paper_test) if inst and getattr(inst, "allow_paper_test", None) is not None else True
 
+        stored_costs = _aggregate_stored_summary_costs(session, inst_id=inst_id, sd=sd, ed=ed)
+
         session.close()
         return jsonify({
             "status": True,
@@ -998,9 +1515,15 @@ def get_ai_credits_summary_api():
                 "remaining_credits": remaining_credits,
                 "percentage_used": percentage_used,
                 "prompt_tokens": prompt_tokens,
+                "cached_input_tokens": stored_costs["cached_input_tokens"],
                 "completion_tokens": completion_tokens,
                 "total_tokens": used_credits,
                 "total_operations": total_operations,
+                "input_cost_usd": stored_costs["input_cost_usd"],
+                "cached_input_cost_usd": stored_costs["cached_input_cost_usd"],
+                "output_cost_usd": stored_costs["output_cost_usd"],
+                "total_cost_usd": stored_costs["total_cost_usd"],
+                "cost_status_counts": stored_costs["cost_status_counts"],
                 "is_low_credit": is_low_credit,
                 "is_critical_credit": is_critical_credit,
                 "is_exhausted": is_exhausted,
@@ -1116,101 +1639,165 @@ def get_ai_feature_breakdown_api():
         return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
 
     try:
+        ensure_openai_requests_columns(session)
         sd, ed = _parse_created_date_range(request)
         query = session.query(
             openai_requests.feature_name,
             openai_requests.endpoint,
             openai_requests.model,
+            openai_requests.cost_status,
             func.count(openai_requests.request_id).label('op_count'),
             func.coalesce(func.sum(openai_requests.prompt_tokens), 0).label('prompt_tok'),
+            func.coalesce(func.sum(openai_requests.cached_input_tokens), 0).label('cached_tok'),
             func.coalesce(func.sum(openai_requests.completion_tokens), 0).label('comp_tok'),
-            func.coalesce(func.sum(openai_requests.total_tokens), 0).label('total_tok'),
+            func.coalesce(func.sum(_effective_tokens_sql()), 0).label('total_tok'),
+            func.coalesce(func.sum(openai_requests.input_cost_usd), 0).label('in_cost_usd'),
+            func.coalesce(func.sum(openai_requests.cached_input_cost_usd), 0).label('cached_cost_usd'),
+            func.coalesce(func.sum(openai_requests.output_cost_usd), 0).label('out_cost_usd'),
+            func.coalesce(func.sum(openai_requests.total_cost_usd), 0).label('tot_cost_usd'),
             func.max(openai_requests.created_date).label('last_used')
         )
         if str(inst_id).lower() != 'all':
-            query = query.filter(openai_requests.institute_id == str(inst_id))
+            query = query.filter(_inst_match_filter(openai_requests.institute_id, inst_id))
         if sd:
             query = query.filter(openai_requests.created_date >= sd)
         if ed:
             query = query.filter(openai_requests.created_date <= ed)
 
-        rows = query.group_by(openai_requests.feature_name, openai_requests.endpoint, openai_requests.model).all()
+        rows = query.group_by(
+            openai_requests.feature_name,
+            openai_requests.endpoint,
+            openai_requests.model,
+            openai_requests.cost_status,
+        ).all()
 
-        # Map by normalized feature title
+        # Map by normalized feature title & model_id using stored transaction USD costs only
         aggregated = {}
+        model_agg = {}
+        total_status_counts = _empty_status_counts()
+
         for r in rows:
             norm_title = normalize_feature_name(r.feature_name, endpoint=r.endpoint)
             if norm_title not in aggregated:
                 aggregated[norm_title] = {
                     "count": 0,
                     "prompt_tokens": 0,
+                    "cached_input_tokens": 0,
                     "completion_tokens": 0,
                     "total_tokens": 0,
-                    "input_cost_usd": 0.0,
-                    "output_cost_usd": 0.0,
-                    "total_cost_usd": 0.0,
+                    "input_cost_usd": Decimal("0"),
+                    "cached_input_cost_usd": Decimal("0"),
+                    "output_cost_usd": Decimal("0"),
+                    "total_cost_usd": Decimal("0"),
+                    "cost_status_counts": _empty_status_counts(),
                     "last_used": None,
                 }
+            r_op = int(r.op_count or 0)
             r_prompt = int(r.prompt_tok or 0)
+            r_cached = int(r.cached_tok or 0)
             r_comp = int(r.comp_tok or 0)
             r_total = int(r.total_tok or 0)
-            r_cost = calculate_token_cost_usd(r_prompt, r_comp, model=r.model)
+            r_status = str(r.cost_status or "LEGACY_UNPRICED")
 
-            aggregated[norm_title]["count"] += int(r.op_count or 0)
-            aggregated[norm_title]["prompt_tokens"] += r_prompt
-            aggregated[norm_title]["completion_tokens"] += r_comp
-            aggregated[norm_title]["total_tokens"] += r_total
-            aggregated[norm_title]["input_cost_usd"] = round(
-                aggregated[norm_title]["input_cost_usd"] + r_cost["input_cost_usd"], 6
-            )
-            aggregated[norm_title]["output_cost_usd"] = round(
-                aggregated[norm_title]["output_cost_usd"] + r_cost["output_cost_usd"], 6
-            )
-            aggregated[norm_title]["total_cost_usd"] = round(
-                aggregated[norm_title]["input_cost_usd"] + aggregated[norm_title]["output_cost_usd"], 6
-            )
+            is_priced = r_status in _PRICED_STATUSES
+            r_in_cost = _to_dec(r.in_cost_usd) if is_priced else Decimal("0")
+            r_cached_cost = _to_dec(r.cached_cost_usd) if is_priced else Decimal("0")
+            r_out_cost = _to_dec(r.out_cost_usd) if is_priced else Decimal("0")
+            r_tot_cost = _to_dec(r.tot_cost_usd) if is_priced else Decimal("0")
+
+            total_status_counts[r_status] = total_status_counts.get(r_status, 0) + r_op
+
+            agg_f = aggregated[norm_title]
+            agg_f["count"] += r_op
+            agg_f["prompt_tokens"] += r_prompt
+            agg_f["cached_input_tokens"] += r_cached
+            agg_f["completion_tokens"] += r_comp
+            agg_f["total_tokens"] += r_total
+            agg_f["input_cost_usd"] += r_in_cost
+            agg_f["cached_input_cost_usd"] += r_cached_cost
+            agg_f["output_cost_usd"] += r_out_cost
+            agg_f["total_cost_usd"] += r_tot_cost
+            agg_f["cost_status_counts"][r_status] = agg_f["cost_status_counts"].get(r_status, 0) + r_op
             if r.last_used:
                 r_dt_str = r.last_used.strftime("%Y-%m-%d %H:%M")
-                if not aggregated[norm_title]["last_used"] or r_dt_str > aggregated[norm_title]["last_used"]:
-                    aggregated[norm_title]["last_used"] = r_dt_str
+                if not agg_f["last_used"] or r_dt_str > agg_f["last_used"]:
+                    agg_f["last_used"] = r_dt_str
+
+            model_key = str(r.model or "Unknown").strip() or "Unknown"
+            if model_key not in model_agg:
+                model_agg[model_key] = {
+                    "model": model_key,
+                    "count": 0,
+                    "prompt_tokens": 0,
+                    "cached_input_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "input_cost_usd": Decimal("0"),
+                    "cached_input_cost_usd": Decimal("0"),
+                    "output_cost_usd": Decimal("0"),
+                    "total_cost_usd": Decimal("0"),
+                    "cost_status_counts": _empty_status_counts(),
+                }
+            m_entry = model_agg[model_key]
+            m_entry["count"] += r_op
+            m_entry["prompt_tokens"] += r_prompt
+            m_entry["cached_input_tokens"] += r_cached
+            m_entry["completion_tokens"] += r_comp
+            m_entry["total_tokens"] += r_total
+            m_entry["input_cost_usd"] += r_in_cost
+            m_entry["cached_input_cost_usd"] += r_cached_cost
+            m_entry["output_cost_usd"] += r_out_cost
+            m_entry["total_cost_usd"] += r_tot_cost
+            m_entry["cost_status_counts"][r_status] = m_entry["cost_status_counts"].get(r_status, 0) + r_op
 
         # Build complete feature list for columns
         columns = []
         breakdown = []
         grand_total_ops = 0
         grand_prompt_tokens = 0
+        grand_cached_tokens = 0
         grand_comp_tokens = 0
         grand_total_tokens = 0
-        grand_input_cost_usd = 0.0
-        grand_output_cost_usd = 0.0
+        grand_input_cost_usd = Decimal("0")
+        grand_cached_cost_usd = Decimal("0")
+        grand_output_cost_usd = Decimal("0")
+        grand_total_cost_usd = Decimal("0")
 
         for cfg in FEATURE_CONFIG:
             title = cfg["title"]
             data = aggregated.get(title, {
                 "count": 0,
                 "prompt_tokens": 0,
+                "cached_input_tokens": 0,
                 "completion_tokens": 0,
                 "total_tokens": 0,
-                "input_cost_usd": 0.0,
-                "output_cost_usd": 0.0,
-                "total_cost_usd": 0.0,
+                "input_cost_usd": Decimal("0"),
+                "cached_input_cost_usd": Decimal("0"),
+                "output_cost_usd": Decimal("0"),
+                "total_cost_usd": Decimal("0"),
+                "cost_status_counts": _empty_status_counts(),
                 "last_used": None,
             })
             op_count = data["count"]
             p_tok = data["prompt_tokens"]
+            c_in_tok = data["cached_input_tokens"]
             c_tok = data["completion_tokens"]
             t_tok = data["total_tokens"]
             in_cost = data["input_cost_usd"]
+            cached_cost = data["cached_input_cost_usd"]
             out_cost = data["output_cost_usd"]
             tot_cost = data["total_cost_usd"]
             last_used_dt = data["last_used"]
 
             grand_total_ops += op_count
             grand_prompt_tokens += p_tok
+            grand_cached_tokens += c_in_tok
             grand_comp_tokens += c_tok
             grand_total_tokens += t_tok
-            grand_input_cost_usd = round(grand_input_cost_usd + in_cost, 6)
-            grand_output_cost_usd = round(grand_output_cost_usd + out_cost, 6)
+            grand_input_cost_usd += in_cost
+            grand_cached_cost_usd += cached_cost
+            grand_output_cost_usd += out_cost
+            grand_total_cost_usd += tot_cost
 
             feature_entry = {
                 "key": cfg["key"],
@@ -1218,16 +1805,36 @@ def get_ai_feature_breakdown_api():
                 "icon": cfg["icon"],
                 "count": op_count,
                 "prompt_tokens": p_tok,
+                "cached_input_tokens": c_in_tok,
                 "completion_tokens": c_tok,
                 "total_tokens": t_tok,
                 "credits_consumed": t_tok,
-                "input_cost_usd": in_cost,
-                "output_cost_usd": out_cost,
-                "total_cost_usd": tot_cost,
+                "input_cost_usd": float(in_cost),
+                "cached_input_cost_usd": float(cached_cost),
+                "output_cost_usd": float(out_cost),
+                "total_cost_usd": float(tot_cost),
+                "cost_status_counts": data["cost_status_counts"],
                 "last_used": last_used_dt
             }
             columns.append(feature_entry)
             breakdown.append(feature_entry)
+
+        model_breakdown = [
+            {
+                "model": m["model"],
+                "count": m["count"],
+                "prompt_tokens": m["prompt_tokens"],
+                "cached_input_tokens": m["cached_input_tokens"],
+                "completion_tokens": m["completion_tokens"],
+                "total_tokens": m["total_tokens"],
+                "input_cost_usd": float(m["input_cost_usd"]),
+                "cached_input_cost_usd": float(m["cached_input_cost_usd"]),
+                "output_cost_usd": float(m["output_cost_usd"]),
+                "total_cost_usd": float(m["total_cost_usd"]),
+                "cost_status_counts": m["cost_status_counts"],
+            }
+            for m in sorted(model_agg.values(), key=lambda x: (x["total_cost_usd"], x["total_tokens"]), reverse=True)
+        ]
 
         session.close()
         return jsonify({
@@ -1235,15 +1842,19 @@ def get_ai_feature_breakdown_api():
             "data": {
                 "columns": columns,
                 "breakdown": breakdown,
+                "model_breakdown": model_breakdown,
                 "totals": {
                     "count": grand_total_ops,
                     "prompt_tokens": grand_prompt_tokens,
+                    "cached_input_tokens": grand_cached_tokens,
                     "completion_tokens": grand_comp_tokens,
                     "total_tokens": grand_total_tokens,
                     "credits_consumed": grand_total_tokens,
-                    "input_cost_usd": grand_input_cost_usd,
-                    "output_cost_usd": grand_output_cost_usd,
-                    "total_cost_usd": round(grand_input_cost_usd + grand_output_cost_usd, 6),
+                    "input_cost_usd": float(grand_input_cost_usd),
+                    "cached_input_cost_usd": float(grand_cached_cost_usd),
+                    "output_cost_usd": float(grand_output_cost_usd),
+                    "total_cost_usd": float(grand_total_cost_usd),
+                    "cost_status_counts": total_status_counts,
                 }
             }
         }), 200
@@ -1346,6 +1957,24 @@ def _dedupe_token_records(records):
     return unique_records
 
 
+def _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive):
+    """Fetch deduplicated token usage records for an institute and UTC window."""
+    q = session.query(
+        openai_requests.id,
+        openai_requests.created_date,
+        openai_requests.prompt_tokens,
+        openai_requests.completion_tokens,
+        openai_requests.total_tokens,
+        openai_requests.credits_consumed,
+    ).filter(
+        openai_requests.created_date >= start_utc_naive,
+        openai_requests.created_date <= end_utc_naive,
+    )
+    if str(inst_id).lower() != 'all':
+        q = q.filter(_inst_match_filter(openai_requests.institute_id, inst_id))
+    return _dedupe_token_records(q.all())
+
+
 def get_ai_analytics_api():
     """
     GET /edu/api/ai-credits/analytics?period=today|weekly|monthly[&tz=Asia/Kolkata][&tz_offset=-330][&month=YYYY-MM]
@@ -1384,19 +2013,7 @@ def get_ai_analytics_api():
             start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
             end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-            q = session.query(
-                openai_requests.id,
-                openai_requests.created_date,
-                openai_requests.prompt_tokens,
-                openai_requests.completion_tokens,
-                openai_requests.total_tokens,
-            ).filter(
-                openai_requests.created_date >= start_utc_naive,
-                openai_requests.created_date <= end_utc_naive,
-            )
-            if not is_all:
-                q = q.filter(openai_requests.institute_id == str(inst_id))
-            records = _dedupe_token_records(q.all())
+            records = _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive)
 
             elapsed_hours = now_local.hour + 1
             labels = [_format_hour_12(h) for h in range(elapsed_hours)]
@@ -1416,7 +2033,7 @@ def get_ai_analytics_api():
                 local_dt = _to_local_datetime(rec.created_date, target_tz)
                 if local_dt and local_dt.date() == today_date and 0 <= local_dt.hour < elapsed_hours:
                     idx = local_dt.hour
-                    tot = int(rec.total_tokens or 0)
+                    tot = _rec_total_tokens(rec)
                     buckets[idx] += tot
                     prompt_buckets[idx] += int(rec.prompt_tokens or 0)
                     comp_buckets[idx] += int(rec.completion_tokens or 0)
@@ -1508,19 +2125,7 @@ def get_ai_analytics_api():
                 start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
                 end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-                q = session.query(
-                    openai_requests.id,
-                    openai_requests.created_date,
-                    openai_requests.prompt_tokens,
-                    openai_requests.completion_tokens,
-                    openai_requests.total_tokens,
-                ).filter(
-                    openai_requests.created_date >= start_utc_naive,
-                    openai_requests.created_date <= end_utc_naive,
-                )
-                if not is_all:
-                    q = q.filter(openai_requests.institute_id == str(inst_id))
-                records = _dedupe_token_records(q.all())
+                records = _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive)
 
                 date_index_map = {d: idx for idx, d in enumerate(day_dates)}
                 for rec in records:
@@ -1528,7 +2133,7 @@ def get_ai_analytics_api():
                     if local_dt:
                         idx = date_index_map.get(local_dt.date())
                         if idx is not None:
-                            buckets[idx] += int(rec.total_tokens or 0)
+                            buckets[idx] += _rec_total_tokens(rec)
                             prompt_buckets[idx] += int(rec.prompt_tokens or 0)
                             comp_buckets[idx] += int(rec.completion_tokens or 0)
                             op_buckets[idx] += 1
@@ -1649,19 +2254,7 @@ def get_ai_analytics_api():
                     start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
                     end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-                    q = session.query(
-                        openai_requests.id,
-                        openai_requests.created_date,
-                        openai_requests.prompt_tokens,
-                        openai_requests.completion_tokens,
-                        openai_requests.total_tokens,
-                    ).filter(
-                        openai_requests.created_date >= start_utc_naive,
-                        openai_requests.created_date <= end_utc_naive,
-                    )
-                    if not is_all:
-                        q = q.filter(openai_requests.institute_id == str(inst_id))
-                    records = _dedupe_token_records(q.all())
+                    records = _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive)
 
                     buckets = [0] * elapsed_hours
                     prompt_buckets = [0] * elapsed_hours
@@ -1671,7 +2264,7 @@ def get_ai_analytics_api():
                         local_dt = _to_local_datetime(rec.created_date, target_tz)
                         if local_dt and local_dt.date() == target_day and 0 <= local_dt.hour < elapsed_hours:
                             idx = local_dt.hour
-                            buckets[idx] += int(rec.total_tokens or 0)
+                            buckets[idx] += _rec_total_tokens(rec)
                             prompt_buckets[idx] += int(rec.prompt_tokens or 0)
                             comp_buckets[idx] += int(rec.completion_tokens or 0)
                             op_buckets[idx] += 1
@@ -1736,19 +2329,7 @@ def get_ai_analytics_api():
                     start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
                     end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-                    q = session.query(
-                        openai_requests.id,
-                        openai_requests.created_date,
-                        openai_requests.prompt_tokens,
-                        openai_requests.completion_tokens,
-                        openai_requests.total_tokens,
-                    ).filter(
-                        openai_requests.created_date >= start_utc_naive,
-                        openai_requests.created_date <= end_utc_naive,
-                    )
-                    if not is_all:
-                        q = q.filter(openai_requests.institute_id == str(inst_id))
-                    records = _dedupe_token_records(q.all())
+                    records = _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive)
 
                     date_index_map = {day_dates[i]: i for i in elapsed_indices}
                     for rec in records:
@@ -1756,7 +2337,7 @@ def get_ai_analytics_api():
                         if local_dt:
                             idx = date_index_map.get(local_dt.date())
                             if idx is not None:
-                                buckets[idx] += int(rec.total_tokens or 0)
+                                buckets[idx] += _rec_total_tokens(rec)
                                 prompt_buckets[idx] += int(rec.prompt_tokens or 0)
                                 comp_buckets[idx] += int(rec.completion_tokens or 0)
                                 op_buckets[idx] += 1
@@ -1833,19 +2414,7 @@ def get_ai_analytics_api():
                     start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
                     end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-                    q = session.query(
-                        openai_requests.id,
-                        openai_requests.created_date,
-                        openai_requests.prompt_tokens,
-                        openai_requests.completion_tokens,
-                        openai_requests.total_tokens,
-                    ).filter(
-                        openai_requests.created_date >= start_utc_naive,
-                        openai_requests.created_date <= end_utc_naive,
-                    )
-                    if not is_all:
-                        q = q.filter(openai_requests.institute_id == str(inst_id))
-                    records = _dedupe_token_records(q.all())
+                    records = _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive)
 
                     for rec in records:
                         local_dt = _to_local_datetime(rec.created_date, target_tz)
@@ -1854,7 +2423,7 @@ def get_ai_analytics_api():
                             for i in elapsed_indices:
                                 cs, ce = chunks[i]
                                 if cs <= rd <= ce:
-                                    buckets[i] += int(rec.total_tokens or 0)
+                                    buckets[i] += _rec_total_tokens(rec)
                                     prompt_buckets[i] += int(rec.prompt_tokens or 0)
                                     comp_buckets[i] += int(rec.completion_tokens or 0)
                                     op_buckets[i] += 1
@@ -1935,19 +2504,7 @@ def get_ai_analytics_api():
                     start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
                     end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-                    q = session.query(
-                        openai_requests.id,
-                        openai_requests.created_date,
-                        openai_requests.prompt_tokens,
-                        openai_requests.completion_tokens,
-                        openai_requests.total_tokens,
-                    ).filter(
-                        openai_requests.created_date >= start_utc_naive,
-                        openai_requests.created_date <= end_utc_naive,
-                    )
-                    if not is_all:
-                        q = q.filter(openai_requests.institute_id == str(inst_id))
-                    records = _dedupe_token_records(q.all())
+                    records = _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive)
 
                     ym_index_map = {months[i]: i for i in elapsed_indices}
                     for rec in records:
@@ -1955,7 +2512,7 @@ def get_ai_analytics_api():
                         if local_dt:
                             idx = ym_index_map.get((local_dt.year, local_dt.month))
                             if idx is not None:
-                                buckets[idx] += int(rec.total_tokens or 0)
+                                buckets[idx] += _rec_total_tokens(rec)
                                 prompt_buckets[idx] += int(rec.prompt_tokens or 0)
                                 comp_buckets[idx] += int(rec.completion_tokens or 0)
                                 op_buckets[idx] += 1
@@ -2015,19 +2572,7 @@ def get_ai_analytics_api():
             start_utc_naive = start_local.astimezone(timezone.utc).replace(tzinfo=None)
             end_utc_naive = end_local.astimezone(timezone.utc).replace(tzinfo=None)
 
-            q = session.query(
-                openai_requests.id,
-                openai_requests.created_date,
-                openai_requests.prompt_tokens,
-                openai_requests.completion_tokens,
-                openai_requests.total_tokens,
-            ).filter(
-                openai_requests.created_date >= start_utc_naive,
-                openai_requests.created_date <= end_utc_naive,
-            )
-            if not is_all:
-                q = q.filter(openai_requests.institute_id == str(inst_id))
-            records = _dedupe_token_records(q.all())
+            records = _fetch_analytics_records(session, inst_id, start_utc_naive, end_utc_naive)
 
             day_dates = [week_start + timedelta(days=i) for i in range(7)]
             labels = [_format_weekday_date(d) for d in day_dates]
@@ -2048,7 +2593,7 @@ def get_ai_analytics_api():
                 if local_dt:
                     idx = date_index_map.get(local_dt.date())
                     if idx is not None:
-                        buckets[idx] += int(rec.total_tokens or 0)
+                        buckets[idx] += _rec_total_tokens(rec)
                         prompt_buckets[idx] += int(rec.prompt_tokens or 0)
                         comp_buckets[idx] += int(rec.completion_tokens or 0)
                         op_buckets[idx] += 1
@@ -2207,31 +2752,58 @@ def get_all_institutes_overview_api():
 
         institutes = query.order_by(Institute.name.asc()).all()
 
-        # Query all usage aggregated by institute_id
+        # Query all usage aggregated by institute_id (stored costs only, never recalculated)
         usage_by_inst = session.query(
             openai_requests.institute_id,
-            func.coalesce(func.sum(openai_requests.total_tokens), 0).label("used_tokens"),
+            openai_requests.cost_status,
+            func.coalesce(func.sum(_effective_tokens_sql()), 0).label("used_tokens"),
             func.coalesce(func.sum(openai_requests.prompt_tokens), 0).label("prompt_tokens"),
+            func.coalesce(func.sum(openai_requests.cached_input_tokens), 0).label("cached_input_tokens"),
             func.coalesce(func.sum(openai_requests.completion_tokens), 0).label("completion_tokens"),
+            func.coalesce(func.sum(openai_requests.total_cost_usd), 0).label("total_cost_usd"),
             func.count(openai_requests.request_id).label("operations")
-        ).group_by(openai_requests.institute_id).all()
+        ).group_by(openai_requests.institute_id, openai_requests.cost_status).all()
 
         usage_map = {}
         for u in usage_by_inst:
-            if u.institute_id:
-                usage_map[str(u.institute_id).lower().strip()] = {
-                    "used_tokens": int(u.used_tokens or 0),
-                    "prompt_tokens": int(u.prompt_tokens or 0),
-                    "completion_tokens": int(u.completion_tokens or 0),
-                    "operations": int(u.operations or 0)
+            if not u.institute_id:
+                continue
+            ik = str(u.institute_id).lower().strip()
+            if ik not in usage_map:
+                usage_map[ik] = {
+                    "used_tokens": 0,
+                    "prompt_tokens": 0,
+                    "cached_input_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_cost_usd": Decimal("0"),
+                    "operations": 0,
+                    "cost_status_counts": _empty_status_counts(),
                 }
+            st_key = str(u.cost_status or "LEGACY_UNPRICED")
+            op_cnt = int(u.operations or 0)
+            usage_map[ik]["used_tokens"] += int(u.used_tokens or 0)
+            usage_map[ik]["prompt_tokens"] += int(u.prompt_tokens or 0)
+            usage_map[ik]["cached_input_tokens"] += int(u.cached_input_tokens or 0)
+            usage_map[ik]["completion_tokens"] += int(u.completion_tokens or 0)
+            usage_map[ik]["operations"] += op_cnt
+            usage_map[ik]["cost_status_counts"][st_key] = usage_map[ik]["cost_status_counts"].get(st_key, 0) + op_cnt
+            if st_key in _PRICED_STATUSES:
+                usage_map[ik]["total_cost_usd"] += _to_dec(u.total_cost_usd)
 
         overview_list = []
         for inst in institutes:
             inst_uuid = str(inst.institute_id).lower().strip()
             allocated = int(getattr(inst, 'allocated_credits', 0) or 0)
             threshold = int(getattr(inst, 'credit_alert_threshold', 10) or 10)
-            u_info = usage_map.get(inst_uuid, {"used_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0, "operations": 0})
+            u_info = usage_map.get(inst_uuid, {
+                "used_tokens": 0,
+                "prompt_tokens": 0,
+                "cached_input_tokens": 0,
+                "completion_tokens": 0,
+                "total_cost_usd": Decimal("0"),
+                "operations": 0,
+                "cost_status_counts": _empty_status_counts(),
+            })
             used = u_info["used_tokens"]
             remaining = max(0, allocated - used) if allocated > 0 else 0
             pct = round((used / allocated * 100), 1) if allocated > 0 else 0.0
@@ -2259,7 +2831,10 @@ def get_all_institutes_overview_api():
                 "remaining_credits": remaining,
                 "percentage_used": pct,
                 "prompt_tokens": u_info["prompt_tokens"],
+                "cached_input_tokens": u_info["cached_input_tokens"],
                 "completion_tokens": u_info["completion_tokens"],
+                "total_cost_usd": float(u_info["total_cost_usd"]),
+                "cost_status_counts": u_info["cost_status_counts"],
                 "operations": u_info["operations"],
                 "threshold": threshold,
                 "status": status
@@ -2348,7 +2923,7 @@ def get_test_ai_usage_api():
 
         base_q = session.query(openai_requests)
         if str(inst_id).lower() != 'all':
-            base_q = base_q.filter(openai_requests.institute_id == str(inst_id))
+            base_q = base_q.filter(_inst_match_filter(openai_requests.institute_id, inst_id))
 
         if start_date_str:
             try:
@@ -2772,15 +3347,14 @@ def get_test_ai_usage_api():
                 t = tests_map[group_key]
                 r_in_tok = int(r.prompt_tokens or 0)
                 r_out_tok = int(r.completion_tokens or 0)
-                r_model = getattr(r, "model", None)
-                r_cost = calculate_token_cost_usd(r_in_tok, r_out_tok, model=r_model)
+                r_cost = _stored_row_costs(r)
 
                 t["total_credits"] += credits
                 t["prompt_tokens"] += r_in_tok
                 t["completion_tokens"] += r_out_tok
-                t["input_cost_usd"] = round(t["input_cost_usd"] + r_cost["input_cost_usd"], 6)
-                t["output_cost_usd"] = round(t["output_cost_usd"] + r_cost["output_cost_usd"], 6)
-                t["total_cost_usd"] = round(t["total_cost_usd"] + r_cost["total_cost_usd"], 6)
+                t["input_cost_usd"] = float(_to_dec(t["input_cost_usd"]) + r_cost["input_cost_usd"] + r_cost["cached_input_cost_usd"])
+                t["output_cost_usd"] = float(_to_dec(t["output_cost_usd"]) + r_cost["output_cost_usd"])
+                t["total_cost_usd"] = float(_to_dec(t["total_cost_usd"]) + r_cost["total_cost_usd"])
                 t["operations_count"] += 1
                 if getattr(r, "student_id", None):
                     t["_student_ids"].add(str(r.student_id).strip())
@@ -2808,9 +3382,9 @@ def get_test_ai_usage_api():
                 t["features"][feat]["count"] += 1
                 t["features"][feat]["prompt_tokens"] += r_in_tok
                 t["features"][feat]["completion_tokens"] += r_out_tok
-                t["features"][feat]["input_cost_usd"] = round(t["features"][feat]["input_cost_usd"] + r_cost["input_cost_usd"], 6)
-                t["features"][feat]["output_cost_usd"] = round(t["features"][feat]["output_cost_usd"] + r_cost["output_cost_usd"], 6)
-                t["features"][feat]["total_cost_usd"] = round(t["features"][feat]["total_cost_usd"] + r_cost["total_cost_usd"], 6)
+                t["features"][feat]["input_cost_usd"] = float(_to_dec(t["features"][feat]["input_cost_usd"]) + r_cost["input_cost_usd"] + r_cost["cached_input_cost_usd"])
+                t["features"][feat]["output_cost_usd"] = float(_to_dec(t["features"][feat]["output_cost_usd"]) + r_cost["output_cost_usd"])
+                t["features"][feat]["total_cost_usd"] = float(_to_dec(t["features"][feat]["total_cost_usd"]) + r_cost["total_cost_usd"])
 
         # Enrich tests_map with student_count, total_pages (from AnswerSheetPage/Exam_Attempt/AIPageTokenUsage), and page_usage
         if tests_map:
@@ -2884,7 +3458,7 @@ def get_test_ai_usage_api():
                     AIPageTokenUsage.total_tokens,
                 )
                 if str(inst_id).lower() != 'all':
-                    page_tok_q = page_tok_q.filter(AIPageTokenUsage.institute_id == str(inst_id))
+                    page_tok_q = page_tok_q.filter(_inst_match_filter(AIPageTokenUsage.institute_id, inst_id))
                 if start_date_str:
                     try:
                         _psd = datetime.datetime.fromisoformat(start_date_str.replace('Z', ''))
@@ -2922,8 +3496,7 @@ def get_test_ai_usage_api():
                     in_t = int(ptr.input_tokens or 0)
                     out_t = int(ptr.output_tokens or 0)
                     tot_t = int(ptr.total_tokens or (in_t + out_t))
-                    ptr_model = req_model_map.get(str(getattr(ptr, "request_id", "") or ""))
-                    ptr_cost = calculate_token_cost_usd(in_t, out_t, model=ptr_model)
+                    ptr_cost = _stored_row_costs(ptr)
 
                     p_bucket = page_agg_by_gk.setdefault(gk, {}).setdefault(pno, {
                         "page_number": pno,
@@ -2938,9 +3511,9 @@ def get_test_ai_usage_api():
                     p_bucket["input_tokens"] += in_t
                     p_bucket["output_tokens"] += out_t
                     p_bucket["total_tokens"] += tot_t
-                    p_bucket["input_cost_usd"] = round(p_bucket["input_cost_usd"] + ptr_cost["input_cost_usd"], 6)
-                    p_bucket["output_cost_usd"] = round(p_bucket["output_cost_usd"] + ptr_cost["output_cost_usd"], 6)
-                    p_bucket["total_cost_usd"] = round(p_bucket["total_cost_usd"] + ptr_cost["total_cost_usd"], 6)
+                    p_bucket["input_cost_usd"] = float(_to_dec(p_bucket["input_cost_usd"]) + ptr_cost["input_cost_usd"] + ptr_cost["cached_input_cost_usd"])
+                    p_bucket["output_cost_usd"] = float(_to_dec(p_bucket["output_cost_usd"]) + ptr_cost["output_cost_usd"])
+                    p_bucket["total_cost_usd"] = float(_to_dec(p_bucket["total_cost_usd"]) + ptr_cost["total_cost_usd"])
                     p_bucket["calls"] += 1
 
                     if stu_id:
@@ -2957,9 +3530,9 @@ def get_test_ai_usage_api():
                         sp_bucket["input_tokens"] += in_t
                         sp_bucket["output_tokens"] += out_t
                         sp_bucket["total_tokens"] += tot_t
-                        sp_bucket["input_cost_usd"] = round(sp_bucket["input_cost_usd"] + ptr_cost["input_cost_usd"], 6)
-                        sp_bucket["output_cost_usd"] = round(sp_bucket["output_cost_usd"] + ptr_cost["output_cost_usd"], 6)
-                        sp_bucket["total_cost_usd"] = round(sp_bucket["total_cost_usd"] + ptr_cost["total_cost_usd"], 6)
+                        sp_bucket["input_cost_usd"] = float(_to_dec(sp_bucket["input_cost_usd"]) + ptr_cost["input_cost_usd"] + ptr_cost["cached_input_cost_usd"])
+                        sp_bucket["output_cost_usd"] = float(_to_dec(sp_bucket["output_cost_usd"]) + ptr_cost["output_cost_usd"])
+                        sp_bucket["total_cost_usd"] = float(_to_dec(sp_bucket["total_cost_usd"]) + ptr_cost["total_cost_usd"])
                         sp_bucket["cost"] += tot_t
 
                 # Resolve student names from Users table
@@ -3572,7 +4145,7 @@ def get_qa_ai_usage_api():
         ensure_openai_requests_columns(session)
         base_q = session.query(openai_requests)
         if str(inst_id).lower() != "all":
-            base_q = base_q.filter(openai_requests.institute_id == str(inst_id))
+            base_q = base_q.filter(_inst_match_filter(openai_requests.institute_id, inst_id))
 
         if start_date_str:
             try:
@@ -3641,7 +4214,7 @@ def get_qa_ai_usage_api():
             p_tok = int(r.prompt_tokens or 0)
             c_tok = int(r.completion_tokens or 0)
             t_tok = int(r.total_tokens or (p_tok + c_tok))
-            cost_usd = calculate_token_cost_usd(p_tok, c_tok, model=getattr(r, "model", None))
+            cost_usd = _stored_row_costs(r)["total_cost_usd"]
 
             if source_type == "manual":
                 manual_credits += t_tok
@@ -3712,7 +4285,7 @@ def get_qa_ai_usage_api():
             grp["prompt_tokens"] += p_tok
             grp["completion_tokens"] += c_tok
             grp["total_tokens"] += t_tok
-            grp["total_cost_usd"] = round(grp["total_cost_usd"] + cost_usd, 6)
+            grp["total_cost_usd"] = float(_to_dec(grp["total_cost_usd"]) + cost_usd)
             grp["operations_count"] += 1
 
             if r.created_date and (not grp["_last_dt"] or r.created_date > grp["_last_dt"]):
@@ -3733,7 +4306,7 @@ def get_qa_ai_usage_api():
             f_entry["prompt_tokens"] += p_tok
             f_entry["completion_tokens"] += c_tok
             f_entry["credits"] += t_tok
-            f_entry["total_cost_usd"] = round(f_entry["total_cost_usd"] + cost_usd, 6)
+            f_entry["total_cost_usd"] = float(_to_dec(f_entry["total_cost_usd"]) + cost_usd)
 
         items = sorted(
             groups.values(),
@@ -3764,5 +4337,318 @@ def get_qa_ai_usage_api():
     except Exception as e:
         session.close()
         return jsonify({"status": False, "statusMessage": f"Error fetching Q&A AI usage: {str(e)}"}), 500
+
+
+def get_ai_date_wise_report_api():
+    """
+    GET /edu/api/ai-credits/date-wise-report?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
+    Returns date-wise token usage & immutable stored USD expenditure from openai_requests only.
+    """
+    inst_id = resolve_institute_id(request)
+    if not inst_id:
+        return jsonify({"status": False, "statusMessage": "Institute scope is required"}), 400
+
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
+
+    try:
+        ensure_openai_requests_columns(session)
+        sd, ed = _parse_created_date_range(request)
+        q = session.query(
+            openai_requests.created_date,
+            openai_requests.prompt_tokens,
+            openai_requests.cached_input_tokens,
+            openai_requests.completion_tokens,
+            openai_requests.total_tokens,
+            openai_requests.credits_consumed,
+            openai_requests.input_cost_usd,
+            openai_requests.cached_input_cost_usd,
+            openai_requests.output_cost_usd,
+            openai_requests.total_cost_usd,
+            openai_requests.cost_status,
+        )
+        if str(inst_id).lower() != "all":
+            q = q.filter(_inst_match_filter(openai_requests.institute_id, inst_id))
+        if sd:
+            q = q.filter(openai_requests.created_date >= sd)
+        if ed:
+            q = q.filter(openai_requests.created_date <= ed)
+
+        daily = {}
+        for row in q.all():
+            d_str = row.created_date.strftime("%Y-%m-%d") if row.created_date else "Unknown"
+            if d_str not in daily:
+                daily[d_str] = {
+                    "date": d_str,
+                    "operations_count": 0,
+                    "prompt_tokens": 0,
+                    "cached_input_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "input_cost_usd": Decimal("0"),
+                    "cached_input_cost_usd": Decimal("0"),
+                    "output_cost_usd": Decimal("0"),
+                    "total_cost_usd": Decimal("0"),
+                    "cost_status_counts": _empty_status_counts(),
+                }
+            b = daily[d_str]
+            b["operations_count"] += 1
+            b["prompt_tokens"] += int(row.prompt_tokens or 0)
+            b["cached_input_tokens"] += int(row.cached_input_tokens or 0)
+            b["completion_tokens"] += int(row.completion_tokens or 0)
+            b["total_tokens"] += _rec_total_tokens(row)
+            costs = _stored_row_costs(row)
+            st = costs["cost_status"]
+            b["cost_status_counts"][st] = b["cost_status_counts"].get(st, 0) + 1
+            b["input_cost_usd"] += costs["input_cost_usd"]
+            b["cached_input_cost_usd"] += costs["cached_input_cost_usd"]
+            b["output_cost_usd"] += costs["output_cost_usd"]
+            b["total_cost_usd"] += costs["total_cost_usd"]
+
+        items = [
+            {
+                "date": v["date"],
+                "operations_count": v["operations_count"],
+                "prompt_tokens": v["prompt_tokens"],
+                "cached_input_tokens": v["cached_input_tokens"],
+                "completion_tokens": v["completion_tokens"],
+                "total_tokens": v["total_tokens"],
+                "input_cost_usd": float(v["input_cost_usd"]),
+                "cached_input_cost_usd": float(v["cached_input_cost_usd"]),
+                "output_cost_usd": float(v["output_cost_usd"]),
+                "total_cost_usd": float(v["total_cost_usd"]),
+                "cost_status_counts": v["cost_status_counts"],
+            }
+            for v in sorted(daily.values(), key=lambda x: x["date"], reverse=True)
+        ]
+        session.close()
+        return jsonify({"status": True, "data": items}), 200
+    except Exception as e:
+        session.close()
+        return jsonify({"status": False, "statusMessage": f"Error fetching date-wise AI report: {str(e)}"}), 500
+
+
+def get_pricing_monitoring_status_api():
+    """Super Admin only: GET /edu/api/ai-credits/pricing/status"""
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
+    try:
+        from db.models import AIPricingSyncLog
+        from services.ai_pricing.pricing_manager import PricingManager
+
+        summary = PricingManager.get_monitoring_summary(session)
+        recent_logs = (
+            session.query(AIPricingSyncLog)
+            .order_by(desc(AIPricingSyncLog.started_at))
+            .limit(10)
+            .all()
+        )
+        summary["recent_sync_logs"] = [
+            {
+                "sync_id": str(lg.sync_id),
+                "provider": lg.provider,
+                "source_url": lg.source_url,
+                "started_at": lg.started_at.isoformat() if lg.started_at else None,
+                "completed_at": lg.completed_at.isoformat() if lg.completed_at else None,
+                "status": lg.status,
+                "is_verified_update": bool(lg.is_verified_update),
+                "models_discovered": int(lg.models_discovered or 0),
+                "new_models_count": int(lg.new_models_count or 0),
+                "price_changes_count": int(lg.price_changes_count or 0),
+                "discontinued_count": int(lg.discontinued_count or 0),
+                "pending_approvals_count": int(lg.pending_approvals_count or 0),
+                "rejected_count": int(lg.rejected_count or 0),
+                "error_message": lg.error_message,
+                "triggered_by": lg.triggered_by,
+            }
+            for lg in recent_logs
+        ]
+        session.close()
+        return jsonify({"status": True, "data": summary}), 200
+    except Exception as e:
+        session.close()
+        return jsonify({"status": False, "statusMessage": f"Error fetching pricing monitoring status: {str(e)}"}), 500
+
+
+def get_pricing_versions_api():
+    """Super Admin only: GET /edu/api/ai-credits/pricing/versions"""
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
+    try:
+        from db.models import AIModelPricingVersion
+
+        model_filter = (request.args.get("model_id") or "").strip().lower()
+        status_filter = (request.args.get("verification_status") or "").strip().upper()
+        active_only = (request.args.get("active_only") or "").strip().lower() == "true"
+
+        q = session.query(AIModelPricingVersion)
+        if model_filter:
+            q = q.filter(AIModelPricingVersion.model_id.ilike(f"%{model_filter}%"))
+        if status_filter:
+            q = q.filter(AIModelPricingVersion.verification_status == status_filter)
+        if active_only:
+            q = q.filter(
+                AIModelPricingVersion.is_active == True,  # noqa: E712
+                AIModelPricingVersion.effective_end.is_(None),
+            )
+
+        rows = q.order_by(
+            AIModelPricingVersion.model_id.asc(),
+            AIModelPricingVersion.processing_tier.asc(),
+            desc(AIModelPricingVersion.effective_start),
+        ).limit(500).all()
+
+        items = [
+            {
+                "pricing_version_id": str(v.pricing_version_id),
+                "provider": v.provider,
+                "model_id": v.model_id,
+                "model_display_name": v.model_display_name,
+                "processing_tier": v.processing_tier,
+                "context_tier": v.context_tier,
+                "input_price_per_m": str(v.input_price_per_m),
+                "output_price_per_m": str(v.output_price_per_m),
+                "cached_input_price_per_m": str(v.cached_input_price_per_m) if v.cached_input_price_per_m is not None else None,
+                "currency": v.currency,
+                "effective_start": v.effective_start.isoformat() if v.effective_start else None,
+                "effective_end": v.effective_end.isoformat() if v.effective_end else None,
+                "is_active": bool(v.is_active),
+                "verification_status": v.verification_status,
+                "source_url": v.source_url,
+                "approved_by": v.approved_by,
+                "approved_at": v.approved_at.isoformat() if v.approved_at else None,
+                "notes": v.notes,
+            }
+            for v in rows
+        ]
+        session.close()
+        return jsonify({"status": True, "data": items}), 200
+    except Exception as e:
+        session.close()
+        return jsonify({"status": False, "statusMessage": f"Error fetching pricing versions: {str(e)}"}), 500
+
+
+def trigger_pricing_sync_api(triggered_by="manual_admin"):
+    """Super Admin only: POST /edu/api/ai-credits/pricing/sync"""
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
+    try:
+        from services.ai_pricing.pricing_sync import PricingSyncService
+
+        res = PricingSyncService().sync(session, triggered_by=str(triggered_by or "manual_admin"))
+        reconcile_summary = None
+        if res.status in ("SUCCESS", "NO_CHANGES", "PARTIAL"):
+            try:
+                from services.ai_pricing.pricing_manager import PricingManager
+                reconcile_summary = PricingManager.reconcile_pending_pricing(session)
+            except Exception:
+                reconcile_summary = None
+        session.close()
+        return jsonify({
+            "status": res.status != "FAILED",
+            "data": {
+                "sync_id": res.sync_id,
+                "status": res.status,
+                "is_verified_update": res.is_verified_update,
+                "models_discovered": res.models_discovered,
+                "new_models_count": res.new_models_count,
+                "price_changes_count": res.price_changes_count,
+                "discontinued_count": res.discontinued_count,
+                "pending_approvals_count": res.pending_approvals_count,
+                "rejected_count": res.rejected_count,
+                "error_message": res.error_message,
+                "reconcile_summary": reconcile_summary,
+            },
+        }), 200 if res.status != "FAILED" else 502
+    except Exception as e:
+        session.close()
+        return jsonify({"status": False, "statusMessage": f"Pricing sync error: {str(e)}"}), 500
+
+
+def approve_pricing_version_api(approved_by="super_admin"):
+    """Super Admin only: POST /edu/api/ai-credits/pricing/approve"""
+    body = request.get_json(silent=True) or {}
+    pv_id = str(body.get("pricing_version_id") or "").strip()
+    if not pv_id:
+        return jsonify({"status": False, "statusMessage": "pricing_version_id is required"}), 400
+
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
+    try:
+        from services.ai_pricing.pricing_manager import PricingManager
+
+        approved = PricingManager.approve_pending_version(
+            session, pricing_version_id=pv_id, approved_by=str(approved_by or "super_admin")
+        )
+        out_pv_id = str(approved.pricing_version_id)
+        out_model_id = approved.model_id
+        out_status = approved.verification_status
+        reconcile_summary = None
+        if body.get("reconcile_pending", True):
+            reconcile_summary = PricingManager.reconcile_pending_pricing(session)
+        session.close()
+        return jsonify({
+            "status": True,
+            "data": {
+                "pricing_version_id": out_pv_id,
+                "model_id": out_model_id,
+                "verification_status": out_status,
+                "reconcile_summary": reconcile_summary,
+            },
+        }), 200
+    except ValueError as ve:
+        session.close()
+        return jsonify({"status": False, "statusMessage": str(ve)}), 400
+    except Exception as e:
+        session.close()
+        return jsonify({"status": False, "statusMessage": f"Approval error: {str(e)}"}), 500
+
+
+def reject_pricing_version_api(rejected_by="super_admin"):
+    """Super Admin only: POST /edu/api/ai-credits/pricing/reject"""
+    body = request.get_json(silent=True) or {}
+    pv_id = str(body.get("pricing_version_id") or "").strip()
+    reason = body.get("reason")
+    if not pv_id:
+        return jsonify({"status": False, "statusMessage": "pricing_version_id is required"}), 400
+
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return jsonify({"status": False, "statusMessage": "Database connection error"}), 500
+    try:
+        from services.ai_pricing.pricing_manager import PricingManager
+
+        rejected = PricingManager.reject_pending_version(
+            session,
+            pricing_version_id=pv_id,
+            rejected_by=str(rejected_by or "super_admin"),
+            reason=str(reason) if reason else None,
+        )
+        session.close()
+        return jsonify({
+            "status": True,
+            "data": {
+                "pricing_version_id": str(rejected.pricing_version_id),
+                "model_id": rejected.model_id,
+                "verification_status": rejected.verification_status,
+            },
+        }), 200
+    except ValueError as ve:
+        session.close()
+        return jsonify({"status": False, "statusMessage": str(ve)}), 400
+    except Exception as e:
+        session.close()
+        return jsonify({"status": False, "statusMessage": f"Rejection error: {str(e)}"}), 500
 
 

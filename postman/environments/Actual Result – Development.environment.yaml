@@ -1,0 +1,8 @@
+name: Actual Result – Development
+values:
+  - key: baseUrl
+    value: 'http://localhost:5001'
+  - key: access_token
+    secret: true
+  - key: institute_id
+    value: ''

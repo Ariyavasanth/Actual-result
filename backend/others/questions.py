@@ -1550,21 +1550,15 @@ def create_question_using_llm(request):
     except Exception:
         pass
 
-    target_inst_id = institute_id
-    if not target_inst_id and user_id:
-        try:
-            db_u = SQLiteDB()
-            sess_u = db_u.connect()
-            if sess_u:
-                u_rec = sess_u.query(User).filter_by(user_id=user_id).first()
-                if u_rec:
-                    target_inst_id = u_rec.institute_id
-                sess_u.close()
-        except Exception:
-            pass
+    from others.ai_credits import check_institute_ai_access, resolve_institute_id
+    target_inst_id = resolve_institute_id(
+        request_obj=request,
+        explicit_inst_id=institute_id,
+        user_id=user_id,
+        allow_all=False,
+    )
 
     # Enforce AI credits check: if Super Admin hasn't allocated credits or credits exhausted, block AI call
-    from others.ai_credits import check_institute_ai_access
     has_access, err_msg, err_code = check_institute_ai_access(
         institute_id=target_inst_id,
         user_id=user_id,
@@ -1733,7 +1727,8 @@ Return strictly valid JSON with no surrounding markdown or conversational text."
             if isinstance(error, dict):
                 error = error.get("message", str(error))
             return {"status": False, "error": error}, response.status_code
-        response_tracker(response_json, target_inst_id, user_id, endpoint="/create-question-using-ai")
+        if not getattr(response, "_usage_recorded", False):
+            response_tracker(response_json, target_inst_id, user_id, endpoint="/create-question-using-ai")
         choice0 = (response_json.get("choices") or [{}])[0]
         finish_reason = choice0.get("finish_reason", "unknown")
         result_text = (choice0.get("message", {}).get("content") or "").strip()
@@ -1933,7 +1928,13 @@ def fine_tune_questions_using_llm(request):
     user_id = gv("user_id", None)
 
     # Enforce AI credits check: if Super Admin hasn't allocated credits or credits exhausted, block AI call
-    from others.ai_credits import check_institute_ai_access
+    from others.ai_credits import check_institute_ai_access, resolve_institute_id
+    institute_id = resolve_institute_id(
+        request_obj=request,
+        explicit_inst_id=institute_id,
+        user_id=user_id,
+        allow_all=False,
+    )
     has_access, err_msg, err_code = check_institute_ai_access(
         institute_id=institute_id,
         user_id=user_id,
@@ -1985,7 +1986,8 @@ def fine_tune_questions_using_llm(request):
                 error = error.get("message", str(error))
             return {"status": False, "error": error}, response.status_code
 
-        response_tracker(response_json, institute_id, user_id, endpoint="/fine-tune-question")
+        if not getattr(response, "_usage_recorded", False):
+            response_tracker(response_json, institute_id, user_id, endpoint="/fine-tune-question")
 
         choices = response_json.get("choices") or []
         if not choices:
@@ -2294,6 +2296,39 @@ def _extract_vector_drawing_rects(page, min_size=35, table_rects=None):
         return []
 
 
+def _resolve_and_require_paper_ai_access(request_obj, raw_institute_id=None, user_id=None):
+    """
+    Resolve and require a valid institute_id before running paper/answer-key AI operations,
+    then verify AI credit access. Prevents unattributed (institute_id=NULL) AI usage rows.
+    """
+    from others.ai_credits import check_institute_ai_access, resolve_institute_id
+
+    resolved_inst = resolve_institute_id(
+        request_obj=request_obj,
+        explicit_inst_id=raw_institute_id,
+        user_id=user_id,
+        allow_all=False,
+    )
+    if not resolved_inst or str(resolved_inst).lower() == "all":
+        msg = "Institute scope is required for AI operations. Please select an institute first."
+        return None, {"status": False, "error": msg, "statusMessage": msg, "message": msg}, 400
+
+    has_access, err_msg, err_code = check_institute_ai_access(
+        institute_id=resolved_inst,
+        user_id=user_id,
+        request_obj=request_obj,
+    )
+    if not has_access:
+        return None, {
+            "status": False,
+            "error": err_msg,
+            "statusMessage": err_msg,
+            "message": err_msg,
+        }, err_code
+
+    return resolved_inst, None, None
+
+
 def scan_paper_structure(request):
     """
     Phase 1: Quickly scans the uploaded question paper to detect sections
@@ -2324,20 +2359,12 @@ def scan_paper_structure(request):
         institute_id = form.get("institute_id")
         user_id = form.get("user_id") or "System"
 
-        # Existing pre-flight AI credit check
-        from others.ai_credits import check_institute_ai_access
-        has_access, err_msg, err_code = check_institute_ai_access(
-            institute_id=institute_id,
-            user_id=user_id,
-            request_obj=request
+        # Resolve & require valid institute_id and check AI credit access
+        institute_id, err_payload, err_code = _resolve_and_require_paper_ai_access(
+            request, raw_institute_id=institute_id, user_id=user_id
         )
-        if not has_access:
-            return {
-                "status": False,
-                "error": err_msg,
-                "statusMessage": err_msg,
-                "message": err_msg,
-            }, err_code
+        if err_payload:
+            return err_payload, err_code
 
         image_data_uris = []
         is_pdf = filename.endswith(".pdf") or "pdf" in (file_obj.content_type or "").lower()
@@ -2534,20 +2561,12 @@ def extract_questions_from_paper(request):
         subject_name = form.get("subject_name") or ""
         extraction_id = str(form.get("extraction_id") or "").strip()
 
-        # Enforce AI credits check
-        from others.ai_credits import check_institute_ai_access
-        has_access, err_msg, err_code = check_institute_ai_access(
-            institute_id=institute_id,
-            user_id=user_id,
-            request_obj=request
+        # Resolve & require valid institute_id and check AI credit access
+        institute_id, err_payload, err_code = _resolve_and_require_paper_ai_access(
+            request, raw_institute_id=institute_id, user_id=user_id
         )
-        if not has_access:
-            return {
-                "status": False,
-                "error": err_msg,
-                "statusMessage": err_msg,
-                "message": err_msg,
-            }, err_code
+        if err_payload:
+            return err_payload, err_code
 
         # Convert PDF to images using PyMuPDF (dpi=200); or load directly uploaded image for Vision AI
         image_data_uris = []
@@ -3409,20 +3428,12 @@ def extract_and_map_answer_key(request):
                 "statusMessage": "No questions provided to map answers to.",
             }, 400
 
-        # AI credits check
-        from others.ai_credits import check_institute_ai_access
-        has_access, err_msg, err_code = check_institute_ai_access(
-            institute_id=institute_id,
-            user_id=user_id,
-            request_obj=request
+        # Resolve & require valid institute_id and check AI credit access
+        institute_id, err_payload, err_code = _resolve_and_require_paper_ai_access(
+            request, raw_institute_id=institute_id, user_id=user_id
         )
-        if not has_access:
-            return {
-                "status": False,
-                "error": err_msg,
-                "statusMessage": err_msg,
-                "message": err_msg,
-            }, err_code
+        if err_payload:
+            return err_payload, err_code
 
         # Convert PDF to images or read uploaded image
         image_data_uris = []
@@ -3805,20 +3816,12 @@ def generate_paper_answers(request):
                 "statusMessage": "No questions provided to generate answers for.",
             }, 400
 
-        # AI credits check
-        from others.ai_credits import check_institute_ai_access
-        has_access, err_msg, err_code = check_institute_ai_access(
-            institute_id=institute_id,
-            user_id=user_id,
-            request_obj=request
+        # Resolve & require valid institute_id and check AI credit access
+        institute_id, err_payload, err_code = _resolve_and_require_paper_ai_access(
+            request, raw_institute_id=institute_id, user_id=user_id
         )
-        if not has_access:
-            return {
-                "status": False,
-                "error": err_msg,
-                "statusMessage": err_msg,
-                "message": err_msg,
-            }, err_code
+        if err_payload:
+            return err_payload, err_code
 
         # Build questions text and collect any attached diagrams/graphs
         q_summary_lines = []
@@ -4075,20 +4078,12 @@ def fine_tune_paper_answer(request):
         if not instruction:
             return {"status": False, "statusMessage": "Instruction / prompt is required for fine-tuning."}, 400
 
-        # AI credits check
-        from others.ai_credits import check_institute_ai_access
-        has_access, err_msg, err_code = check_institute_ai_access(
-            institute_id=institute_id,
-            user_id=user_id,
-            request_obj=request
+        # Resolve & require valid institute_id and check AI credit access
+        institute_id, err_payload, err_code = _resolve_and_require_paper_ai_access(
+            request, raw_institute_id=institute_id, user_id=user_id
         )
-        if not has_access:
-            return {
-                "status": False,
-                "error": err_msg,
-                "statusMessage": err_msg,
-                "message": err_msg,
-            }, err_code
+        if err_payload:
+            return err_payload, err_code
 
         system_prompt = (
             "You are an expert academic examiner and subject matter expert. "

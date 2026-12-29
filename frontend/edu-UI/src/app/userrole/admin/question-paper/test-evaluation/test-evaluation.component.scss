@@ -5434,24 +5434,24 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
         align-items: center;
         gap: 0.35rem;
         white-space: nowrap;
-        background: #E8F5E9;
-        border: 1px solid #A5D6A7;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
         padding: 0.3rem 0.75rem;
         border-radius: 9999px;
         font-size: 0.75rem;
         font-weight: 600;
-        color: #2E7D32;
+        color: #475569;
         cursor: pointer;
         transition: all 0.15s ease;
 
         &:hover {
-          background: #DCF0DE;
-          border-color: #81C784;
+          background: #f8fafc;
+          border-color: #94a3b8;
         }
 
         .count-badge {
-          background: rgba(46, 125, 50, 0.12);
-          color: #2E7D32;
+          background: #f1f5f9;
+          color: #334155;
           font-size: 0.7rem;
           padding: 0.1rem 0.4rem;
           border-radius: 9999px;
@@ -5468,13 +5468,13 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
         }
 
         &.active {
-          background: #C8E6C9;
-          border-color: #2E7D32;
-          color: #2E7D32;
+          background: #2563eb;
+          border-color: #2563eb;
+          color: #ffffff;
 
           .count-badge {
-            background: rgba(46, 125, 50, 0.2);
-            color: #2E7D32;
+            background: rgba(255, 255, 255, 0.25);
+            color: #ffffff;
           }
         }
       }

@@ -8407,7 +8407,7 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
             # If institute not yet determined, check Exam table
             if not target_exam_institute_id:
                 ex_row = session.query(Exam).filter(
-                    (Exam.exam_id == str(exam_id)) | (Exam.schedule_id == str(exam_id))
+                    Exam.exam_id == str(exam_id)
                 ).first()
                 if ex_row and ex_row.institute_id:
                     target_exam_institute_id = str(ex_row.institute_id).strip()

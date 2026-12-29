@@ -98,7 +98,7 @@
       <div class="kpi-content">
         <span class="kpi-label">Total Credits Burned</span>
         <div class="kpi-value-row">
-          <span class="kpi-value">{{ (summary?.total_tokens || 0) | number }}</span>
+          <span class="kpi-value">{{ (summary?.used_credits ?? summary?.total_tokens ?? 0) | number }}</span>
           <span class="kpi-pct kpi-pct-orange">{{ burnedPercentage | number:'1.2-2' }}%</span>
         </div>
         <div class="kpi-progress-track">
@@ -107,6 +107,7 @@
         <span class="kpi-subtext">Credit Utilization</span>
       </div>
     </div>
+
   </div>
 
 
@@ -575,7 +576,7 @@
           </button>
         </div>
         <span class="count-badge" *ngIf="totals">
-          {{ totals.count | number }} Total Operations
+          {{ totals.count | number }} Total Calls
         </span>
       </div>
     </div>
@@ -664,7 +665,7 @@
                     <div class="split-line">
                       <span class="split-label">Input:</span>
                       <span class="split-tokens pill-in">{{ (col.prompt_tokens || 0) | number }} tokens</span>
-                      <span class="split-cost">Cost: ${{ (col.input_cost_usd || 0) | number:'1.4-4' }}</span>
+                      <span class="split-cost">Cost: ${{ ((col.input_cost_usd || 0) + (col.cached_input_cost_usd || 0)) | number:'1.4-4' }}</span>
                     </div>
                     <div class="split-line">
                       <span class="split-label">Output:</span>
@@ -714,7 +715,7 @@
                 <div class="split-line">
                   <span class="split-label">Input:</span>
                   <span class="split-tokens pill-in">{{ (totals.prompt_tokens || 0) | number }} tokens</span>
-                  <span class="split-cost">Cost: ${{ (totals.input_cost_usd || 0) | number:'1.4-4' }}</span>
+                  <span class="split-cost">Cost: ${{ ((totals.input_cost_usd || 0) + (totals.cached_input_cost_usd || 0)) | number:'1.4-4' }}</span>
                 </div>
                 <div class="split-line">
                   <span class="split-label">Output:</span>
@@ -1733,6 +1734,96 @@
             <small class="insight-sub-val">{{ averageMetricSubtext }}</small>
           </span>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: Super Admin Pricing Synchronization & Version Monitoring -->
+  <div class="section-card table-card" *ngIf="isSuperAdmin && pricingMonitoring">
+    <div class="card-header-clean">
+      <div class="card-title-group">
+        <mat-icon class="section-icon">sync</mat-icon>
+        <div>
+          <h3>OpenAI Pricing Sync &amp; Version Control (Super Admin)</h3>
+          <p class="chart-subtitle">
+            Last Sync: <strong>{{ pricingMonitoring.last_successful_sync?.completed_at || 'Never' }}</strong>
+            · Active Models: <strong>{{ pricingMonitoring.active_verified_models_count || 0 }}</strong>
+            · Pending Approvals: <strong>{{ pricingMonitoring.pending_approvals_count || 0 }}</strong>
+          </p>
+        </div>
+      </div>
+      <div class="inst-header-actions">
+        <button mat-stroked-button (click)="togglePricingVersions()">
+          <mat-icon>history</mat-icon> {{ showPricingVersions ? 'Hide Versions' : 'View Versions' }}
+        </button>
+        <button mat-flat-button color="primary" (click)="triggerManualPricingSync()" [disabled]="isPricingSyncing">
+          <mat-icon [class.spin]="isPricingSyncing">sync</mat-icon> {{ isPricingSyncing ? 'Syncing...' : 'Sync Pricing Now' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="pending-approvals-box" *ngIf="pricingMonitoring.pending_approvals?.length > 0">
+      <h4>Pending Price Change Approvals</h4>
+      <div class="table-responsive">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Tier / Context</th>
+              <th>Input $/1M</th>
+              <th>Cached $/1M</th>
+              <th>Output $/1M</th>
+              <th>Reason</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let p of pricingMonitoring.pending_approvals">
+              <td><strong>{{ p.model_id }}</strong></td>
+              <td>{{ p.processing_tier }} / {{ p.context_tier }}</td>
+              <td>${{ p.input_price_per_m }}</td>
+              <td>{{ p.cached_input_price_per_m ? ('$' + p.cached_input_price_per_m) : '-' }}</td>
+              <td>${{ p.output_price_per_m }}</td>
+              <td>{{ p.notes }}</td>
+              <td>
+                <button mat-stroked-button color="primary" (click)="approvePendingPrice(p.pricing_version_id)">Approve</button>
+                <button mat-stroked-button color="warn" (click)="rejectPendingPrice(p.pricing_version_id)">Reject</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="pricing-versions-box" *ngIf="showPricingVersions">
+      <h4>Pricing Versions (Active &amp; Historical)</h4>
+      <div class="table-responsive">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Tier / Context</th>
+              <th>Input $/1M</th>
+              <th>Cached $/1M</th>
+              <th>Output $/1M</th>
+              <th>Effective Start</th>
+              <th>Effective End</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let v of pricingVersions | slice:0:50">
+              <td><strong>{{ v.model_id }}</strong></td>
+              <td>{{ v.processing_tier }} / {{ v.context_tier }}</td>
+              <td>${{ v.input_price_per_m }}</td>
+              <td>{{ v.cached_input_price_per_m ? ('$' + v.cached_input_price_per_m) : '-' }}</td>
+              <td>${{ v.output_price_per_m }}</td>
+              <td>{{ v.effective_start | date:'short' }}</td>
+              <td>{{ v.effective_end ? (v.effective_end | date:'short') : 'Current' }}</td>
+              <td>{{ v.verification_status }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

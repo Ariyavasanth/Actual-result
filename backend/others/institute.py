@@ -1018,8 +1018,9 @@ def get_institute_details(request):
         ).count()
         allocated_credits = int(getattr(inst, "allocated_credits", 0) or 0)
         try:
-            used_credits = int(session.query(func.coalesce(func.sum(openai_requests.total_tokens), 0)).filter(
-                openai_requests.institute_id == str(inst.institute_id)
+            from others.ai_credits import _effective_tokens_sql, _inst_match_filter
+            used_credits = int(session.query(func.coalesce(func.sum(_effective_tokens_sql()), 0)).filter(
+                _inst_match_filter(openai_requests.institute_id, inst.institute_id)
             ).scalar() or 0)
         except Exception:
             used_credits = 0
@@ -1220,8 +1221,9 @@ def update_institute_credits(request):
         inst.updated_date = datetime.utcnow()
         session.commit()
 
-        used_credits = int(session.query(func.coalesce(func.sum(openai_requests.total_tokens), 0)).filter(
-            openai_requests.institute_id == str(institute_id)
+        from others.ai_credits import _effective_tokens_sql, _inst_match_filter
+        used_credits = int(session.query(func.coalesce(func.sum(_effective_tokens_sql()), 0)).filter(
+            _inst_match_filter(openai_requests.institute_id, institute_id)
         ).scalar() or 0)
         remaining = max(0, new_credits - used_credits) if new_credits > 0 else 0
 
@@ -1298,8 +1300,9 @@ def add_or_deduct_institute_credits(request):
             return {"status": False, "statusMessage": "Institute not found"}, 404
 
         current_allocated = int(inst.allocated_credits or 0)
-        used_credits = int(session.query(func.coalesce(func.sum(openai_requests.total_tokens), 0)).filter(
-            openai_requests.institute_id == str(institute_id)
+        from others.ai_credits import _effective_tokens_sql, _inst_match_filter
+        used_credits = int(session.query(func.coalesce(func.sum(_effective_tokens_sql()), 0)).filter(
+            _inst_match_filter(openai_requests.institute_id, institute_id)
         ).scalar() or 0)
         previous_available = max(0, current_allocated - used_credits)
 

@@ -115,7 +115,13 @@ class openai_client:
             from others.ai_credits import AICreditManager, resolve_institute_id, EVAL_MINIMUM_TOKEN_RESERVE
             eff_feature = feature_name or "AI Operation"
             resolved_inst_id = resolve_institute_id(
-                None, institute_id, user_name, exam_id=exam_id, schedule_id=schedule_id
+                None,
+                institute_id,
+                user_name,
+                exam_id=exam_id,
+                schedule_id=schedule_id,
+                allow_all=False,
+                attempt_id=attempt_id,
             )
             has_access, err_msg, err_code, remaining_bal = AICreditManager.check_and_reserve(
                 institute_id=institute_id,
@@ -176,6 +182,8 @@ class openai_client:
                 collected_parts = []
                 usage_data = {}
                 resp_model = model
+                resp_id = None
+                resp_service_tier = None
                 with httpx.stream(
                     "POST",
                     self.url,
@@ -213,8 +221,12 @@ class openai_client:
                                 chunk = json.loads(data_str)
                             except Exception:
                                 continue
+                            if chunk.get("id"):
+                                resp_id = chunk["id"]
                             if chunk.get("model"):
                                 resp_model = chunk["model"]
+                            if chunk.get("service_tier"):
+                                resp_service_tier = chunk["service_tier"]
                             if chunk.get("usage"):
                                 usage_data = chunk["usage"]
                             choices = chunk.get("choices") or []
@@ -233,15 +245,17 @@ class openai_client:
                                         credit_exhausted_midstream = True
                                         stream_resp.close()
                                         break
-                        response = _StreamResponse(
-                            200,
-                            {
-                                "model": resp_model,
-                                "usage": usage_data,
-                                "credit_exhausted": credit_exhausted_midstream,
-                                "choices": [{"message": {"content": "".join(collected_parts)}}],
-                            },
-                        )
+                        stream_payload = {
+                            "model": resp_model,
+                            "usage": usage_data,
+                            "credit_exhausted": credit_exhausted_midstream,
+                            "choices": [{"message": {"content": "".join(collected_parts)}}],
+                        }
+                        if resp_id:
+                            stream_payload["id"] = resp_id
+                        if resp_service_tier:
+                            stream_payload["service_tier"] = resp_service_tier
+                        response = _StreamResponse(200, stream_payload)
         except httpx.ReadTimeout:
             response = _ErrorResponse(504, "OpenAI request timed out")
         except httpx.RequestError as exc:
@@ -263,9 +277,15 @@ class openai_client:
             try:
                 resp_json = response.json()
                 usage = resp_json.get("usage") or {}
-                input_tokens = usage.get("prompt_tokens", 0)
-                output_tokens = usage.get("completion_tokens", 0)
-                total_tokens = usage.get("total_tokens", 0)
+                input_tokens = usage.get("prompt_tokens")
+                if input_tokens is None:
+                    input_tokens = usage.get("input_tokens", 0)
+                output_tokens = usage.get("completion_tokens")
+                if output_tokens is None:
+                    output_tokens = usage.get("output_tokens", 0)
+                total_tokens = usage.get("total_tokens")
+                if total_tokens is None:
+                    total_tokens = int(input_tokens or 0) + int(output_tokens or 0)
                 user_tag = f"user={user_name} | " if user_name else ""
                 print(
                     f"[TOKEN AUDIT] {user_tag}model={model} | "
@@ -276,7 +296,7 @@ class openai_client:
 
                 # Persist to database for institute usage and analytics via centralized AICreditManager
                 try:
-                    from others.ai_credits import AICreditManager, normalize_feature_name
+                    from others.ai_credits import AICreditManager
                     inferred_feature = feature_name
                     if not inferred_feature:
                         sys_str = str(system_message or "").lower()
@@ -303,7 +323,7 @@ class openai_client:
 
                     AICreditManager.record_and_reconcile(
                         resp_json,
-                        institute_id=institute_id,
+                        institute_id=resolved_inst_id or institute_id,
                         user_id=user_name,
                         feature_name=inferred_feature,
                         endpoint=endpoint or "chat_completion",
@@ -315,10 +335,14 @@ class openai_client:
                         page_numbers=page_numbers,
                         session_id=session_id,
                     )
+                    try:
+                        setattr(response, "_usage_recorded", True)
+                    except Exception:
+                        pass
                 except Exception as _track_err:
                     print(f"[TOKEN AUDIT] Automatic tracking error: {_track_err}", flush=True)
-            except Exception:
-                pass
+            except Exception as _resp_parse_err:
+                print(f"[TOKEN AUDIT] Response usage extraction error: {_resp_parse_err}", flush=True)
 
         print(
             f"[PERF] [OPENAI_HTTP_REQUEST] model={model} status_code={status_code} duration={t_http_duration:.4f}s attempts=1 retries=0 retry_wait_seconds=0.0",
