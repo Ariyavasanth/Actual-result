@@ -2380,13 +2380,23 @@ def scan_paper_structure(request):
                 except Exception as img_err:
                     print(f"[scan_paper_structure] Page {p_idx + 1} render warning: {img_err}")
         else:
-            from PIL import Image
-            import io
-            source_pil_img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
-            buf = io.BytesIO()
-            source_pil_img.save(buf, format="JPEG", quality=85)
-            b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-            image_data_uris.append(f"data:image/jpeg;base64,{b64}")
+            try:
+                from PIL import Image, ImageOps
+                source_pil_img = ImageOps.exif_transpose(
+                    Image.open(io.BytesIO(file_bytes))
+                ).convert("RGB")
+                buf = io.BytesIO()
+                source_pil_img.save(buf, format="JPEG", quality=85)
+                b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+                image_data_uris.append(f"data:image/jpeg;base64,{b64}")
+            except ImportError:
+                mime = (
+                    file_obj.content_type
+                    if (file_obj.content_type or "").startswith("image/")
+                    else ("image/png" if filename.endswith(".png") else "image/jpeg")
+                )
+                b64 = base64.b64encode(file_bytes).decode("utf-8")
+                image_data_uris.append(f"data:{mime};base64,{b64}")
 
         if not image_data_uris:
             return {

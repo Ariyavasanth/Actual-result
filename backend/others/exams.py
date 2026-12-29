@@ -1011,7 +1011,14 @@ def _resolve_fixed_question_ids(
     return unique_ids
 
 
+_exam_columns_ensured = False
+_rc_regions_column_ensured = False
+
+
 def ensure_exam_columns(session):
+    global _exam_columns_ensured
+    if _exam_columns_ensured:
+        return
     try:
         from sqlalchemy import text
 
@@ -1160,6 +1167,7 @@ def ensure_exam_columns(session):
                 f"Error ensuring paper assignment table: {assignment_schema_err}",
                 flush=True,
             )
+        _exam_columns_ensured = True
     except Exception as e:
         session.rollback()
 
@@ -1269,7 +1277,13 @@ def _sync_question_answer_options(session, qid, q_item, created_by=None):
         answer_str = str(q_item.get("answer") or "").strip()
         raw_options = q_item.get("options") or []
 
-        if "marking_scheme" in q_item or "sub_questions" in q_item:
+        raw_marks = q_item.get("marks")
+        has_marks = (
+            raw_marks is not None
+            and not isinstance(raw_marks, bool)
+            and str(raw_marks).strip() != ""
+        )
+        if has_marks or "marking_scheme" in q_item or "sub_questions" in q_item:
             q_row = (
                 session.query(Question)
                 .filter(
@@ -1281,6 +1295,13 @@ def _sync_question_answer_options(session, qid, q_item, created_by=None):
                 .first()
             )
             if q_row is not None:
+                if has_marks:
+                    try:
+                        parsed_marks = int(round(float(raw_marks)))
+                        if parsed_marks >= 0:
+                            q_row.marks = parsed_marks
+                    except (TypeError, ValueError):
+                        pass
                 if "marking_scheme" in q_item:
                     q_row.marking_scheme = _serialize_marking_scheme(q_item.get("marking_scheme"))
                 if "sub_questions" in q_item:
@@ -4797,6 +4818,530 @@ def submit_exam_answers(data, authenticated_user_id=None):
         return json_data, 500
 
 
+def _build_student_evaluation_details_payload(session, exam, exam_id, user_id, attempt, student=None):
+    """Builds the evaluation details payload for a student's paper attempt using an active DB session."""
+    global _rc_regions_column_ensured
+    if not student and user_id:
+        student = session.query(User).filter(User.user_id == user_id).first()
+
+    # Fetch Answer Sheet Pages (strictly unique by page_number)
+    pages_data = []
+    att_id_str = str(attempt.attempt_id) if (attempt and attempt.attempt_id) else None
+    if attempt and att_id_str:
+        pages = (
+            session.query(AnswerSheetPage)
+            .filter(func.cast(AnswerSheetPage.attempt_id, String) == att_id_str)
+            .order_by(
+                AnswerSheetPage.page_number.asc(),
+                AnswerSheetPage.created_date.desc(),
+            )
+            .all()
+        )
+        seen_page_nums = set()
+        for p in pages:
+            if p.page_number not in seen_page_nums:
+                seen_page_nums.add(p.page_number)
+                img_path = p.image_path or ""
+                if img_path.startswith("http"):
+                    img_url = img_path
+                elif gcs_storage.is_gcs_active():
+                    img_url = gcs_storage.generate_signed_url(img_path)
+                else:
+                    img_url = f"/edu/api/uploads/answer_sheets/{img_path}"
+                pages_data.append(
+                    {
+                        "page_id": str(p.page_id),
+                        "page_number": p.page_number,
+                        "image_url": img_url,
+                    }
+                )
+        pages_data.sort(key=lambda x: x["page_number"])
+
+    # Check if original PDF exists in GCS for direct client-side canvas rendering
+    # Only check GCS if submission has a PDF file; skip remote blob.exists network latency for JPG/PNG sheets
+    pdf_signed_url = None
+    has_pdf_pages = any((p.image_path or "").lower().endswith(".pdf") for p in pages) if (attempt and att_id_str and 'pages' in locals()) else False
+    if has_pdf_pages and gcs_storage.is_gcs_active() and user_id:
+        try:
+            candidate_ids = []
+            for cid in (exam_id, getattr(exam, "exam_id", None), getattr(attempt, "schedule_id", None) if attempt else None):
+                if cid and str(cid) not in candidate_ids:
+                    candidate_ids.append(str(cid))
+            for cid in candidate_ids:
+                pdf_object_path = f"student_answers/test_evaluation/{user_id}/test_id_{cid}/answersheet.pdf"
+                blob = gcs_storage.bucket.blob(pdf_object_path)
+                if blob.exists():
+                    pdf_signed_url = gcs_storage.generate_signed_url(
+                        pdf_object_path,
+                        expiration_minutes=60,
+                    )
+                    break
+        except Exception:
+            pdf_signed_url = None
+
+    # Fetch Questions & Answer Keys in exact sequential section/question order
+    target_exam_ids = list({str(exam_id), str(exam.exam_id)}) if exam else [str(exam_id)]
+    sec_rows = (
+        session.query(ExamSection)
+        .filter(ExamSection.exam_id.in_(target_exam_ids))
+        .order_by(ExamSection.order_number.asc(), ExamSection.created_date.asc())
+        .all()
+    )
+
+    eqm_rows = []
+    seen_q_ids = set()
+
+    if sec_rows:
+        for sec in sec_rows:
+            sec_id_str = str(sec.section_id)
+            sec_eqms = (
+                session.query(ExamQuestionMapping, Question)
+                .join(
+                    Question,
+                    Question.question_id == ExamQuestionMapping.question_id,
+                )
+                .filter(
+                    ExamQuestionMapping.exam_id.in_(target_exam_ids),
+                    or_(
+                        ExamQuestionMapping.section_id == sec_id_str,
+                        ExamQuestionMapping.section_id == sec.section_id,
+                        func.cast(ExamQuestionMapping.section_id, String)
+                        == sec_id_str,
+                    ),
+                )
+                .order_by(ExamQuestionMapping.order_number.asc())
+                .all()
+            )
+            for eqm, q in sec_eqms:
+                if str(q.question_id) not in seen_q_ids:
+                    seen_q_ids.add(str(q.question_id))
+                    eqm_rows.append((eqm, q, sec.name))
+
+    # Catch any remaining questions not mapped to a specific section
+    rem_eqms = (
+        session.query(ExamQuestionMapping, Question)
+        .join(Question, Question.question_id == ExamQuestionMapping.question_id)
+        .filter(ExamQuestionMapping.exam_id.in_(target_exam_ids))
+        .order_by(ExamQuestionMapping.order_number.asc())
+        .all()
+    )
+    for eqm, q in rem_eqms:
+        if str(q.question_id) not in seen_q_ids:
+            seen_q_ids.add(str(q.question_id))
+            eqm_rows.append((eqm, q, None))
+
+    questions_data = []
+    total_exam_marks = float(exam.total_marks or 0)
+    calculated_total_possible = 0.0
+
+    # --- Batch-fetch all related question data in bulk to eliminate N+1 roundtrips ---
+    all_q_ids = [q.question_id for _, q, _ in eqm_rows]
+
+    # 1. Bulk Options
+    all_options = (
+        session.query(Option).filter(Option.question_id.in_(all_q_ids)).all()
+        if all_q_ids
+        else []
+    )
+    options_by_qid = {}
+    for opt in all_options:
+        options_by_qid.setdefault(str(opt.question_id), []).append(opt)
+    for qid_key, opt_list in options_by_qid.items():
+        options_by_qid[qid_key] = _sort_options_deterministically(opt_list)
+
+    # 2. Bulk Answers & Collect user IDs
+    answers_by_qid = {}
+    all_ans_ids = []
+    user_ids_to_fetch = set()
+    if attempt and att_id_str:
+        all_answers = (
+            session.query(Answer)
+            .filter(func.cast(Answer.attempt_id, String) == att_id_str)
+            .all()
+        )
+        for a in all_answers:
+            answers_by_qid[str(a.question_id)] = a
+            all_ans_ids.append(a.answer_id)
+            if a.created_by and str(a.created_by).lower() not in ("system", "ai", "auto"):
+                user_ids_to_fetch.add(str(a.created_by))
+
+    # 3. Bulk Review Comments
+    rc_by_qid = {}
+    if attempt and att_id_str:
+        if not _rc_regions_column_ensured:
+            try:
+                session.execute(text("IF COL_LENGTH('ExamReviewComments', 'regions') IS NULL ALTER TABLE ExamReviewComments ADD regions NVARCHAR(MAX) NULL"))
+                session.commit()
+                _rc_regions_column_ensured = True
+            except Exception:
+                session.rollback()
+                try:
+                    session.execute(text("ALTER TABLE ExamReviewComments ADD COLUMN regions TEXT"))
+                    session.commit()
+                    _rc_regions_column_ensured = True
+                except Exception:
+                    session.rollback()
+        all_rc = (
+            session.query(ExamReviewComments)
+            .filter(
+                func.cast(ExamReviewComments.attempt_id, String) == att_id_str,
+                or_(
+                    ExamReviewComments.is_deleted == 0,
+                    ExamReviewComments.is_deleted.is_(None),
+                ),
+            )
+            .order_by(ExamReviewComments.created_date.asc())
+            .all()
+        )
+        for rc in all_rc:
+            rc_by_qid.setdefault(str(rc.question_id), []).append(rc)
+
+    # 4. Bulk Marks History
+    mh_by_ans_id = {}
+    if all_ans_ids:
+        all_mh = (
+            session.query(MarksHistory)
+            .filter(MarksHistory.answer_id.in_(all_ans_ids))
+            .order_by(MarksHistory.updated_date.desc())
+            .all()
+        )
+        for mh in all_mh:
+            mh_by_ans_id.setdefault(str(mh.answer_id), []).append(mh)
+            if mh.updated_by and str(mh.updated_by).lower() not in ("system", "ai", "auto"):
+                user_ids_to_fetch.add(str(mh.updated_by))
+
+    # 5. Bulk Users (evaluators / updaters)
+    users_by_id = {}
+    if user_ids_to_fetch:
+        all_users = (
+            session.query(User)
+            .filter(User.user_id.in_(list(user_ids_to_fetch)))
+            .all()
+        )
+        for u in all_users:
+            users_by_id[str(u.user_id)] = u.full_name or u.user_name
+
+    # 6. Bulk Media
+    media_by_qid = {}
+    if all_q_ids:
+        all_media = (
+            session.query(QuestionMedia)
+            .filter(
+                QuestionMedia.question_id.in_(all_q_ids),
+                QuestionMedia.active_status == 1,
+            )
+            .order_by(QuestionMedia.order_number.asc())
+            .all()
+        )
+        for m in all_media:
+            media_by_qid.setdefault(str(m.question_id), []).append(m)
+
+    for idx, (eqm, q, sec_name) in enumerate(eqm_rows):
+        q_marks = float(q.marks or 1.0)
+        calculated_total_possible += q_marks
+
+        options = options_by_qid.get(str(q.question_id), [])
+        correct_opts = [
+            opt for opt in options if str(opt.is_correct).lower() in ("1", "true")
+        ]
+        model_answer = ""
+        if correct_opts:
+            model_answer = correct_opts[0].option_text or ""
+        elif options:
+            model_answer = options[0].option_text or ""
+
+        ans = answers_by_qid.get(str(q.question_id))
+
+        marks_awarded = float(ans.marks_awarded or 0.0) if ans else 0.0
+        ai_marks = float(ans.ai_marks) if (ans and ans.ai_marks is not None) else None
+        ai_confidence = ans.ai_confidence if (ans and ans.ai_confidence is not None) else None
+        feedback = ans.feedback if ans else ""
+        manual_marks = float(ans.manual_marks) if (ans and ans.manual_marks is not None) else None
+        manual_review_required = bool(ans.manual_review_required) if ans else False
+
+        review_comments = []
+        rc_rows = rc_by_qid.get(str(q.question_id), [])
+        for rc in rc_rows:
+            rc_topic = getattr(rc, "topic", "") or ""
+            rc_issue = getattr(rc, "issue", "") or ""
+            rc_label = getattr(rc, "label", "") or ""
+            rc_statement = getattr(rc, "statement", "") or ""
+
+            if not rc_topic and not rc_statement and rc.comment_text:
+                raw_txt = rc.comment_text
+                lbl_pattern = r"\b(Needed|Correct|Complete)\s*:\s*"
+                parts = re.split(lbl_pattern, raw_txt, flags=re.IGNORECASE)
+                if len(parts) >= 3:
+                    left_side = parts[0].strip()
+                    rc_label = parts[1].capitalize()
+                    rc_statement = parts[2].strip()
+                    if ":" in left_side:
+                        sub = left_side.split(":", 1)
+                        rc_topic = sub[0].strip("() \t\n\r")
+                        rc_issue = sub[1].strip()
+                    else:
+                        rc_issue = left_side
+                elif ":" in raw_txt:
+                    sub = raw_txt.split(":", 1)
+                    rc_topic = sub[0].strip("() \t\n\r")
+                    rc_issue = sub[1].strip()
+
+            rc_regions = []
+            raw_reg = getattr(rc, "regions", None)
+            if raw_reg:
+                try:
+                    parsed_reg = json.loads(raw_reg) if isinstance(raw_reg, str) else raw_reg
+                    if isinstance(parsed_reg, list):
+                        rc_regions = parsed_reg
+                except Exception:
+                    rc_regions = []
+
+            review_comments.append(
+                {
+                    "comment_id": str(rc.comment_id),
+                    "comment_text": rc.comment_text,
+                    "topic": rc_topic,
+                    "issue": rc_issue or rc.comment_text,
+                    "label": rc_label or ("Correct" if (rc.category or "").lower() == "incorrect" else ("Needed" if (rc.category or "").lower() == "missing" else "Complete")),
+                    "statement": rc_statement,
+                    "category": rc.category or "missing",
+                    "action": rc.action,
+                    "regions": rc_regions,
+                    "updated_by": rc.updated_by or rc.created_by,
+                    "updated_date": (
+                        rc.updated_date.isoformat()
+                        if rc.updated_date
+                        else (rc.created_date.isoformat() if rc.created_date else None)
+                    ),
+                    "edit_reason": rc.edit_reason,
+                }
+            )
+
+        marks_history = []
+        current_updater_name = "SYSTEM"
+        current_updated_date = None
+        current_edit_reason = None
+
+        if ans:
+            if ans.created_by:
+                c_by_str = str(ans.created_by)
+                if c_by_str in users_by_id:
+                    current_updater_name = users_by_id[c_by_str]
+                elif c_by_str.lower() in ("system", "ai", "auto"):
+                    current_updater_name = "SYSTEM"
+                else:
+                    current_updater_name = "SYSTEM"
+
+            current_updated_date = ans.created_date.isoformat() if ans.created_date else None
+            current_edit_reason = getattr(ans, "edit_reason", None)
+
+            mh_rows = mh_by_ans_id.get(str(ans.answer_id), []) or mh_by_ans_id.get(ans.answer_id, [])
+            for mh in mh_rows:
+                updater_name = (
+                    users_by_id.get(str(mh.updated_by)) if mh.updated_by else None
+                ) or (str(mh.updated_by) if mh.updated_by else "SYSTEM")
+                marks_history.append(
+                    {
+                        "history_id": str(mh.history_id),
+                        "marks_awarded": float(mh.marks_awarded or 0.0),
+                        "source": mh.source or "manual",
+                        "edit_reason": mh.edit_reason or "Marks updated",
+                        "updated_by": updater_name,
+                        "updated_date": mh.updated_date.isoformat() if mh.updated_date else None,
+                    }
+                )
+
+        detected_pages = []
+        answer_regions = []
+        student_written_text = ""
+        page_continuation_mismatch = False
+        answer_not_detected = False
+        attention_reasons = []
+        attention_cleared = False
+        confidence_breakdown = None
+        if ans and ans.written_answer:
+            try:
+                if ans.written_answer.startswith("{") and "detected_pages" in ans.written_answer:
+                    meta = json.loads(ans.written_answer)
+                    detected_pages = meta.get("detected_pages", [])
+                    raw_regions = meta.get("answer_regions")
+                    if isinstance(raw_regions, list):
+                        answer_regions = raw_regions
+                    student_written_text = meta.get("student_answer", "")
+                    page_continuation_mismatch = bool(meta.get("page_continuation_mismatch", False))
+                    answer_not_detected = bool(meta.get("answer_not_detected", False))
+                    attention_reasons = meta.get("attention_reasons") or []
+                    attention_cleared = bool(meta.get("attention_cleared", False))
+                    raw_cb = meta.get("confidence_breakdown")
+                    if isinstance(raw_cb, dict):
+                        confidence_breakdown = raw_cb
+                else:
+                    student_written_text = ans.written_answer
+            except Exception:
+                student_written_text = ans.written_answer or ""
+        student_display_text = student_written_text
+
+        q_media = media_by_qid.get(str(q.question_id), [])
+        media_list = []
+        for m in q_media:
+            resolved_m_url = gcs_storage.resolve_media_url(m.file_url, m.gcs_path)
+            media_list.append(
+                {
+                    "media_id": str(m.media_id),
+                    "media_type": m.media_type,
+                    "file_url": resolved_m_url,
+                    "url": resolved_m_url,
+                    "gcs_path": m.gcs_path,
+                    "caption": m.caption,
+                    "play_limit": getattr(m, "play_limit", 0) or 0,
+                    "original_filename": getattr(m, "original_filename", "") or "",
+                }
+            )
+        q_options_list = [
+            {
+                "id": str(opt.options_id) if opt.options_id else None,
+                "text": opt.option_text,
+                "image_url": opt.image_url,
+                "url": opt.image_url,
+                "is_correct": opt.is_correct,
+            }
+            for opt in options
+        ]
+
+        is_objective_q = str(q.question_type or "").lower() not in ("descriptive", "paragraph")
+        sel_opt_id = str(ans.selected_option_id) if (ans and ans.selected_option_id) else None
+        if is_objective_q:
+            model_answer = ""
+            review_comments = []
+
+        questions_data.append(
+            {
+                "question_id": str(q.question_id),
+                "answer_id": str(ans.answer_id) if ans else None,
+                "question_number": idx + 1,
+                "section_name": sec_name or "General",
+                "section_id": str(eqm.section_id) if eqm.section_id else None,
+                "question_text": q.question_text,
+                "question_type": q.question_type,
+                "max_marks": q_marks,
+                "media": media_list,
+                "options": q_options_list,
+                "model_answer": model_answer,
+                "student_answer": student_display_text,
+                "selected_option_id": sel_opt_id.lower() if sel_opt_id else None,
+                "ai_marks": ai_marks,
+                "marks_awarded": marks_awarded,
+                "ai_confidence": ai_confidence,
+                "confidence_breakdown": confidence_breakdown,
+                "feedback": feedback,
+                "manual_marks": manual_marks,
+                "manual_review_required": manual_review_required,
+                "detected_on_page": detected_pages,
+                "answer_regions": answer_regions,
+                "page_continuation_mismatch": page_continuation_mismatch,
+                "answer_not_detected": answer_not_detected,
+                "attention_reasons": attention_reasons,
+                "attention_cleared": attention_cleared,
+                "review_comments": review_comments,
+                "updated_by": current_updater_name,
+                "updated_date": current_updated_date,
+                "edit_reason": current_edit_reason,
+                "marks_history": marks_history,
+            }
+        )
+
+    if total_exam_marks <= 0:
+        total_exam_marks = calculated_total_possible or 1.0
+
+    current_score = sum(q["marks_awarded"] for q in questions_data)
+    percentage = (
+        round((current_score / total_exam_marks * 100), 2)
+        if total_exam_marks > 0
+        else 0.0
+    )
+    attempt_status = attempt.status if attempt else "not_started"
+
+    from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
+    from db.models import PaperSchedule
+
+    conf_threshold = get_ai_confidence_threshold(session)
+    cat_thresholds = get_confidence_category_thresholds(session)
+
+    has_manual_review = any(
+        (q.get("marks_history") and len(q["marks_history"]) > 0)
+        or (q.get("edit_reason"))
+        or (q.get("manual_marks") is not None and q.get("manual_marks") != q.get("ai_marks"))
+        for q in questions_data
+    )
+    has_need_to_check = any(
+        not q.get("attention_cleared")
+        and (
+            q.get("manual_review_required")
+            or _has_low_category_confidence(q.get("confidence_breakdown"), cat_thresholds)
+        )
+        for q in questions_data
+    )
+    has_evaluated_content = bool(
+        attempt and (pages_data or any(q.get("marks_awarded", 0) > 0 or q.get("ai_marks") is not None for q in questions_data))
+    )
+    if not has_evaluated_content:
+        display_status = "Not Evaluated"
+    elif has_manual_review:
+        display_status = "Manual Reviewed"
+    elif has_need_to_check:
+        display_status = "Need to Check"
+    else:
+        display_status = "AI Evaluated"
+
+    ps_rec = None
+    if exam_id:
+        ps_rec = session.query(PaperSchedule).filter(PaperSchedule.schedule_id == str(exam_id)).first()
+    effective_pass_mark = (
+        ps_rec.pass_mark if (ps_rec and ps_rec.pass_mark is not None)
+        else (exam.pass_mark if (exam and exam.pass_mark is not None) else 35)
+    )
+    is_passed = bool(percentage >= effective_pass_mark) if has_evaluated_content else None
+    result_label = ("Pass" if is_passed else "Fail") if has_evaluated_content else None
+
+    return {
+        "status": True,
+        "ai_confidence_threshold": conf_threshold,
+        "confidence_category_thresholds": cat_thresholds,
+        "exam_id": str(exam.exam_id),
+        "exam_title": (ps_rec.title if (ps_rec and ps_rec.title) else exam.title),
+        "subject_name": exam.subject_name or "",
+        "user_id": str(student.user_id) if student else (user_id or ""),
+        "student_name": (
+            student.full_name or student.user_name if student else "Student"
+        ),
+        "roll_no": (
+            getattr(student, "roll_no", None) or getattr(student, "user_name", "")
+            if student
+            else ""
+        ),
+        "attempt_id": str(attempt.attempt_id) if attempt else None,
+        "status_code_name": attempt_status,
+        "pages": pages_data,
+        "pdf_url": pdf_signed_url,
+        "questions": questions_data,
+        "summary": {
+            "total_marks": total_exam_marks,
+            "marks_awarded": current_score,
+            "percentage": percentage,
+            "pass_mark": effective_pass_mark,
+            "is_passed": is_passed,
+            "result": result_label,
+            "total_questions": len(questions_data),
+            "evaluated_questions": sum(
+                1
+                for q in questions_data
+                if q["marks_awarded"] > 0 or q["ai_marks"] is not None
+            ),
+            "status": display_status,
+        },
+    }
+
+
 def get_student_evaluation_details(request, current_user=None):
     """
     Returns full evaluation details for a student on a published paper exam.
@@ -4967,564 +5512,14 @@ def get_student_evaluation_details(request, current_user=None):
             else None
         )
 
-        # Fetch Answer Sheet Pages (strictly unique by page_number)
-        pages_data = []
-        att_id_str = str(attempt.attempt_id) if (attempt and attempt.attempt_id) else None
-        if attempt and att_id_str:
-            pages = (
-                session.query(AnswerSheetPage)
-                .filter(func.cast(AnswerSheetPage.attempt_id, String) == att_id_str)
-                .order_by(
-                    AnswerSheetPage.page_number.asc(),
-                    AnswerSheetPage.created_date.desc(),
-                )
-                .all()
-            )
-            seen_page_nums = set()
-            for p in pages:
-                if p.page_number not in seen_page_nums:
-                    seen_page_nums.add(p.page_number)
-                    img_path = p.image_path or ""
-                    if img_path.startswith("http"):
-                        img_url = img_path
-                    elif gcs_storage.is_gcs_active():
-                        img_url = gcs_storage.generate_signed_url(img_path)
-                    else:
-                        img_url = f"/edu/api/uploads/answer_sheets/{img_path}"
-                    pages_data.append(
-                        {
-                            "page_id": str(p.page_id),
-                            "page_number": p.page_number,
-                            "image_url": img_url,
-                        }
-                    )
-            pages_data.sort(key=lambda x: x["page_number"])
-
-        # Check if original PDF exists in GCS for direct client-side canvas rendering
-        # Only check GCS if submission has a PDF file; skip remote blob.exists network latency for JPG/PNG sheets
-        pdf_signed_url = None
-        has_pdf_pages = any((p.image_path or "").lower().endswith(".pdf") for p in pages) if (attempt and att_id_str and 'pages' in locals()) else False
-        if has_pdf_pages and gcs_storage.is_gcs_active() and user_id:
-            try:
-                candidate_ids = []
-                for cid in (exam_id, getattr(exam, "exam_id", None), getattr(attempt, "schedule_id", None) if attempt else None):
-                    if cid and str(cid) not in candidate_ids:
-                        candidate_ids.append(str(cid))
-                for cid in candidate_ids:
-                    pdf_object_path = f"student_answers/test_evaluation/{user_id}/test_id_{cid}/answersheet.pdf"
-                    blob = gcs_storage.bucket.blob(pdf_object_path)
-                    if blob.exists():
-                        pdf_signed_url = gcs_storage.generate_signed_url(
-                            pdf_object_path,
-                            expiration_minutes=60,
-                        )
-                        break
-            except Exception:
-                pdf_signed_url = None
-
-        # Fetch Questions & Answer Keys in exact sequential section/question order
-        target_exam_ids = list({str(exam_id), str(exam.exam_id)}) if exam else [str(exam_id)]
-        sec_rows = (
-            session.query(ExamSection)
-            .filter(ExamSection.exam_id.in_(target_exam_ids))
-            .order_by(ExamSection.order_number.asc(), ExamSection.created_date.asc())
-            .all()
+        payload = _build_student_evaluation_details_payload(
+            session=session,
+            exam=exam,
+            exam_id=exam_id,
+            user_id=user_id,
+            attempt=attempt,
+            student=student,
         )
-
-        eqm_rows = []
-        seen_q_ids = set()
-
-        if sec_rows:
-            for sec in sec_rows:
-                sec_id_str = str(sec.section_id)
-                sec_eqms = (
-                    session.query(ExamQuestionMapping, Question)
-                    .join(
-                        Question,
-                        Question.question_id == ExamQuestionMapping.question_id,
-                    )
-                    .filter(
-                        ExamQuestionMapping.exam_id.in_(target_exam_ids),
-                        or_(
-                            ExamQuestionMapping.section_id == sec_id_str,
-                            ExamQuestionMapping.section_id == sec.section_id,
-                            func.cast(ExamQuestionMapping.section_id, String)
-                            == sec_id_str,
-                        ),
-                    )
-                    .order_by(ExamQuestionMapping.order_number.asc())
-                    .all()
-                )
-                for eqm, q in sec_eqms:
-                    if str(q.question_id) not in seen_q_ids:
-                        seen_q_ids.add(str(q.question_id))
-                        eqm_rows.append((eqm, q, sec.name))
-
-        # Catch any remaining questions not mapped to a specific section
-        rem_eqms = (
-            session.query(ExamQuestionMapping, Question)
-            .join(Question, Question.question_id == ExamQuestionMapping.question_id)
-            .filter(ExamQuestionMapping.exam_id.in_(target_exam_ids))
-            .order_by(ExamQuestionMapping.order_number.asc())
-            .all()
-        )
-        for eqm, q in rem_eqms:
-            if str(q.question_id) not in seen_q_ids:
-                seen_q_ids.add(str(q.question_id))
-                eqm_rows.append((eqm, q, None))
-
-        questions_data = []
-        total_exam_marks = float(exam.total_marks or 0)
-        calculated_total_possible = 0.0
-        needs_evaluation_commit = False
-
-        # --- Batch-fetch all related question data in bulk to eliminate N+1 roundtrips ---
-        all_q_ids = [q.question_id for _, q, _ in eqm_rows]
-
-        # 1. Bulk Options
-        all_options = (
-            session.query(Option).filter(Option.question_id.in_(all_q_ids)).all()
-            if all_q_ids
-            else []
-        )
-        options_by_qid = {}
-        for opt in all_options:
-            options_by_qid.setdefault(str(opt.question_id), []).append(opt)
-        for qid_key, opt_list in options_by_qid.items():
-            options_by_qid[qid_key] = _sort_options_deterministically(opt_list)
-
-        # 2. Bulk Answers & Collect user IDs
-        answers_by_qid = {}
-        all_ans_ids = []
-        user_ids_to_fetch = set()
-        if attempt and att_id_str:
-            all_answers = (
-                session.query(Answer)
-                .filter(func.cast(Answer.attempt_id, String) == att_id_str)
-                .all()
-            )
-            for a in all_answers:
-                answers_by_qid[str(a.question_id)] = a
-                all_ans_ids.append(a.answer_id)
-                if a.created_by and str(a.created_by).lower() not in ("system", "ai", "auto"):
-                    user_ids_to_fetch.add(str(a.created_by))
-
-        # 3. Bulk Review Comments
-        rc_by_qid = {}
-        if attempt and att_id_str:
-            try:
-                session.execute(text("IF COL_LENGTH('ExamReviewComments', 'regions') IS NULL ALTER TABLE ExamReviewComments ADD regions NVARCHAR(MAX) NULL"))
-                session.commit()
-            except Exception:
-                session.rollback()
-                try:
-                    session.execute(text("ALTER TABLE ExamReviewComments ADD COLUMN regions TEXT"))
-                    session.commit()
-                except Exception:
-                    session.rollback()
-            all_rc = (
-                session.query(ExamReviewComments)
-                .filter(
-                    func.cast(ExamReviewComments.attempt_id, String) == att_id_str,
-                    or_(
-                        ExamReviewComments.is_deleted == 0,
-                        ExamReviewComments.is_deleted.is_(None),
-                    ),
-                )
-                .order_by(ExamReviewComments.created_date.asc())
-                .all()
-            )
-            for rc in all_rc:
-                rc_by_qid.setdefault(str(rc.question_id), []).append(rc)
-
-        # 4. Bulk Marks History
-        mh_by_ans_id = {}
-        if all_ans_ids:
-            all_mh = (
-                session.query(MarksHistory)
-                .filter(MarksHistory.answer_id.in_(all_ans_ids))
-                .order_by(MarksHistory.updated_date.desc())
-                .all()
-            )
-            for mh in all_mh:
-                mh_by_ans_id.setdefault(str(mh.answer_id), []).append(mh)
-                if mh.updated_by and str(mh.updated_by).lower() not in ("system", "ai", "auto"):
-                    user_ids_to_fetch.add(str(mh.updated_by))
-
-        # 5. Bulk Users (evaluators / updaters)
-        users_by_id = {}
-        if user_ids_to_fetch:
-            all_users = (
-                session.query(User)
-                .filter(User.user_id.in_(list(user_ids_to_fetch)))
-                .all()
-            )
-            for u in all_users:
-                users_by_id[str(u.user_id)] = u.full_name or u.user_name
-
-        # 6. Bulk Media
-        media_by_qid = {}
-        if all_q_ids:
-            all_media = (
-                session.query(QuestionMedia)
-                .filter(
-                    QuestionMedia.question_id.in_(all_q_ids),
-                    QuestionMedia.active_status == 1,
-                )
-                .order_by(QuestionMedia.order_number.asc())
-                .all()
-            )
-            for m in all_media:
-                media_by_qid.setdefault(str(m.question_id), []).append(m)
-
-        is_math_exam = _is_math_subject(getattr(exam, "subject_name", None), getattr(exam, "title", None))
-
-        for idx, (eqm, q, sec_name) in enumerate(eqm_rows):
-            q_marks = float(q.marks or 1.0)
-            calculated_total_possible += q_marks
-
-            # Resolve Model Answer from Options (instant dictionary lookup)
-            options = options_by_qid.get(str(q.question_id), [])
-            correct_opts = [
-                opt for opt in options if str(opt.is_correct).lower() in ("1", "true")
-            ]
-            model_answer = ""
-            if correct_opts:
-                model_answer = correct_opts[0].option_text or ""
-            elif options:
-                model_answer = options[0].option_text or ""
-
-            # Resolve Existing Answer Record (instant dictionary lookup)
-            ans = answers_by_qid.get(str(q.question_id))
-
-            marks_awarded = float(ans.marks_awarded or 0.0) if ans else 0.0
-            ai_marks = (
-                float(ans.ai_marks) if (ans and ans.ai_marks is not None) else None
-            )
-            ai_confidence = (
-                ans.ai_confidence if (ans and ans.ai_confidence is not None) else None
-            )
-            feedback = ans.feedback if ans else ""
-            manual_marks = (
-                float(ans.manual_marks)
-                if (ans and ans.manual_marks is not None)
-                else None
-            )
-            manual_review_required = bool(ans.manual_review_required) if ans else False
-
-            # Resolve Review Comments (instant dictionary lookup)
-            review_comments = []
-            rc_rows = rc_by_qid.get(str(q.question_id), [])
-            for rc in rc_rows:
-                rc_topic = getattr(rc, "topic", "") or ""
-                rc_issue = getattr(rc, "issue", "") or ""
-                rc_label = getattr(rc, "label", "") or ""
-                rc_statement = getattr(rc, "statement", "") or ""
-
-                # Fallback extraction if topic/statement were not stored separately in older records
-                if not rc_topic and not rc_statement and rc.comment_text:
-                    raw_txt = rc.comment_text
-                    lbl_pattern = r"\b(Needed|Correct|Complete)\s*:\s*"
-                    parts = re.split(lbl_pattern, raw_txt, flags=re.IGNORECASE)
-                    if len(parts) >= 3:
-                        left_side = parts[0].strip()
-                        rc_label = parts[1].capitalize()
-                        rc_statement = parts[2].strip()
-                        if ":" in left_side:
-                            sub = left_side.split(":", 1)
-                            rc_topic = sub[0].strip("() \t\n\r")
-                            rc_issue = sub[1].strip()
-                        else:
-                            rc_issue = left_side
-                    elif ":" in raw_txt:
-                        sub = raw_txt.split(":", 1)
-                        rc_topic = sub[0].strip("() \t\n\r")
-                        rc_issue = sub[1].strip()
-
-                rc_regions = []
-                raw_reg = getattr(rc, "regions", None)
-                if raw_reg:
-                    try:
-                        parsed_reg = json.loads(raw_reg) if isinstance(raw_reg, str) else raw_reg
-                        if isinstance(parsed_reg, list):
-                            rc_regions = parsed_reg
-                    except Exception:
-                        rc_regions = []
-
-                review_comments.append(
-                    {
-                        "comment_id": str(rc.comment_id),
-                        "comment_text": rc.comment_text,
-                        "topic": rc_topic,
-                        "issue": rc_issue or rc.comment_text,
-                        "label": rc_label or ("Correct" if (rc.category or "").lower() == "incorrect" else ("Needed" if (rc.category or "").lower() == "missing" else "Complete")),
-                        "statement": rc_statement,
-                        "category": rc.category or "missing",
-                        "action": rc.action,
-                        "regions": rc_regions,
-                        "updated_by": rc.updated_by or rc.created_by,
-                        "updated_date": (
-                            rc.updated_date.isoformat()
-                            if rc.updated_date
-                            else (
-                                rc.created_date.isoformat()
-                                if rc.created_date
-                                else None
-                            )
-                        ),
-                        "edit_reason": rc.edit_reason,
-                    }
-                )
-
-            # Resolve Marks History & Current Evaluator Info (instant dictionary lookups)
-            marks_history = []
-            current_updater_name = "SYSTEM"
-            current_updated_date = None
-            current_edit_reason = None
-
-            if ans:
-                ans_id_str = str(ans.answer_id) if ans.answer_id else None
-                if ans.created_by:
-                    c_by_str = str(ans.created_by)
-                    if c_by_str in users_by_id:
-                        current_updater_name = users_by_id[c_by_str]
-                    elif c_by_str.lower() in ("system", "ai", "auto"):
-                        current_updater_name = "SYSTEM"
-                    else:
-                        current_updater_name = "SYSTEM"
-
-                current_updated_date = (
-                    ans.created_date.isoformat() if ans.created_date else None
-                )
-                current_edit_reason = getattr(ans, "edit_reason", None)
-
-                mh_rows = mh_by_ans_id.get(str(ans.answer_id), []) or mh_by_ans_id.get(ans.answer_id, [])
-                for mh in mh_rows:
-                    updater_name = (
-                        users_by_id.get(str(mh.updated_by))
-                        if mh.updated_by
-                        else None
-                    ) or (str(mh.updated_by) if mh.updated_by else "SYSTEM")
-                    marks_history.append(
-                        {
-                            "history_id": str(mh.history_id),
-                            "marks_awarded": float(mh.marks_awarded or 0.0),
-                            "source": mh.source or "manual",
-                            "edit_reason": mh.edit_reason or "Marks updated",
-                            "updated_by": updater_name,
-                            "updated_date": (
-                                mh.updated_date.isoformat() if mh.updated_date else None
-                            ),
-                        }
-                    )
-
-            # Extract real detected pages from ans.written_answer metadata
-            detected_pages = []
-            answer_regions = []
-            student_written_text = ""
-            page_continuation_mismatch = False
-            answer_not_detected = False
-            attention_reasons = []
-            attention_cleared = False
-            confidence_breakdown = None
-            if ans and ans.written_answer:
-                try:
-                    if (
-                        ans.written_answer.startswith("{")
-                        and "detected_pages" in ans.written_answer
-                    ):
-                        meta = json.loads(ans.written_answer)
-                        detected_pages = meta.get("detected_pages", [])
-                        raw_regions = meta.get("answer_regions")
-                        if isinstance(raw_regions, list):
-                            answer_regions = raw_regions
-                        student_written_text = meta.get("student_answer", "")
-                        page_continuation_mismatch = bool(
-                            meta.get("page_continuation_mismatch", False)
-                        )
-                        answer_not_detected = bool(
-                            meta.get("answer_not_detected", False)
-                        )
-                        attention_reasons = meta.get("attention_reasons") or []
-                        attention_cleared = bool(meta.get("attention_cleared", False))
-                        raw_cb = meta.get("confidence_breakdown")
-                        if isinstance(raw_cb, dict):
-                            confidence_breakdown = raw_cb
-                    else:
-                        student_written_text = ans.written_answer
-                except Exception:
-                    student_written_text = ans.written_answer or ""
-            student_display_text = student_written_text
-
-            q_media = media_by_qid.get(str(q.question_id), [])
-            media_list = []
-            for m in q_media:
-                resolved_m_url = gcs_storage.resolve_media_url(m.file_url, m.gcs_path)
-                media_list.append(
-                    {
-                        "media_id": str(m.media_id),
-                        "media_type": m.media_type,
-                        "file_url": resolved_m_url,
-                        "url": resolved_m_url,
-                        "gcs_path": m.gcs_path,
-                        "caption": m.caption,
-                        "play_limit": getattr(m, "play_limit", 0) or 0,
-                        "original_filename": getattr(m, "original_filename", "") or "",
-                    }
-                )
-            q_options_list = [
-                {
-                    "id": str(opt.options_id) if opt.options_id else None,
-                    "text": opt.option_text,
-                    "image_url": opt.image_url,
-                    "url": opt.image_url,
-                    "is_correct": opt.is_correct,
-                }
-                for opt in options
-            ]
-
-            is_objective_q = str(q.question_type or "").lower() not in ("descriptive", "paragraph")
-            sel_opt_id = str(ans.selected_option_id) if (ans and ans.selected_option_id) else None
-            if is_objective_q:
-                model_answer = ""
-                review_comments = []
-
-            questions_data.append(
-                {
-                    "question_id": str(q.question_id),
-                    "answer_id": str(ans.answer_id) if ans else None,
-                    "question_number": idx + 1,
-                    "section_name": sec_name or "General",
-                    "section_id": str(eqm.section_id) if eqm.section_id else None,
-                    "question_text": q.question_text,
-                    "question_type": q.question_type,
-                    "max_marks": q_marks,
-                    "media": media_list,
-                    "options": q_options_list,
-                    "model_answer": model_answer,
-                    "student_answer": student_display_text,
-                    "selected_option_id": sel_opt_id.lower() if sel_opt_id else None,
-                    "ai_marks": ai_marks,
-                    "marks_awarded": marks_awarded,
-                    "ai_confidence": ai_confidence,
-                    "confidence_breakdown": confidence_breakdown,
-                    "feedback": feedback,
-                    "manual_marks": manual_marks,
-                    "manual_review_required": manual_review_required,
-                    "detected_on_page": detected_pages,
-                    "answer_regions": answer_regions,
-                    "page_continuation_mismatch": page_continuation_mismatch,
-                    "answer_not_detected": answer_not_detected,
-                    "attention_reasons": attention_reasons,
-                    "attention_cleared": attention_cleared,
-                    "review_comments": review_comments,
-                    "updated_by": current_updater_name,
-                    "updated_date": current_updated_date,
-                    "edit_reason": current_edit_reason,
-                    "marks_history": marks_history,
-                }
-            )
-
-        if total_exam_marks <= 0:
-            total_exam_marks = calculated_total_possible or 1.0
-
-        current_score = sum(q["marks_awarded"] for q in questions_data)
-        percentage = (
-            round((current_score / total_exam_marks * 100), 2)
-            if total_exam_marks > 0
-            else 0.0
-        )
-        attempt_status = attempt.status if attempt else "not_started"
-
-        from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
-
-        conf_threshold = get_ai_confidence_threshold(session)
-        cat_thresholds = get_confidence_category_thresholds(session)
-
-        has_manual_review = any(
-            (q.get("marks_history") and len(q["marks_history"]) > 0)
-            or (q.get("edit_reason"))
-            or (
-                q.get("manual_marks") is not None
-                and q.get("manual_marks") != q.get("ai_marks")
-            )
-            for q in questions_data
-        )
-        has_need_to_check = any(
-            not q.get("attention_cleared")
-            and (
-                q.get("manual_review_required")
-                or _has_low_category_confidence(q.get("confidence_breakdown"), cat_thresholds)
-            )
-            for q in questions_data
-        )
-        has_evaluated_content = bool(
-            attempt and (pages_data or any(q.get("marks_awarded", 0) > 0 or q.get("ai_marks") is not None for q in questions_data))
-        )
-        if not has_evaluated_content:
-            display_status = "Not Evaluated"
-        elif has_manual_review:
-            display_status = "Manual Reviewed"
-        elif has_need_to_check:
-            display_status = "Need to Check"
-        else:
-            display_status = "AI Evaluated"
-
-        # Determine effective pass percentage
-        from db.models import PaperSchedule
-        ps_rec = None
-        if exam_id:
-            ps_rec = session.query(PaperSchedule).filter(PaperSchedule.schedule_id == str(exam_id)).first()
-        effective_pass_mark = (
-            ps_rec.pass_mark if (ps_rec and ps_rec.pass_mark is not None)
-            else (exam.pass_mark if (exam and exam.pass_mark is not None) else 35)
-        )
-        is_passed = bool(percentage >= effective_pass_mark) if has_evaluated_content else None
-        result_label = ("Pass" if is_passed else "Fail") if has_evaluated_content else None
-
-        payload = {
-            "status": True,
-            "ai_confidence_threshold": conf_threshold,
-            "confidence_category_thresholds": cat_thresholds,
-            "exam_id": str(exam.exam_id),
-            "exam_title": (ps_rec.title if (ps_rec and ps_rec.title) else exam.title),
-            "subject_name": exam.subject_name or "",
-            "user_id": str(student.user_id) if student else (user_id or ""),
-            "student_name": (
-                student.full_name or student.user_name if student else "Student"
-            ),
-            "roll_no": (
-                getattr(student, "roll_no", None) or getattr(student, "user_name", "")
-                if student
-                else ""
-            ),
-            "attempt_id": str(attempt.attempt_id) if attempt else None,
-            "status_code_name": attempt_status,
-            "pages": pages_data,
-            "pdf_url": pdf_signed_url,
-            "questions": questions_data,
-            "summary": {
-                "total_marks": total_exam_marks,
-                "marks_awarded": current_score,
-                "percentage": percentage,
-                "pass_mark": effective_pass_mark,
-                "is_passed": is_passed,
-                "result": result_label,
-                "total_questions": len(questions_data),
-                "evaluated_questions": sum(
-                    1
-                    for q in questions_data
-                    if q["marks_awarded"] > 0 or q["ai_marks"] is not None
-                ),
-                "status": display_status,
-            },
-        }
-
-        if needs_evaluation_commit:
-            try:
-                session.commit()
-            except Exception as _c_err:
-                session.rollback()
 
         session.close()
         return payload, 200
@@ -7626,6 +7621,1173 @@ def subscribe_single_eval_events(job_id):
         with lock:
             if job_state and sub_q in job_state["subscribers"]:
                 job_state["subscribers"].remove(sub_q)
+
+
+def _build_paper_exam_rubric(session, target_exam_ids):
+    """Build ordered rubric sections, seen question IDs, and option-letter lookup for a paper exam."""
+    sec_rows = (
+        session.query(ExamSection)
+        .filter(ExamSection.exam_id.in_(target_exam_ids))
+        .order_by(ExamSection.order_number.asc(), ExamSection.created_date.asc())
+        .all()
+    )
+    rubric_sections = []
+    seen_qids_rubric = set()
+    opt_id_by_letter_by_qid = {}
+
+    def _build_q_entry(q):
+        seen_qids_rubric.add(str(q.question_id))
+        options = _sort_options_deterministically(
+            session.query(Option).filter(Option.question_id == q.question_id).all()
+        )
+        correct_opts = [
+            opt for opt in options if str(opt.is_correct).lower() in ("1", "true")
+        ]
+        model_ans = (
+            correct_opts[0].option_text
+            if correct_opts
+            else (options[0].option_text if options else "")
+        )
+        q_entry = {
+            "question_id": str(q.question_id),
+            "question_number": len(seen_qids_rubric),
+            "question_text": q.question_text,
+            "question_type": q.question_type,
+            "max_marks": float(q.marks or 1.0),
+            "model_answer": model_ans,
+        }
+        q_ms = _parse_marking_scheme(getattr(q, "marking_scheme", None))
+        if q_ms:
+            q_entry["marking_scheme"] = q_ms
+        q_sq = _parse_sub_questions(getattr(q, "sub_questions", None))
+        if q_sq:
+            q_entry["sub_questions"] = q_sq
+        if q.question_type in ("choose", "multi", "scq", "mcq") and options:
+            formatted_options = []
+            correct_letters = []
+            correct_texts = []
+            for idx, opt in enumerate(options):
+                letter = chr(ord("a") + idx)
+                opt_id_by_letter_by_qid.setdefault(str(q.question_id), {})[letter] = str(opt.options_id)
+                opt_text = opt.option_text or ""
+                formatted_options.append({"letter": letter, "text": opt_text})
+                if str(getattr(opt, "is_correct", 0)).lower() in ("1", "true"):
+                    correct_letters.append(letter)
+                    correct_texts.append(opt_text)
+            q_entry["options"] = formatted_options
+            if correct_letters:
+                q_entry["correct_option_letter"] = ", ".join(correct_letters)
+            if correct_texts:
+                q_entry["correct_option_text"] = ", ".join(correct_texts)
+        return q_entry
+
+    if sec_rows:
+        for sec in sec_rows:
+            sec_id_str = str(sec.section_id)
+            sec_eqms = (
+                session.query(ExamQuestionMapping, Question)
+                .join(Question, Question.question_id == ExamQuestionMapping.question_id)
+                .filter(
+                    ExamQuestionMapping.exam_id.in_(target_exam_ids),
+                    or_(
+                        ExamQuestionMapping.section_id == sec_id_str,
+                        ExamQuestionMapping.section_id == sec.section_id,
+                        func.cast(ExamQuestionMapping.section_id, String) == sec_id_str,
+                    ),
+                )
+                .order_by(ExamQuestionMapping.order_number.asc())
+                .all()
+            )
+            sec_q_list = [
+                _build_q_entry(q) for _, q in sec_eqms if str(q.question_id) not in seen_qids_rubric
+            ]
+            if sec_q_list:
+                rubric_sections.append({
+                    "section_name": sec.name or "Section",
+                    "max_questions_to_answer": getattr(sec, "max_questions_to_answer", None),
+                    "questions": sec_q_list,
+                })
+
+    rem_eqms = (
+        session.query(ExamQuestionMapping, Question)
+        .join(Question, Question.question_id == ExamQuestionMapping.question_id)
+        .filter(ExamQuestionMapping.exam_id.in_(target_exam_ids))
+        .order_by(ExamQuestionMapping.order_number.asc())
+        .all()
+    )
+    rem_q_list = [
+        _build_q_entry(q) for _, q in rem_eqms if str(q.question_id) not in seen_qids_rubric
+    ]
+    if rem_q_list:
+        rubric_sections.append({"section_name": "General", "questions": rem_q_list})
+
+    return rubric_sections, seen_qids_rubric, opt_id_by_letter_by_qid
+
+
+def _persist_edited_question_answer(
+    q_session,
+    attempt_id,
+    attempt_schedule_id,
+    user_id,
+    qid_str,
+    ev,
+    exam_q_num_by_qid,
+    opt_id_by_letter_by_qid,
+    ignored_qids_set,
+    ignored_limit_by_qid,
+    pages_by_qnum,
+    preserved_kept_pages=None,
+    preserved_kept_regions=None,
+):
+    """Persist a single newly evaluated question's Answer & ExamReviewComments during Edit/Add Paper."""
+    import uuid
+    from others.llm import calculate_weighted_ai_confidence
+
+    q_num_local = exam_q_num_by_qid.get(qid_str) or 1
+    try:
+        q_session.query(ExamReviewComments).filter(
+            func.cast(ExamReviewComments.attempt_id, String) == str(attempt_id),
+            func.cast(ExamReviewComments.question_id, String) == str(qid_str),
+        ).delete(synchronize_session=False)
+
+        q_obj = (
+            q_session.query(Question)
+            .filter(func.cast(Question.question_id, String) == qid_str)
+            .first()
+        )
+        q_marks = float(q_obj.marks or 1.0) if q_obj else 1.0
+        q_type = str(getattr(q_obj, "question_type", "")).lower() if q_obj else ""
+        is_objective = q_type not in ("descriptive", "paragraph")
+
+        existing_ans = (
+            q_session.query(Answer)
+            .filter(
+                func.cast(Answer.attempt_id, String) == str(attempt_id),
+                func.cast(Answer.question_id, String) == qid_str,
+            )
+            .first()
+        )
+
+        has_attempt = _ev_has_written_attempt(ev)
+        is_detected = has_attempt or (
+            bool(ev)
+            and bool(ev.get("detected_on_pages"))
+            and str(ev.get("relevance_classification") or "").strip().lower() != "unattempted"
+        )
+        manual_review = 0
+        is_ignored_flag = 1 if qid_str in ignored_qids_set else 0
+        matched_opt_id = None
+        conf = None
+        conf_breakdown = None
+        conf_valid = False
+        if ev and isinstance(ev, dict):
+            conf, conf_breakdown, conf_valid, _ = calculate_weighted_ai_confidence(
+                ev.get("confidence_breakdown"), is_objective=is_objective
+            )
+
+        if is_ignored_flag:
+            awarded = 0.0
+            is_corr = 0
+            is_val = 1
+            limit_num = ignored_limit_by_qid.get(qid_str)
+            fb = (
+                f"Ignored: Exceeded section maximum attemptable questions limit ({limit_num})."
+                if limit_num
+                else "Ignored: Exceeded section maximum attemptable questions limit."
+            )
+            ev_pages = (ev.get("detected_on_pages") if ev else None) or []
+            detected_pages = _merge_detected_pages(ev_pages if ev_pages else pages_by_qnum.get(q_num_local))
+            student_snippet = (ev.get("student_answer_snippet") or "").strip() if ev else ""
+        elif is_objective:
+            student_snippet = ev.get("student_answer_snippet", "").strip() if ev else ""
+            if is_detected and ev:
+                ev_pages = ev.get("detected_on_pages") or []
+                detected_pages = _merge_detected_pages(ev_pages if ev_pages else pages_by_qnum.get(q_num_local))
+                awarded = min(max(0.0, float(ev.get("suggested_marks", 0.0) or 0.0)), q_marks)
+                is_corr = int(ev.get("is_correct", 0))
+                fb = ev.get("feedback", "")
+                manual_review = 1 if int(ev.get("manual_review_required", 0) or 0) == 1 else 0
+                is_val = 1
+                selected_letter = str(ev.get("selected_option_letter") or "").strip().lower()
+                matched_opt_id = opt_id_by_letter_by_qid.get(qid_str, {}).get(selected_letter)
+            else:
+                detected_pages = []
+                awarded = 0.0
+                is_corr = 0
+                manual_review = 0
+                is_val = 1
+                fb = (ev.get("feedback") if ev and ev.get("feedback") else None) or "Question was not attempted or not found on the uploaded answer sheet."
+        elif is_detected and ev:
+            awarded = min(max(0.0, float(ev.get("suggested_marks", 0.0) or 0.0)), q_marks)
+            fb = ev.get("feedback") or ""
+            manual_review = 1 if int(ev.get("manual_review_required", 0) or 0) == 1 else 0
+            is_corr = int(ev.get("is_correct", 1 if awarded >= q_marks and q_marks > 0 else 0))
+            is_val = 1
+            ev_pages = ev.get("detected_on_pages") or []
+            detected_pages = _merge_detected_pages(ev_pages if ev_pages else pages_by_qnum.get(q_num_local))
+            student_snippet = ev.get("student_answer_snippet", "") or ""
+        else:
+            awarded = min(max(0.0, float(ev.get("suggested_marks", 0.0) or 0.0)), q_marks) if ev else 0.0
+            fb = (ev.get("feedback") if ev and ev.get("feedback") else None) or "Question was not attempted or not found on the uploaded answer sheet."
+            is_corr = int(ev.get("is_correct", 0)) if ev else 0
+            is_val = 1
+            detected_pages = []
+            manual_review = 1 if (ev and int(ev.get("manual_review_required", 0) or 0) == 1) else 0
+            student_snippet = (ev.get("student_answer_snippet") if ev else "") or ""
+
+        if preserved_kept_pages:
+            detected_pages = _merge_detected_pages(preserved_kept_pages, detected_pages)
+
+        if not is_ignored_flag and not conf_valid:
+            conf = None
+            conf_breakdown = None
+
+        raw_regions = (ev.get("answer_regions") if ev else None) or []
+        sanitized_regions = list(preserved_kept_regions or [])
+        if isinstance(raw_regions, list):
+            for reg in raw_regions:
+                if (
+                    isinstance(reg, dict)
+                    and reg.get("page") is not None
+                    and isinstance(reg.get("box_2d"), list)
+                    and len(reg.get("box_2d")) == 4
+                ):
+                    try:
+                        coords = [max(0, min(1000, int(round(float(c))))) for c in reg["box_2d"]]
+                        sanitized_regions.append({"page": int(reg["page"]), "box_2d": coords})
+                    except (TypeError, ValueError):
+                        pass
+
+        meta_payload = json.dumps({
+            "detected_pages": detected_pages,
+            "answer_regions": sanitized_regions,
+            "student_answer": student_snippet,
+            "page_continuation_mismatch": False,
+            "answer_not_detected": False,
+            "attention_reasons": list(ev.get("attention_reasons")) if (ev and isinstance(ev.get("attention_reasons"), list)) else [],
+            "confidence_breakdown": conf_breakdown,
+        })
+
+        if existing_ans:
+            existing_ans.marks_awarded = awarded
+            existing_ans.ai_marks = awarded if is_val else None
+            existing_ans.ai_confidence = conf
+            existing_ans.feedback = fb
+            existing_ans.is_validated = is_val
+            existing_ans.is_correct = is_corr
+            existing_ans.manual_review_required = manual_review
+            existing_ans.is_ignored = is_ignored_flag
+            existing_ans.written_answer = meta_payload
+            if is_objective:
+                existing_ans.selected_option_id = matched_opt_id
+        else:
+            q_session.add(Answer(
+                answer_id=str(uuid.uuid4()),
+                attempt_id=str(attempt_id),
+                schedule_id=attempt_schedule_id,
+                user_id=user_id,
+                question_id=qid_str,
+                written_answer=meta_payload,
+                marks_awarded=awarded,
+                ai_marks=awarded if is_val else None,
+                ai_confidence=conf,
+                manual_review_required=manual_review,
+                is_ignored=is_ignored_flag,
+                feedback=fb,
+                is_validated=is_val,
+                is_correct=is_corr,
+                selected_option_id=matched_opt_id if is_objective else None,
+            ))
+
+        if ev and not is_objective:
+            for cat in ["missing", "incomplete", "incorrect"]:
+                raw_cat_val = ev.get(cat)
+                items = []
+                default_lbl = "Correct" if cat == "incorrect" else ("Needed" if cat == "missing" else "Complete")
+                if isinstance(raw_cat_val, str):
+                    if raw_cat_val.strip().lower() not in ("none", "null", "n/a", ""):
+                        for pt in raw_cat_val.split("|"):
+                            pt = pt.strip()
+                            if not pt or pt.lower() in ("none", "null", "n/a"):
+                                continue
+                            parts = re.split(rf"\b{default_lbl}\s*:\s*", pt, flags=re.IGNORECASE)
+                            left_side = parts[0].strip() if len(parts) > 0 else pt
+                            stmt_text = parts[1].strip() if len(parts) > 1 else ""
+                            if ":" in left_side:
+                                sub = left_side.split(":", 1)
+                                top_text, iss_text = sub[0].strip().strip("() \t\n\r"), sub[1].strip()
+                            else:
+                                top_text, iss_text = "", left_side
+                            items.append({"topic": top_text, "issue": iss_text, "label": default_lbl, "statement": stmt_text})
+                elif isinstance(raw_cat_val, dict):
+                    items = [raw_cat_val]
+                elif isinstance(raw_cat_val, list):
+                    items = raw_cat_val
+
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    top = str(item.get("topic") or "").strip().strip("() \t\n\r")
+                    iss = str(item.get("issue") or "").strip()
+                    lbl = str(item.get("label") or default_lbl).strip()
+                    stmt = str(item.get("statement") or "").strip()
+                    if not iss and not stmt and not top:
+                        continue
+                    comment_text = (
+                        f"({top}): {iss} {lbl}: {stmt}"
+                        if top and iss and stmt
+                        else (f"{top}: {iss}" if top and not stmt else (f"{iss} {lbl}: {stmt}" if stmt and iss else (iss or stmt or top)))
+                    )[:255]
+                    raw_r = item.get("regions")
+                    regions_json = json.dumps(raw_r) if isinstance(raw_r, list) and raw_r else None
+                    q_session.add(ExamReviewComments(
+                        comment_id=str(uuid.uuid4()),
+                        attempt_id=str(attempt_id),
+                        question_id=qid_str,
+                        topic=top,
+                        issue=iss,
+                        label=lbl,
+                        statement=stmt,
+                        comment_text=comment_text,
+                        category=cat,
+                        regions=regions_json,
+                        reviewer_id=None,
+                    ))
+
+        q_session.commit()
+        return True, awarded, q_num_local, None
+    except Exception as q_err:
+        q_session.rollback()
+        return False, 0.0, q_num_local, str(q_err)
+
+
+def process_edit_student_paper(
+    exam_id,
+    user_id,
+    page_layout,
+    deleted_page_ids,
+    uploaded_files_by_key,
+    current_user=None,
+    on_progress=None,
+    schedule_id=None,
+    institute_id=None,
+):
+    """
+    Applies per-student page reordering, individual page deletion, and new page
+    additions (PDF pages / images / camera captures) strictly for one student.
+    Only newly added pages are sent for AI evaluation; existing unchanged pages
+    and unrelated evaluations are preserved, while deleted/reordered pages are
+    synchronized in AnswerSheetPage and Answer.written_answer.
+    """
+    import uuid
+    import fitz
+
+    if not exam_id or not user_id:
+        return {"status": False, "statusMessage": "exam_id and user_id are required"}, 400
+
+    if not gcs_storage.is_gcs_active():
+        return {"status": False, "statusMessage": "Google Cloud Storage is not configured or inactive."}, 500
+
+    page_layout = page_layout if isinstance(page_layout, list) else []
+    deleted_page_ids_set = {str(pid) for pid in (deleted_page_ids or []) if pid}
+    new_layout_entries = [item for item in page_layout if isinstance(item, dict) and item.get("kind") == "new"]
+
+    from others.ai_credits import AICreditManager, TOKENS_PER_EVAL_PAGE
+    target_inst = institute_id
+    if not target_inst:
+        target_inst = AICreditManager.resolve_institute_id(
+            request_obj=None,
+            explicit_inst_id=institute_id,
+            exam_id=schedule_id or exam_id,
+            user_id=user_id,
+        )
+    if not target_inst and current_user:
+        target_inst = getattr(current_user, "institute_id", None)
+        if not target_inst and isinstance(current_user, dict):
+            target_inst = current_user.get("institute_id")
+
+    if new_layout_entries:
+        has_acc, c_msg, c_code, _ = AICreditManager.check_and_reserve(
+            institute_id=target_inst,
+            user_id=user_id,
+            estimated_tokens=max(1, len(new_layout_entries)) * TOKENS_PER_EVAL_PAGE,
+            feature_name="Single Paper Evaluation",
+            enforce_reserve=True,
+        )
+        if not has_acc:
+            return {
+                "status": False,
+                "code": "AI_CREDIT_EXHAUSTED",
+                "statusMessage": c_msg or "Insufficient AI credits to evaluate newly added pages.",
+            }, c_code
+
+    # Pre-rasterize only the newly added pages referenced in page_layout
+    pdf_docs_cache = {}
+    new_page_bytes_by_idx = {}
+    try:
+        for l_idx, item in enumerate(page_layout):
+            if not isinstance(item, dict) or item.get("kind") != "new":
+                continue
+            fkey = str(item.get("file_key") or "")
+            src_page = int(item.get("source_page") or 1)
+            raw_info = uploaded_files_by_key.get(fkey)
+            if not raw_info:
+                continue
+            fname, fbytes = raw_info
+            if fname.lower().endswith(".pdf"):
+                doc = pdf_docs_cache.get(fkey)
+                if doc is None:
+                    doc = fitz.open(stream=fbytes, filetype="pdf")
+                    pdf_docs_cache[fkey] = doc
+                if 1 <= src_page <= len(doc):
+                    pix = doc[src_page - 1].get_pixmap(dpi=200)
+                    new_page_bytes_by_idx[l_idx] = pix.tobytes("jpeg")
+            else:
+                new_page_bytes_by_idx[l_idx] = fbytes
+    finally:
+        for d in pdf_docs_cache.values():
+            try:
+                d.close()
+            except Exception:
+                pass
+
+    db = SQLiteDB()
+    session = db.connect()
+    if not session:
+        return {"status": False, "statusMessage": "Error connecting to database"}, 500
+
+    try:
+        from db.models import PaperSchedule, PaperScheduleMapping, MarksHistory
+
+        target_sched_id = str(schedule_id).strip() if schedule_id else None
+        ps = session.query(PaperSchedule).filter(PaperSchedule.schedule_id == target_sched_id).first() if target_sched_id else None
+        if not ps and exam_id:
+            ps = session.query(PaperSchedule).filter(PaperSchedule.schedule_id == str(exam_id)).first()
+            if ps:
+                target_sched_id = str(ps.schedule_id)
+        exam_obj = (
+            session.query(Exam).filter(Exam.exam_id == ps.exam_id).first()
+            if ps
+            else session.query(Exam).filter(Exam.exam_id == str(exam_id)).first()
+        )
+        if not target_sched_id and exam_obj and getattr(exam_obj, "test_mode", None) == "paper":
+            mapping_ps = (
+                session.query(PaperSchedule)
+                .join(PaperScheduleMapping, PaperScheduleMapping.schedule_id == PaperSchedule.schedule_id)
+                .filter(PaperScheduleMapping.user_id == str(user_id), PaperSchedule.exam_id == str(exam_obj.exam_id))
+                .order_by(PaperSchedule.start_time.desc(), PaperSchedule.created_date.desc())
+                .first()
+            )
+            target_sched_id = str(mapping_ps.schedule_id) if mapping_ps else str(exam_id)
+        elif not target_sched_id:
+            target_sched_id = str(exam_id)
+
+        is_math_exam = _is_math_subject(
+            getattr(exam_obj, "subject_name", None),
+            getattr(exam_obj, "title", None),
+        )
+        target_exam_ids = list({str(exam_id), str(exam_obj.exam_id)}) if exam_obj else [str(exam_id)]
+
+        attempt = (
+            session.query(Exam_Attempt)
+            .filter(Exam_Attempt.user_id == str(user_id), Exam_Attempt.schedule_id == target_sched_id)
+            .first()
+        )
+        if not attempt and exam_obj:
+            attempt = (
+                session.query(Exam_Attempt)
+                .filter(Exam_Attempt.user_id == str(user_id), Exam_Attempt.schedule_id == str(exam_obj.exam_id))
+                .first()
+            )
+        if not attempt and len(page_layout) == 0:
+            db.close()
+            return {"status": True, "statusMessage": "No pages to update.", "data": {"total_pages": 0, "removed_all": True}}, 200
+
+        if not attempt:
+            attempt = Exam_Attempt(
+                attempt_id=str(uuid.uuid4()),
+                user_id=str(user_id),
+                schedule_id=target_sched_id,
+                status="in_progress",
+                started_date=datetime.utcnow(),
+            )
+            session.add(attempt)
+            session.commit()
+
+        attempt_id = str(attempt.attempt_id)
+        attempt_schedule_id = str(attempt.schedule_id)
+        gcs_folder_prefix = f"student_answers/test_evaluation/{user_id}/test_id_{exam_id}"
+
+        # Remove stale archived answersheet.pdf so edited/deleted pages are authoritative
+        for cid in {str(exam_id), str(target_sched_id), str(getattr(exam_obj, "exam_id", "") or "")}:
+            if cid:
+                try:
+                    gcs_storage.delete_media(f"student_answers/test_evaluation/{user_id}/test_id_{cid}/answersheet.pdf")
+                except Exception:
+                    pass
+
+        existing_pages = (
+            session.query(AnswerSheetPage)
+            .filter(func.cast(AnswerSheetPage.attempt_id, String) == attempt_id)
+            .order_by(AnswerSheetPage.page_number.asc())
+            .all()
+        )
+        existing_by_id = {str(p.page_id): p for p in existing_pages}
+
+        # Delete removed pages from GCS and DB
+        deleted_old_page_nums = set()
+        for pid in deleted_page_ids_set:
+            p_obj = existing_by_id.get(pid)
+            if p_obj:
+                deleted_old_page_nums.add(int(p_obj.page_number))
+                if p_obj.image_path and not p_obj.image_path.startswith("http"):
+                    try:
+                        gcs_storage.delete_media(p_obj.image_path)
+                    except Exception:
+                        pass
+                session.delete(p_obj)
+        session.flush()
+
+        # If all pages were deleted, clean attempt answers/reviews and exit
+        if len(page_layout) == 0:
+            ans_ids = [
+                str(r[0]) for r in session.query(Answer.answer_id).filter(
+                    func.cast(Answer.attempt_id, String) == attempt_id
+                ).all()
+            ]
+            if ans_ids:
+                session.query(MarksHistory).filter(MarksHistory.answer_id.in_(ans_ids)).delete(synchronize_session=False)
+            session.query(ExamReviewComments).filter(func.cast(ExamReviewComments.attempt_id, String) == attempt_id).delete(synchronize_session=False)
+            session.query(Answer).filter(func.cast(Answer.attempt_id, String) == attempt_id).delete(synchronize_session=False)
+            session.query(AnswerSheetPage).filter(func.cast(AnswerSheetPage.attempt_id, String) == attempt_id).delete(synchronize_session=False)
+            session.delete(attempt)
+            session.commit()
+            db.close()
+            return {
+                "status": True,
+                "statusMessage": "All pages removed from student paper.",
+                "data": {"total_pages": 0, "removed_all": True, "marks": "Not marked", "display_status": "Not Evaluated"},
+            }, 200
+
+        # Apply final page order 1..N and upload new pages with unique paths
+        old_to_new_page_map = {}
+        new_eval_pages = []
+        created_page_ids = []
+        final_page_count = 0
+
+        for l_idx, item in enumerate(page_layout):
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("kind")
+            if kind == "existing":
+                pid = str(item.get("page_id") or "")
+                p_obj = existing_by_id.get(pid)
+                if not p_obj or pid in deleted_page_ids_set:
+                    continue
+                final_page_count += 1
+                old_to_new_page_map[int(p_obj.page_number)] = final_page_count
+                p_obj.page_number = final_page_count
+                session.add(p_obj)
+            elif kind == "new":
+                img_bytes = new_page_bytes_by_idx.get(l_idx)
+                if not img_bytes:
+                    continue
+                final_page_count += 1
+                page_fname = f"page_{final_page_count}_{uuid.uuid4().hex[:8]}.jpg"
+                gcs_obj_path = f"{gcs_folder_prefix}/{page_fname}"
+                gcs_storage.upload_media(
+                    file_bytes=img_bytes,
+                    filename=page_fname,
+                    exact_object_path=gcs_obj_path,
+                    expected_type="image",
+                )
+                page_obj = AnswerSheetPage(
+                    page_id=str(uuid.uuid4()),
+                    attempt_id=attempt_id,
+                    page_number=final_page_count,
+                    image_path=gcs_obj_path,
+                    created_date=datetime.utcnow(),
+                )
+                session.add(page_obj)
+                created_page_ids.append(str(page_obj.page_id))
+                signed_url = gcs_storage.generate_signed_url(gcs_obj_path, expiration_minutes=60)
+                new_eval_pages.append({
+                    "page_id": str(page_obj.page_id),
+                    "page_number": final_page_count,
+                    "url": signed_url,
+                })
+
+        session.commit()
+
+        # Build rubric and synchronize existing Answer rows for reordered/deleted pages
+        rubric_sections, seen_qids_rubric, opt_id_by_letter_by_qid = _build_paper_exam_rubric(session, target_exam_ids)
+        exam_q_num_by_qid = {}
+        all_exam_q_nums = []
+        for sec in rubric_sections:
+            for q in sec.get("questions", []):
+                qn = int(q.get("question_number", 0))
+                if qn > 0:
+                    all_exam_q_nums.append(qn)
+                    exam_q_num_by_qid[str(q.get("question_id"))] = qn
+
+        existing_answers = (
+            session.query(Answer)
+            .filter(func.cast(Answer.attempt_id, String) == attempt_id)
+            .all()
+        )
+        ans_ids = [str(a.answer_id) for a in existing_answers]
+        manual_edited_qids = set()
+        if ans_ids:
+            mh_qids = (
+                session.query(Answer.question_id)
+                .filter(Answer.answer_id.in_(ans_ids))
+                .join(MarksHistory, MarksHistory.answer_id == Answer.answer_id)
+                .all()
+            )
+            manual_edited_qids.update(str(r[0]) for r in mh_qids if r[0])
+        for a in existing_answers:
+            if getattr(a, "edit_reason", None):
+                manual_edited_qids.add(str(a.question_id))
+
+        questions_losing_all_pages = set()
+        unattempted_qids = set(seen_qids_rubric)
+        kept_pages_by_qid = {}
+        kept_regions_by_qid = {}
+
+        for ans in existing_answers:
+            qid_str = str(ans.question_id)
+            unattempted_qids.discard(qid_str)
+            raw_written = ans.written_answer or ""
+            meta = {}
+            if isinstance(raw_written, str) and raw_written.strip().startswith("{"):
+                try:
+                    meta = json.loads(raw_written)
+                except Exception:
+                    meta = {"student_answer": raw_written}
+            elif raw_written:
+                meta = {"student_answer": raw_written}
+
+            orig_detected = []
+            for dp in (meta.get("detected_pages") or []):
+                try:
+                    orig_detected.append(int(dp))
+                except (TypeError, ValueError):
+                    pass
+
+            kept_detected = []
+            for old_p in orig_detected:
+                if old_p in old_to_new_page_map and old_p not in deleted_old_page_nums:
+                    mapped_p = old_to_new_page_map[old_p]
+                    if mapped_p not in kept_detected:
+                        kept_detected.append(mapped_p)
+
+            remapped_regions = []
+            for reg in (meta.get("answer_regions") or []):
+                if isinstance(reg, dict) and reg.get("page") is not None:
+                    try:
+                        old_rp = int(reg["page"])
+                        if old_rp in old_to_new_page_map and old_rp not in deleted_old_page_nums:
+                            r_copy = dict(reg)
+                            r_copy["page"] = old_to_new_page_map[old_rp]
+                            remapped_regions.append(r_copy)
+                    except (TypeError, ValueError):
+                        pass
+
+            meta["detected_pages"] = kept_detected
+            meta["answer_regions"] = remapped_regions
+
+            if not orig_detected:
+                unattempted_qids.add(qid_str)
+            elif len(kept_detected) == 0:
+                questions_losing_all_pages.add(qid_str)
+                manual_edited_qids.discard(qid_str)
+                session.query(MarksHistory).filter(MarksHistory.answer_id == ans.answer_id).delete(synchronize_session=False)
+                session.query(ExamReviewComments).filter(
+                    func.cast(ExamReviewComments.attempt_id, String) == attempt_id,
+                    func.cast(ExamReviewComments.question_id, String) == qid_str,
+                ).delete(synchronize_session=False)
+                session.delete(ans)
+                continue
+            else:
+                kept_pages_by_qid[qid_str] = kept_detected
+                kept_regions_by_qid[qid_str] = remapped_regions
+
+            # Update review comment regions only for kept questions (never dirty rows about to be bulk-deleted)
+            rc_rows = (
+                session.query(ExamReviewComments)
+                .filter(
+                    func.cast(ExamReviewComments.attempt_id, String) == attempt_id,
+                    func.cast(ExamReviewComments.question_id, String) == qid_str,
+                )
+                .all()
+            )
+            for rc in rc_rows:
+                if rc.regions:
+                    try:
+                        r_list = json.loads(rc.regions)
+                        if isinstance(r_list, list):
+                            new_r_list = []
+                            for r_item in r_list:
+                                if isinstance(r_item, dict) and r_item.get("page") is not None:
+                                    old_rp = int(r_item["page"])
+                                    if old_rp in old_to_new_page_map and old_rp not in deleted_old_page_nums:
+                                        rc_copy = dict(r_item)
+                                        rc_copy["page"] = old_to_new_page_map[old_rp]
+                                        new_r_list.append(rc_copy)
+                                else:
+                                    new_r_list.append(r_item)
+                            rc.regions = json.dumps(new_r_list)
+                            session.add(rc)
+                    except Exception:
+                        pass
+
+            ans.written_answer = json.dumps(meta)
+            session.add(ans)
+
+        session.commit()
+
+        # If no new pages were added, recalculate attempt totals & status and finish immediately
+        if not new_eval_pages:
+            saved_answers = session.query(Answer).filter(func.cast(Answer.attempt_id, String) == attempt_id).all()
+            total_awarded = sum(float(a.marks_awarded or 0.0) for a in saved_answers if not getattr(a, "is_ignored", 0))
+            total_possible = float(_calculate_paper_total_marks(session, target_exam_ids) or 0.0)
+            final_percentage = round((total_awarded / total_possible * 100), 2) if total_possible > 0 else 0.0
+            attempt.score = total_awarded
+            attempt.percentage = final_percentage
+            attempt.status = "evaluated"
+            session.add(attempt)
+            session.commit()
+
+            from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
+            conf_threshold = get_ai_confidence_threshold(session)
+            cat_thresholds = get_confidence_category_thresholds(session)
+            if manual_edited_qids:
+                display_status = "Manual Reviewed"
+            elif any(_answer_needs_check(a, cat_thresholds, conf_threshold) for a in saved_answers):
+                display_status = "Need to Check"
+            else:
+                display_status = "AI Evaluated"
+
+            eval_payload = None
+            if exam_obj:
+                try:
+                    eval_payload = _build_student_evaluation_details_payload(
+                        session=session,
+                        exam=exam_obj,
+                        exam_id=str(exam_id),
+                        user_id=user_id,
+                        attempt=attempt,
+                    )
+                except Exception:
+                    eval_payload = None
+
+            db.close()
+            marks_display = f"{round(total_awarded, 1)} / {round(total_possible, 1)}" if total_possible > 0 else f"{round(total_awarded, 1)}"
+            return {
+                "status": True,
+                "statusMessage": "Updated student answer sheet pages.",
+                "data": {
+                    "attempt_id": attempt_id,
+                    "total_pages": final_page_count,
+                    "marks": marks_display,
+                    "score": total_awarded,
+                    "total_marks": total_possible,
+                    "percentage": final_percentage,
+                    "display_status": display_status,
+                    "evaluation_details": eval_payload,
+                },
+            }, 200
+
+        # New pages were added: evaluate ONLY newly added pages
+        auth_inst_id = str(
+            target_inst or getattr(ps, "institute_id", "") or getattr(exam_obj, "institute_id", "")
+        ).strip() or None
+        if not auth_inst_id:
+            auth_inst_id = AICreditManager.resolve_institute_id(
+                request_obj=None,
+                explicit_inst_id=None,
+                exam_id=str(exam_obj.exam_id) if exam_obj else str(exam_id),
+                schedule_id=target_sched_id,
+                user_id=user_id,
+            )
+        eff_exam_id = str(exam_obj.exam_id) if exam_obj else str(exam_id)
+        eff_sched_id = str(ps.schedule_id) if ps else str(target_sched_id or schedule_id or exam_id)
+        exam_subject_name = str(getattr(exam_obj, "subject_name", "") or getattr(exam_obj, "title", "") or "")
+
+        db.close()
+        session = None
+
+        import httpx
+        from others.llm import (
+            vision_detect_question_anchors,
+            vision_transcribe_answersheet,
+            vision_evaluate_answersheet,
+            openai_client,
+        )
+
+        client = openai_client()
+        paper_eval_timeout = httpx.Timeout(connect=30.0, read=600.0, write=60.0, pool=30.0)
+
+        # Phase 1: Detect which questions are written on the newly added pages ONLY
+        detection_result = vision_detect_question_anchors(
+            client,
+            new_eval_pages,
+            exam_question_numbers=all_exam_q_nums,
+            timeout=paper_eval_timeout,
+            institute_id=auth_inst_id,
+            feature_name="Question Anchor Detection",
+            endpoint="/test-evaluation/edit-student-paper-async",
+            exam_id=eff_exam_id,
+            schedule_id=eff_sched_id,
+            test_type="paper",
+            rubric_sections=rubric_sections,
+            student_id=user_id,
+            attempt_id=attempt_id,
+        )
+
+        pages_by_qnum = {}
+        detected_q_nums_on_new = set()
+        if detection_result and detection_result.get("status"):
+            for p in detection_result.get("pages", []):
+                p_num = p.get("page_number", 1)
+                for q_entry in (p.get("questions") or p.get("detected_questions") or []):
+                    q_num = q_entry.get("question_number")
+                    if q_num is not None:
+                        try:
+                            qn_int = int(q_num)
+                            pages_by_qnum.setdefault(qn_int, []).append(p_num)
+                            detected_q_nums_on_new.add(qn_int)
+                        except (ValueError, TypeError):
+                            pass
+            for qn in detection_result.get("all_detected_question_numbers", []):
+                try:
+                    detected_q_nums_on_new.add(int(qn))
+                except (ValueError, TypeError):
+                    pass
+
+        # Target ONLY questions detected on new pages (or fallback to unattempted/deleted-page questions if none detected),
+        # never touching unchanged evaluated questions or manual teacher edits.
+        eval_sections = []
+        target_qids_to_evaluate = set()
+        for sec in rubric_sections:
+            sec_qs = []
+            for q in sec.get("questions", []):
+                qid_str = str(q.get("question_id"))
+                qn = int(q.get("question_number") or 0)
+                if qid_str in manual_edited_qids:
+                    continue
+                if detected_q_nums_on_new:
+                    include = qn in detected_q_nums_on_new
+                else:
+                    include = (qid_str in unattempted_qids) or (qid_str in questions_losing_all_pages)
+                if include:
+                    sec_qs.append(q)
+                    target_qids_to_evaluate.add(qid_str)
+            if sec_qs:
+                eval_sections.append({"section_name": sec.get("section_name", "Section"), "questions": sec_qs})
+
+        eval_target_q_nums = [
+            int(q.get("question_number"))
+            for sec in eval_sections
+            for q in sec.get("questions", [])
+            if q.get("question_number") is not None
+        ]
+        if on_progress:
+            try:
+                on_progress("questions_detected", {
+                    "user_id": str(user_id),
+                    "total_questions": len(eval_target_q_nums) or 1,
+                    "question_numbers": eval_target_q_nums or [1],
+                    "detected_questions": sorted(detected_q_nums_on_new),
+                })
+            except Exception:
+                pass
+
+        evaluations_by_qid = {}
+        stream_saved_qids = set()
+        stream_saved_lock = threading.Lock()
+        stream_counts = {"completed": 0, "failed": 0}
+        eval_total_count = max(1, len(eval_target_q_nums))
+
+        if eval_sections:
+            eval_rubric = {
+                "exam_id": eff_exam_id,
+                "schedule_id": eff_sched_id,
+                "subject_name": exam_subject_name,
+                "is_math": is_math_exam,
+                "sections": eval_sections,
+            }
+
+            transcriptions_by_qnum = None
+            trans_res = vision_transcribe_answersheet(
+                client,
+                new_eval_pages,
+                exam_question_numbers=eval_target_q_nums or all_exam_q_nums,
+                is_math=is_math_exam,
+                timeout=paper_eval_timeout,
+                institute_id=auth_inst_id,
+                feature_name="Answer Sheet Transcription",
+                endpoint="/test-evaluation/edit-student-paper-async",
+                exam_id=eff_exam_id,
+                schedule_id=eff_sched_id,
+                test_type="paper",
+                student_id=user_id,
+                attempt_id=attempt_id,
+            )
+            if trans_res and trans_res.get("status"):
+                transcriptions_by_qnum = trans_res.get("transcriptions_by_qnum") or None
+
+            def _on_edit_q_done(ev_obj):
+                if not isinstance(ev_obj, dict):
+                    return
+                qid_val = str(ev_obj.get("question_id") or "").strip()
+                q_num_val = ev_obj.get("question_number") or exam_q_num_by_qid.get(qid_val)
+                if not qid_val or qid_val not in target_qids_to_evaluate:
+                    return
+                # Only persist questions that actually appear on the newly added page(s)
+                if not (_ev_has_written_attempt(ev_obj) or (ev_obj.get("detected_on_pages") and str(ev_obj.get("relevance_classification") or "").strip().lower() != "unattempted")):
+                    return
+                q_db = SQLiteDB()
+                q_sess = q_db.connect()
+                if not q_sess:
+                    return
+                try:
+                    ok, awarded_val, q_num_saved, err_val = _persist_edited_question_answer(
+                        q_sess,
+                        attempt_id,
+                        attempt_schedule_id,
+                        user_id,
+                        qid_val,
+                        ev_obj,
+                        exam_q_num_by_qid,
+                        opt_id_by_letter_by_qid,
+                        set(),
+                        {},
+                        pages_by_qnum,
+                        preserved_kept_pages=kept_pages_by_qid.get(qid_val),
+                        preserved_kept_regions=kept_regions_by_qid.get(qid_val),
+                    )
+                finally:
+                    q_db.close()
+                with stream_saved_lock:
+                    if ok:
+                        stream_saved_qids.add(qid_val)
+                        stream_counts["completed"] += 1
+                    else:
+                        stream_counts["failed"] += 1
+                    comp_now = stream_counts["completed"]
+                    fail_now = stream_counts["failed"]
+                if on_progress:
+                    try:
+                        on_progress("question_saved", {
+                            "user_id": str(user_id),
+                            "question_id": qid_val,
+                            "question_number": q_num_saved or q_num_val,
+                            "status": "Evaluated" if ok else "Failed",
+                            "marks": round(awarded_val, 1) if ok else None,
+                            "completed_questions": comp_now,
+                            "failed_questions": fail_now,
+                            "total_questions": eval_total_count,
+                        })
+                    except Exception:
+                        pass
+
+            ai_eval_result = vision_evaluate_answersheet(
+                client,
+                eval_rubric,
+                new_eval_pages,
+                timeout=paper_eval_timeout,
+                institute_id=auth_inst_id,
+                feature_name="Paper Evaluation",
+                endpoint="/test-evaluation/edit-student-paper-async",
+                exam_id=eff_exam_id,
+                schedule_id=eff_sched_id,
+                test_type="paper",
+                on_question_evaluated=_on_edit_q_done,
+                transcriptions=transcriptions_by_qnum,
+                student_id=user_id,
+                attempt_id=attempt_id,
+            )
+            if not ai_eval_result or not ai_eval_result.get("status"):
+                raw_err = (ai_eval_result or {}).get("error") or "AI evaluation failed for new pages."
+                err_msg = str(raw_err.get("message") or raw_err) if isinstance(raw_err, dict) else str(raw_err)
+                status_code = 403 if (ai_eval_result or {}).get("credit_exhausted") else 502
+                return {"status": False, "statusMessage": err_msg}, status_code
+
+            for ev in ai_eval_result.get("evaluations", []):
+                if ev.get("question_id"):
+                    evaluations_by_qid[str(ev["question_id"])] = ev
+
+        session = db.connect()
+        if not session:
+            return {"status": False, "statusMessage": "Database connection lost after evaluation."}, 500
+
+        for qid_str in target_qids_to_evaluate:
+            if qid_str in stream_saved_qids:
+                continue
+            ev = evaluations_by_qid.get(qid_str)
+            if ev is not None and (
+                _ev_has_written_attempt(ev)
+                or (ev.get("detected_on_pages") and str(ev.get("relevance_classification") or "").strip().lower() != "unattempted")
+            ):
+                _persist_edited_question_answer(
+                    session,
+                    attempt_id,
+                    attempt_schedule_id,
+                    user_id,
+                    qid_str,
+                    ev,
+                    exam_q_num_by_qid,
+                    opt_id_by_letter_by_qid,
+                    set(),
+                    {},
+                    pages_by_qnum,
+                    preserved_kept_pages=kept_pages_by_qid.get(qid_str),
+                    preserved_kept_regions=kept_regions_by_qid.get(qid_str),
+                )
+
+        saved_answers = session.query(Answer).filter(func.cast(Answer.attempt_id, String) == attempt_id).all()
+        total_awarded = sum(float(a.marks_awarded or 0.0) for a in saved_answers if not getattr(a, "is_ignored", 0))
+        total_possible = float(_calculate_paper_total_marks(session, target_exam_ids) or 0.0)
+        final_percentage = round((total_awarded / total_possible * 100), 2) if total_possible > 0 else 0.0
+        attempt = session.query(Exam_Attempt).filter(func.cast(Exam_Attempt.attempt_id, String) == attempt_id).first()
+        if attempt:
+            attempt.score = total_awarded
+            attempt.percentage = final_percentage
+            attempt.status = "evaluated"
+            session.add(attempt)
+            session.commit()
+
+        from others.settings import get_ai_confidence_threshold, get_confidence_category_thresholds
+        conf_threshold = get_ai_confidence_threshold(session)
+        cat_thresholds = get_confidence_category_thresholds(session)
+        if manual_edited_qids:
+            display_status = "Manual Reviewed"
+        elif any(_answer_needs_check(a, cat_thresholds, conf_threshold) for a in saved_answers):
+            display_status = "Need to Check"
+        else:
+            display_status = "AI Evaluated"
+
+        eval_payload = None
+        if exam_obj:
+            try:
+                eval_payload = _build_student_evaluation_details_payload(
+                    session=session,
+                    exam=exam_obj,
+                    exam_id=str(exam_id),
+                    user_id=user_id,
+                    attempt=attempt,
+                )
+            except Exception:
+                eval_payload = None
+
+        db.close()
+        session = None
+        marks_display = f"{round(total_awarded, 1)} / {round(total_possible, 1)}" if total_possible > 0 else f"{round(total_awarded, 1)}"
+
+        return {
+            "status": True,
+            "statusMessage": f"Updated paper ({final_page_count} page(s)) and evaluated {len(new_eval_pages)} new page(s).",
+            "data": {
+                "attempt_id": attempt_id,
+                "total_pages": final_page_count,
+                "new_pages_evaluated": len(new_eval_pages),
+                "marks": marks_display,
+                "score": total_awarded,
+                "total_marks": total_possible,
+                "percentage": final_percentage,
+                "display_status": display_status,
+                "evaluation_details": eval_payload,
+            },
+        }, 200
+
+    except Exception as exc:
+        if session:
+            try:
+                session.rollback()
+            except Exception:
+                pass
+        db.close()
+        return {"status": False, "statusMessage": f"Error updating student paper: {str(exc)}"}, 500
+
+
+def start_edit_student_paper_job(request, current_user=None):
+    """Starts per-student paper edit/reorder/delete/add-page evaluation in background with SSE progress."""
+    import uuid
+    import threading
+    import time
+
+    exam_id = request.form.get("exam_id")
+    schedule_id = request.form.get("schedule_id") or exam_id
+    user_id = request.form.get("user_id")
+    if not exam_id or not user_id:
+        return {"status": False, "statusMessage": "exam_id and user_id are required"}, 400
+
+    try:
+        page_layout = json.loads(request.form.get("page_layout") or "[]")
+    except Exception:
+        page_layout = []
+    try:
+        deleted_page_ids = json.loads(request.form.get("deleted_page_ids") or "[]")
+    except Exception:
+        deleted_page_ids = []
+
+    uploaded_files_by_key = {}
+    for key in request.files:
+        for f in request.files.getlist(key):
+            if f:
+                uploaded_files_by_key[key] = (f.filename or f"{key}.jpg", f.read())
+
+    target_inst = (request.form.get("institute_id") or "").strip() or None
+    job_id = str(uuid.uuid4())
+    job_state = {"history": [], "subscribers": [], "done": False, "created_at": time.time()}
+
+    lock = _get_single_eval_lock()
+    with lock:
+        cutoff = time.time() - 900
+        for k in [k for k, v in _single_eval_jobs.items() if v.get("done") and v.get("created_at", 0) < cutoff]:
+            _single_eval_jobs.pop(k, None)
+        _single_eval_jobs[job_id] = job_state
+
+    def _emit(event_name, payload):
+        item = (event_name, payload)
+        with lock:
+            job_state["history"].append(item)
+            for q in list(job_state["subscribers"]):
+                q.put(item)
+
+    def _worker():
+        try:
+            _emit("stage", {"stage": "saving", "message": "Updating paper pages and evaluating new additions..."})
+            res_data, status_code = process_edit_student_paper(
+                exam_id=exam_id,
+                user_id=user_id,
+                page_layout=page_layout,
+                deleted_page_ids=deleted_page_ids,
+                uploaded_files_by_key=uploaded_files_by_key,
+                current_user=current_user,
+                on_progress=_emit,
+                schedule_id=schedule_id,
+                institute_id=target_inst,
+            )
+            if status_code == 200 and res_data and res_data.get("status"):
+                _emit("completed", res_data)
+            else:
+                _emit("eval_error", {
+                    "status": False,
+                    "statusMessage": (res_data or {}).get("statusMessage") or "Failed to update student paper.",
+                    "status_code": status_code,
+                })
+        except Exception as exc:
+            _emit("eval_error", {"status": False, "statusMessage": str(exc), "status_code": 500})
+        finally:
+            with lock:
+                job_state["done"] = True
+                for q in list(job_state["subscribers"]):
+                    q.put(None)
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return {"status": True, "job_id": job_id}, 202
 
 
 def _extract_pdf_header_crop(page, dpi=280):

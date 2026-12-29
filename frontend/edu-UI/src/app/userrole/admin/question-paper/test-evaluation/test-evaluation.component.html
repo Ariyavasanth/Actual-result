@@ -384,7 +384,7 @@
                 </div>
                 <div class="top-dropzone-right">
                   <span class="multi-pdf-summary-pill" *ngIf="multiPdfBatches.length > 0">
-                    {{ multiPdfBatches.length }} PDF{{ multiPdfBatches.length > 1 ? 's' : '' }} &bull; {{ totalMultiPdfStudents }} Students Detected
+                    {{ multiPdfBatches.length }} PDF{{ multiPdfBatches.length > 1 ? 's' : '' }}<ng-container *ngIf="totalMultiPdfStudents > 0"> &bull; {{ totalMultiPdfStudents }} Student{{ totalMultiPdfStudents !== 1 ? 's' : '' }} Detected</ng-container>
                   </span>
                   <label class="btn-add-pdfs-solid">
                     <mat-icon>add</mat-icon>
@@ -411,8 +411,8 @@
                         <mat-icon class="mini-spin-icon">sync</mat-icon>
                         <span>Scanning...</span>
                       </span>
-                      <span class="batch-status-pill pill-detected" *ngIf="card.status === 'completed'">
-                        {{ card.segments.length }} Student{{ card.segments.length !== 1 ? 's' : '' }} Detected
+                      <span class="batch-status-pill pill-detected" *ngIf="card.status === 'completed' && card.identifiedCount > 0">
+                        {{ card.identifiedCount }} Student{{ card.identifiedCount !== 1 ? 's' : '' }} Detected
                       </span>
                       <span class="batch-status-pill pill-error" *ngIf="card.status === 'error'" [title]="card.errorMessage || 'Scan failed'">
                         Failed
@@ -1201,8 +1201,7 @@
                 <th class="text-center">MARKS</th>
                 <th class="text-center">PERCENTAGE</th>
                 <th class="text-center">RESULT</th>
-                <th class="text-center col-icon-header">SCAN</th>
-                <th class="text-center col-icon-header">ATTACH</th>
+                <th class="text-center col-edit-paper-header">PAPER</th>
                 <th class="text-center col-action-header">ACTION</th>
               </tr>
             </thead>
@@ -1313,21 +1312,14 @@
                   </ng-template>
                 </td>
 
-                <!-- Scan Column -->
+                <!-- Edit/Add Paper Column -->
                 <td class="col-icon text-center">
-                  <button type="button" class="icon-btn-square" matTooltip="Scan answer sheet"
-                    [disabled]="s.isRemoving"
-                    (click)="openScanModal(s)">
-                    <mat-icon>photo_camera</mat-icon>
-                  </button>
-                </td>
-
-                <!-- Attach Column -->
-                <td class="col-icon text-center">
-                  <button type="button" class="icon-btn-square" matTooltip="Attach answer sheet"
-                    [disabled]="s.isRemoving"
-                    (click)="onAttachClick(s)">
-                    <mat-icon>attach_file</mat-icon>
+                  <button type="button" class="btn-edit-paper-table"
+                    matTooltip="Edit, reorder, add, capture, or delete pages"
+                    [disabled]="s.isRemoving || s.status === 'Evaluating...'"
+                    (click)="openEditPaperModal(s)">
+                    <mat-icon>edit_document</mat-icon>
+                    <span>Edit/Add Paper</span>
                   </button>
                 </td>
 
@@ -1357,7 +1349,7 @@
               </tr>
 
               <tr *ngIf="filteredStudents.length === 0">
-                <td colspan="10" class="no-data-cell">
+                <td colspan="9" class="no-data-cell">
                   No student records found matching your filters.
                 </td>
               </tr>
@@ -1576,21 +1568,10 @@
         </div>
 
         <div class="split-toolbar-right" *ngIf="!isStudentReadOnly">
-          <button type="button" class="btn-attach-quick" (click)="openAttachModal(evaluatingStudent!)"
-            title="Attach/Replace Answer Sheet PDF">
-            <mat-icon>attach_file</mat-icon>
-            <span>Upload Sheet PDF</span>
-          </button>
-          <button type="button" class="btn-scan-quick" (click)="openScanModal(evaluatingStudent!)"
-            title="Scan with Camera">
-            <mat-icon>photo_camera</mat-icon>
-            <span>Scan Sheet</span>
-          </button>
-          <button type="button" class="btn-remove-sheet" (click)="openConfirmRemoveModal(evaluatingStudent!)"
-            [disabled]="evaluationPages.length === 0"
-            [title]="evaluationPages.length === 0 ? 'No answer sheet to remove' : 'Remove Existing Answer Sheet'">
-            <mat-icon>delete_outline</mat-icon>
-            <span>Remove Sheet</span>
+          <button type="button" class="btn-edit-add-paper-main" (click)="openEditPaperModal(evaluatingStudent!)"
+            title="View, rearrange, add, capture, or delete pages for this student">
+            <mat-icon>edit_document</mat-icon>
+            <span>Edit/Add Paper</span>
           </button>
         </div>
       </div>
@@ -2790,31 +2771,45 @@
         </span>
       </div>
       <div class="img-preview-actions">
+        <button type="button" mat-icon-button
+          [class.hand-tool-active]="isImageHandMode"
+          (click)="toggleImageHandMode()"
+          [matTooltip]="isImageHandMode ? 'Hand tool active (drag image to pan)' : 'Enable hand tool to drag image'">
+          <mat-icon>pan_tool</mat-icon>
+        </button>
         <button type="button" mat-icon-button (click)="modalZoomOut()" [disabled]="imageZoom <= 0.5"
           matTooltip="Zoom out">
           <mat-icon>zoom_out</mat-icon>
         </button>
-        <button type="button" class="zoom-reset-btn" (click)="modalResetZoom()" [disabled]="imageZoom === 1"
-          matTooltip="Reset zoom">
+        <button type="button" class="zoom-reset-btn" (click)="modalResetZoom()"
+          [disabled]="imageZoom === 1 && imagePanX === 0 && imagePanY === 0"
+          matTooltip="Reset zoom & position">
           {{ (imageZoom * 100) | number : '1.0-0' }}%
         </button>
         <button type="button" mat-icon-button (click)="modalZoomIn()" [disabled]="imageZoom >= 3" matTooltip="Zoom in">
           <mat-icon>zoom_in</mat-icon>
         </button>
-        <a [href]="previewModalImage.url" target="_blank" rel="noopener noreferrer" mat-icon-button
+        <button type="button" mat-icon-button (click)="openImageInNewTab($event)"
           matTooltip="Open original in new tab">
           <mat-icon>open_in_new</mat-icon>
-        </a>
+        </button>
         <button type="button" mat-icon-button class="close-btn" (click)="closeImageModal()" matTooltip="Close (Esc)">
           <mat-icon>close</mat-icon>
         </button>
       </div>
     </div>
 
-    <div class="img-preview-body">
+    <div class="img-preview-body"
+      [class.hand-mode]="isImageHandMode"
+      [class.is-dragging]="isDraggingPreviewImage"
+      (mousedown)="startImageDrag($event)"
+      (mousemove)="onImageDrag($event)"
+      (mouseup)="stopImageDrag()"
+      (mouseleave)="stopImageDrag()">
       <div class="img-preview-viewport">
         <img [src]="previewModalImage.url" [alt]="previewModalImage.title"
-          [style.transform]="'scale(' + imageZoom + ')'" />
+          draggable="false"
+          [style.transform]="'translate3d(' + imagePanX + 'px, ' + imagePanY + 'px, 0) scale(' + imageZoom + ')'" />
       </div>
     </div>
   </div>
@@ -2864,6 +2859,168 @@
         <mat-icon class="spin-icon" *ngIf="isRemovingSheet">sync</mat-icon>
         <span>{{ isRemovingSheet ? 'Removing...' : 'Yes, Remove Sheet' }}</span>
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- ─── EDIT / ADD PAPER MODAL (PER-STUDENT PAGE MANAGER) ── -->
+<!-- ========================================================= -->
+<div class="modal-backdrop-overlay" *ngIf="isEditPaperModalOpen"
+  (click)="!isSavingEditPaper && closeEditPaperModal()">
+  <div class="edit-paper-modal-card" (click)="$event.stopPropagation()"
+    (dragover)="$event.preventDefault()"
+    (drop)="onEditPaperFileDrop($event)">
+    <!-- Modal Header -->
+    <div class="edit-paper-header">
+      <div class="edit-paper-title-wrap">
+        <div class="edit-paper-icon-badge">
+          <mat-icon>edit_document</mat-icon>
+        </div>
+        <div>
+          <h3 class="edit-paper-title">Edit / Add Paper</h3>
+          <p class="edit-paper-sub" *ngIf="editPaperStudent">
+            <strong>{{ editPaperStudent.name }}</strong>
+            <span *ngIf="editPaperStudent.rollNo"> &bull; ID: {{ editPaperStudent.rollNo }}</span>
+            <span> &bull; {{ editablePaperPages.length }} page{{ editablePaperPages.length === 1 ? '' : 's' }}</span>
+          </p>
+        </div>
+      </div>
+
+      <button type="button" class="modal-close-icon-btn" [disabled]="isSavingEditPaper"
+        (click)="closeEditPaperModal()" title="Close">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <!-- Modal Action Bar (Add Files / Camera Capture) -->
+    <div class="edit-paper-toolbar">
+      <div class="toolbar-hint">
+        <mat-icon>collections</mat-icon>
+        <span>Add PDF/images, capture with camera, or delete individual pages.</span>
+      </div>
+      <div class="toolbar-buttons">
+        <label class="btn-edit-add-upload" [class.disabled]="isSavingEditPaper">
+          <mat-icon>add_photo_alternate</mat-icon>
+          <span>Add PDF / Images</span>
+          <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg"
+            [disabled]="isSavingEditPaper"
+            (change)="onEditPaperFilesSelected($event)" hidden />
+        </label>
+        <button type="button" class="btn-edit-add-camera"
+          [class.active]="isEditPaperCameraOpen"
+          [disabled]="isSavingEditPaper"
+          (click)="toggleEditPaperCamera()">
+          <mat-icon>{{ isEditPaperCameraOpen ? 'videocam_off' : 'photo_camera' }}</mat-icon>
+          <span>{{ isEditPaperCameraOpen ? 'Close Camera' : 'Capture Camera' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Inline Camera Capture Panel -->
+    <div class="edit-paper-camera-panel" *ngIf="isEditPaperCameraOpen">
+      <div class="camera-panel-top">
+        <select class="camera-device-select" *ngIf="availableCameras.length > 1"
+          [(ngModel)]="selectedCameraId" (ngModelChange)="onCameraChange($event)">
+          <option *ngFor="let cam of availableCameras" [value]="cam.id">{{ cam.label }}</option>
+        </select>
+        <span class="camera-status-text" *ngIf="!cameraError">
+          Point camera at page and click <strong>Capture Page</strong> to add it to this student's paper.
+        </span>
+        <span class="camera-error-text" *ngIf="cameraError">{{ cameraError }}</span>
+      </div>
+      <div class="camera-preview-row" *ngIf="!cameraError">
+        <div class="camera-video-box" [class.flash-active]="isFlashing">
+          <video #scannerVideo autoplay playsinline muted></video>
+        </div>
+        <button type="button" class="btn-capture-to-paper"
+          [disabled]="!isCameraStreaming || isSavingEditPaper"
+          (click)="captureEditPaperCameraPage()">
+          <mat-icon>camera</mat-icon>
+          <span>Capture Page</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Body: Student's Pages Thumbnails -->
+    <div class="edit-paper-body">
+      <div class="edit-paper-loading" *ngIf="isEditPaperLoadingPages">
+        <mat-icon class="spin-icon">sync</mat-icon>
+        <span>Loading student's existing pages...</span>
+      </div>
+
+      <div class="edit-paper-empty" *ngIf="!isEditPaperLoadingPages && editablePaperPages.length === 0">
+        <mat-icon>note_add</mat-icon>
+        <h4>No Pages in Paper</h4>
+        <p>Upload images/PDFs or capture pages with your camera to build this student's paper.</p>
+      </div>
+
+      <div class="edit-paper-grid" *ngIf="!isEditPaperLoadingPages && editablePaperPages.length > 0">
+        <div class="edit-paper-thumb-card"
+          *ngFor="let page of editablePaperPages; let i = index"
+          [class.is-new-page]="page.kind === 'new'">
+          <!-- Top Bar: Order Number + Kind Badge + Delete -->
+          <div class="thumb-top-strip">
+            <span class="thumb-order-pill">Page {{ i + 1 }}</span>
+            <span class="thumb-kind-pill" [class.pill-new]="page.kind === 'new'" [class.pill-existing]="page.kind === 'existing'">
+              {{ page.kind === 'new' ? 'New' : 'Existing' }}
+            </span>
+            <button type="button" class="btn-delete-edit-page"
+              [disabled]="isSavingEditPaper"
+              (click)="deleteEditablePaperPage(i, $event)"
+              matTooltip="Delete this page">
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+          </div>
+
+          <!-- Thumbnail Image (Click to enlarge) -->
+          <div class="thumb-img-wrap" (click)="openImageModal(page.thumbnailUrl, (editPaperStudent?.name || 'Student') + ' - Page ' + (i + 1))"
+            matTooltip="Click to preview page">
+            <img *ngIf="page.thumbnailUrl" [src]="page.thumbnailUrl" [alt]="'Page ' + (i + 1)" />
+            <div class="thumb-img-fallback" *ngIf="!page.thumbnailUrl">
+              <mat-icon>picture_as_pdf</mat-icon>
+              <span>Page {{ i + 1 }}</span>
+            </div>
+          </div>
+
+          <!-- Bottom Label -->
+          <div class="thumb-bottom-strip">
+            <span class="thumb-label-text" [title]="page.label || ('Page ' + (i + 1))">
+              {{ page.label || ('Page ' + (i + 1)) }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Footer -->
+    <div class="edit-paper-footer">
+      <div class="edit-paper-summary-badges">
+        <span class="summary-chip" *ngIf="editPaperNewPagesCount > 0">
+          +{{ editPaperNewPagesCount }} new page{{ editPaperNewPagesCount > 1 ? 's' : '' }} will be evaluated
+        </span>
+        <span class="summary-chip chip-del" *ngIf="deletedExistingPageIds.length > 0">
+          {{ deletedExistingPageIds.length }} deleted page{{ deletedExistingPageIds.length > 1 ? 's' : '' }} will be excluded
+        </span>
+        <span class="summary-progress-msg" *ngIf="isSavingEditPaper && editPaperSaveProgressMsg">
+          <mat-icon class="spin-icon">sync</mat-icon>
+          <span>{{ editPaperSaveProgressMsg }}</span>
+        </span>
+      </div>
+
+      <div class="edit-paper-footer-actions">
+        <button type="button" class="btn-confirm-cancel" [disabled]="isSavingEditPaper"
+          (click)="closeEditPaperModal()">
+          Cancel
+        </button>
+        <button type="button" class="btn-save-edit-paper"
+          [disabled]="isSavingEditPaper || isEditPaperLoadingPages"
+          (click)="saveEditPaperChanges()">
+          <mat-icon *ngIf="!isSavingEditPaper">save</mat-icon>
+          <mat-icon class="spin-icon" *ngIf="isSavingEditPaper">sync</mat-icon>
+          <span>{{ isSavingEditPaper ? 'Saving...' : 'Save Changes' }}</span>
+        </button>
+      </div>
     </div>
   </div>
 </div>

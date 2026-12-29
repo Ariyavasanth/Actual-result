@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef, TemplateRef, ViewContainerRef, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef, TemplateRef, ViewContainerRef, HostListener, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { RouterModule, ActivatedRoute } from '@angular/router';
@@ -21,7 +21,7 @@ import { notify } from 'src/app/shared/global-notify';
 import { ConfirmService } from 'src/app/shared/services/confirm.service';
 import { AiCreditAlertService } from 'src/app/shared/services/ai-credit-alert.service';
 import { Subscription, forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, finalize, timeout } from 'rxjs/operators';
 import { getInstituteTerminology, InstituteTerminology } from 'src/app/shared/services/institute-terminology.service';
 import { MathRenderComponent } from 'src/app/shared/components/math-render/math-render.component';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -189,6 +189,18 @@ export interface BulkFileItem {
   subPdfFile?: string;
   segmentData?: MultiStudentSplitSegment;
   splitBatchId?: string;
+}
+
+export interface EditablePaperPageItem {
+  localId: string;
+  kind: 'existing' | 'new';
+  pageId?: string;
+  originalPageNumber?: number;
+  thumbnailUrl: string;
+  fileKey?: string;
+  file?: File;
+  sourcePage?: number;
+  label?: string;
 }
 
 @Component({
@@ -436,6 +448,18 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   studentToRemove: StudentEvaluation | null = null;
   isRemovingSheet = false;
 
+  // ─── Edit/Add Paper Modal State (Per-Student Page Manager) ───
+  isEditPaperModalOpen = false;
+  editPaperStudent: StudentEvaluation | null = null;
+  editablePaperPages: EditablePaperPageItem[] = [];
+  deletedExistingPageIds: string[] = [];
+  isEditPaperCameraOpen = false;
+  isSavingEditPaper = false;
+  isEditPaperLoadingPages = false;
+  editPaperSaveProgressMsg = '';
+  private editPaperFileCounter = 0;
+  private editPaperEventSource?: EventSource;
+
   // ─── Split-View Evaluation State ───
   currentView: 'list' | 'evaluate' =
     typeof window !== 'undefined' && typeof sessionStorage !== 'undefined' && sessionStorage.getItem('test_eval_user_id')
@@ -445,6 +469,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   evaluatingStudent: StudentEvaluation | null = null;
   evaluationDetails: any = null;
   isLoadingEvaluation = false;
+  private evaluationDetailsSub?: Subscription;
+  private evaluationDetailsLoadSeq = 0;
   activeSheetPageIndex = 0;
   sheetPageSearch = '';
   private _lastRawPagesRef: any = null;
@@ -650,6 +676,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     private loader: LoaderService,
     private pageMeta: PageMetaService,
     private cdr: ChangeDetectorRef,
+    private ngZone: NgZone,
     private overlay: Overlay,
     private vcr: ViewContainerRef,
     private sanitizer: DomSanitizer,
@@ -3061,48 +3088,71 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     });
   }
 
+  private applyEvaluationDetailsResponse(res: any): void {
+    this.evaluationDetails = res;
+    this.rebuildSheetPageOptions();
+    if (res.ai_confidence_threshold != null) {
+      this.aiConfidenceThreshold = Number(res.ai_confidence_threshold);
+    }
+    if (res.confidence_category_thresholds && typeof res.confidence_category_thresholds === 'object') {
+      this.categoryThresholds = {
+        ...this.categoryThresholds,
+        ...res.confidence_category_thresholds,
+      };
+    }
+    this.activeSheetPageIndex = 0;
+    this.pdfDoc = null;
+    this.currentLoadedPdfUrl = '';
+    const firstPage = this.evaluationPages[0];
+    if (this.isPdfPage(firstPage)) {
+      setTimeout(() => {
+        this.loadAndRenderPdf(this.getPdfUrl(firstPage), firstPage.page_number || 1);
+      }, 60);
+    }
+  }
+
   loadEvaluationDetails(examId: string, userId: string, attemptId: string = ''): void {
+    const reqSeq = ++this.evaluationDetailsLoadSeq;
+    if (this.evaluationDetailsSub) {
+      this.evaluationDetailsSub.unsubscribe();
+      this.evaluationDetailsSub = undefined;
+    }
     this.isLoadingEvaluation = true;
     this.studentReviewError = '';
     const attemptParam = attemptId ? `&attempt_id=${encodeURIComponent(attemptId)}` : '';
     const studentReviewParam = this.isStudentReadOnly ? '&student_review=1' : '';
     const url = `${API_BASE}/test-evaluation/student-evaluation-details?exam_id=${encodeURIComponent(examId)}&user_id=${encodeURIComponent(userId)}${attemptParam}${studentReviewParam}`;
-    this.http.get<any>(url).subscribe({
+    this.evaluationDetailsSub = this.http.get<any>(url).pipe(
+      timeout(30000),
+      finalize(() => {
+        if (reqSeq === this.evaluationDetailsLoadSeq) {
+          this.isLoadingEvaluation = false;
+          this.cdr.detectChanges();
+        }
+      })
+    ).subscribe({
       next: (res) => {
+        if (reqSeq !== this.evaluationDetailsLoadSeq) return;
         this.isLoadingEvaluation = false;
         if (res && res.status) {
-          this.evaluationDetails = res;
-          this.rebuildSheetPageOptions();
-          if (res.ai_confidence_threshold != null) {
-            this.aiConfidenceThreshold = Number(res.ai_confidence_threshold);
-          }
-          if (res.confidence_category_thresholds && typeof res.confidence_category_thresholds === 'object') {
-            this.categoryThresholds = {
-              ...this.categoryThresholds,
-              ...res.confidence_category_thresholds,
-            };
-          }
-          this.activeSheetPageIndex = 0;
-          this.pdfDoc = null;
-          this.currentLoadedPdfUrl = '';
-          const firstPage = this.evaluationPages[0];
-          if (this.isPdfPage(firstPage)) {
-            setTimeout(() => {
-              this.loadAndRenderPdf(this.getPdfUrl(firstPage), firstPage.page_number || 1);
-            }, 60);
-          }
+          this.applyEvaluationDetailsResponse(res);
         } else {
           const msg = res?.statusMessage || 'Could not load evaluation details.';
           if (this.isStudentReadOnly) this.studentReviewError = msg;
           notify(msg, 'error');
         }
+        this.cdr.detectChanges();
       },
       error: (err) => {
+        if (reqSeq !== this.evaluationDetailsLoadSeq) return;
         this.isLoadingEvaluation = false;
         console.error('Failed to load evaluation details:', err);
-        const msg = err?.error?.statusMessage || 'Failed to load evaluation details.';
+        const msg = err?.name === 'TimeoutError'
+          ? 'Timed out while loading evaluation details. Please click Refresh.'
+          : (err?.error?.statusMessage || 'Failed to load evaluation details.');
         if (this.isStudentReadOnly) this.studentReviewError = msg;
         notify(msg, 'error');
+        this.cdr.detectChanges();
       }
     });
   }
@@ -5118,6 +5168,480 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     }
   }
 
+  // ─── Edit/Add Paper Modal Handlers (Per-Student Reorder / Add / Capture / Delete) ───
+  openEditPaperModal(student?: StudentEvaluation): void {
+    if (this.isStudentReadOnly) return;
+    const target = student || this.evaluatingStudent || null;
+    if (!target || !target.user_id) {
+      notify('Please select a valid student first.', 'info');
+      return;
+    }
+    this.editPaperStudent = target;
+    this.isEditPaperModalOpen = true;
+    this.editablePaperPages = [];
+    this.deletedExistingPageIds = [];
+    this.isEditPaperCameraOpen = false;
+    this.isSavingEditPaper = false;
+    this.editPaperSaveProgressMsg = '';
+
+    // If we are already viewing this student's loaded evaluation details, use its pages immediately
+    const loadedUid = this.evaluationDetails?.user_id || this.evaluatingStudent?.user_id;
+    if (
+      this.currentView === 'evaluate' &&
+      String(loadedUid || '') === String(target.user_id) &&
+      this.evaluationPages.length > 0
+    ) {
+      this.editablePaperPages = this.evaluationPages.map((p: any, idx: number) => ({
+        localId: `existing_${p.page_id || p.page_number || idx}`,
+        kind: 'existing' as const,
+        pageId: p.page_id ? String(p.page_id) : undefined,
+        originalPageNumber: Number(p.page_number) || idx + 1,
+        thumbnailUrl: this.getPageImageUrl(p),
+        label: `Existing Page ${p.page_number || idx + 1}`
+      }));
+      return;
+    }
+
+    // Otherwise fetch existing pages strictly for this student from backend
+    if (this.selectedExamId && target.isUploaded) {
+      this.isEditPaperLoadingPages = true;
+      const url = `${API_BASE}/test-evaluation/student-evaluation-details?exam_id=${encodeURIComponent(this.selectedExamId)}&user_id=${encodeURIComponent(String(target.user_id))}`;
+      this.http.get<any>(url).subscribe({
+        next: (res) => {
+          this.isEditPaperLoadingPages = false;
+          const pages: any[] = Array.isArray(res?.pages) ? res.pages : [];
+          this.editablePaperPages = pages
+            .slice()
+            .sort((a, b) => (Number(a.page_number) || 0) - (Number(b.page_number) || 0))
+            .map((p: any, idx: number) => ({
+              localId: `existing_${p.page_id || p.page_number || idx}`,
+              kind: 'existing' as const,
+              pageId: p.page_id ? String(p.page_id) : undefined,
+              originalPageNumber: Number(p.page_number) || idx + 1,
+              thumbnailUrl: this.resolveMediaUrl(p.image_url),
+              label: `Existing Page ${p.page_number || idx + 1}`
+            }));
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.isEditPaperLoadingPages = false;
+          this.cdr.detectChanges();
+        }
+      });
+    }
+  }
+
+  closeEditPaperModal(): void {
+    if (this.isSavingEditPaper) return;
+    if (this.editPaperEventSource) {
+      this.editPaperEventSource.close();
+      this.editPaperEventSource = undefined;
+    }
+    this.stopCameraStream();
+    for (const p of this.editablePaperPages) {
+      if (p.kind === 'new' && p.thumbnailUrl && p.thumbnailUrl.startsWith('blob:')) {
+        try { URL.revokeObjectURL(p.thumbnailUrl); } catch { }
+      }
+    }
+    this.isEditPaperModalOpen = false;
+    this.editPaperStudent = null;
+    this.editablePaperPages = [];
+    this.deletedExistingPageIds = [];
+    this.isEditPaperCameraOpen = false;
+    this.isEditPaperLoadingPages = false;
+    this.editPaperSaveProgressMsg = '';
+  }
+
+  deleteEditablePaperPage(index: number, event?: Event): void {
+    if (event) event.stopPropagation();
+    if (index < 0 || index >= this.editablePaperPages.length) return;
+    const [removed] = this.editablePaperPages.splice(index, 1);
+    if (removed.kind === 'existing' && removed.pageId) {
+      if (!this.deletedExistingPageIds.includes(removed.pageId)) {
+        this.deletedExistingPageIds.push(removed.pageId);
+      }
+    } else if (removed.thumbnailUrl && removed.thumbnailUrl.startsWith('blob:')) {
+      try { URL.revokeObjectURL(removed.thumbnailUrl); } catch { }
+    }
+  }
+
+  onEditPaperFilesSelected(event: any): void {
+    const files: FileList = event.target?.files;
+    if (files && files.length > 0) {
+      this.appendNewFilesToEditPaper(Array.from(files));
+    }
+    if (event.target) {
+      event.target.value = '';
+    }
+  }
+
+  onEditPaperFileDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      this.appendNewFilesToEditPaper(Array.from(files));
+    }
+  }
+
+  private async appendNewFilesToEditPaper(files: File[]): Promise<void> {
+    for (const f of files) {
+      const lower = f.name.toLowerCase();
+      const isPdf = f.type === 'application/pdf' || lower.endsWith('.pdf');
+      const isImage = f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(lower);
+      if (!isPdf && !isImage) {
+        notify(`Skipped unsupported file "${f.name}". Upload PDF, JPG, JPEG, or PNG.`, 'info');
+        continue;
+      }
+
+      const fileKey = `new_file_${++this.editPaperFileCounter}`;
+      if (!isPdf) {
+        const objUrl = URL.createObjectURL(f);
+        this.editablePaperPages.push({
+          localId: `new_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          kind: 'new',
+          thumbnailUrl: objUrl,
+          fileKey,
+          file: f,
+          sourcePage: 1,
+          label: f.name
+        });
+        continue;
+      }
+
+      try {
+        const arrayBuffer = await f.arrayBuffer();
+        const doc = await pdfjsLib.getDocument({
+          data: arrayBuffer,
+          cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+          cMapPacked: true,
+        }).promise;
+        const numPages = doc.numPages || 1;
+        for (let p = 1; p <= numPages; p++) {
+          const pdfPage = await doc.getPage(p);
+          const viewport = pdfPage.getViewport({ scale: 0.9 });
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          let thumbUrl = '';
+          if (ctx) {
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+            await pdfPage.render({ canvasContext: ctx, viewport }).promise;
+            thumbUrl = canvas.toDataURL('image/jpeg', 0.85);
+          }
+          this.editablePaperPages.push({
+            localId: `new_${Date.now()}_p${p}_${Math.random().toString(36).slice(2, 7)}`,
+            kind: 'new',
+            thumbnailUrl: thumbUrl,
+            fileKey,
+            file: f,
+            sourcePage: p,
+            label: `${f.name} (Page ${p})`
+          });
+        }
+        try { doc.destroy(); } catch { }
+      } catch (err) {
+        console.warn('Error rendering PDF thumbnails in Edit/Add Paper modal:', err);
+        this.editablePaperPages.push({
+          localId: `new_${Date.now()}_p1_${Math.random().toString(36).slice(2, 7)}`,
+          kind: 'new',
+          thumbnailUrl: '',
+          fileKey,
+          file: f,
+          sourcePage: 1,
+          label: f.name
+        });
+      }
+      this.cdr.detectChanges();
+    }
+  }
+
+  toggleEditPaperCamera(): void {
+    if (this.isEditPaperCameraOpen) {
+      this.isEditPaperCameraOpen = false;
+      this.stopCameraStream();
+    } else {
+      this.isEditPaperCameraOpen = true;
+      this.cameraError = '';
+      setTimeout(() => {
+        this.initCamera();
+      }, 60);
+    }
+  }
+
+  captureEditPaperCameraPage(): void {
+    const video = this.scannerVideoElement;
+    if (!this.isCameraStreaming || !video || video.videoWidth === 0 || video.videoHeight === 0) {
+      notify('Camera is not ready yet.', 'info');
+      return;
+    }
+
+    this.isFlashing = true;
+    setTimeout(() => (this.isFlashing = false), 220);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const fileKey = `new_file_${++this.editPaperFileCounter}`;
+      const camFile = new File([blob], `camera_page_${Date.now()}.jpg`, { type: 'image/jpeg' });
+      this.editablePaperPages.push({
+        localId: `cam_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: 'new',
+        thumbnailUrl: dataUrl,
+        fileKey,
+        file: camFile,
+        sourcePage: 1,
+        label: 'Camera Capture'
+      });
+      this.cdr.detectChanges();
+    }, 'image/jpeg', 0.92);
+  }
+
+  get editPaperNewPagesCount(): number {
+    return this.editablePaperPages.filter((p) => p.kind === 'new').length;
+  }
+
+  saveEditPaperChanges(): void {
+    const targetStudent = this.editPaperStudent || this.evaluatingStudent;
+    const userId = targetStudent?.user_id;
+    const examId = this.selectedExamId;
+    if (!examId || !userId || this.isSavingEditPaper) return;
+
+    const newCount = this.editPaperNewPagesCount;
+    if (newCount > 0) {
+      const targetInstId = this.getTargetInstituteId();
+      this.http.post<any>(`${API_BASE}/test-evaluation/estimate-credits`, {
+        exam_id: examId,
+        institute_id: targetInstId,
+        students: [{ user_id: userId, student_name: targetStudent?.name, pages: newCount }]
+      }).subscribe({
+        next: (est) => {
+          if (est && est.status && !est.has_sufficient) {
+            this.aiCreditAlert.confirmEvaluationEstimate({
+              title: 'Insufficient Credits for New Pages',
+              totalStudents: 1,
+              totalPages: est.total_pages || newCount,
+              estimatedTokens: est.estimated_tokens,
+              availableCredits: est.available_credits,
+              usableCredits: est.usable_credits,
+              minimumReserve: 1000,
+              feasibleCount: est.feasible_count,
+              pendingCount: est.pending_count,
+              cancelText: 'Close',
+              confirmText: 'Understood'
+            });
+            return;
+          }
+          this.executeEditPaperSave(examId, String(userId), targetStudent);
+        },
+        error: () => {
+          this.executeEditPaperSave(examId, String(userId), targetStudent);
+        }
+      });
+      return;
+    }
+
+    this.executeEditPaperSave(examId, String(userId), targetStudent);
+  }
+
+  private executeEditPaperSave(examId: string, userId: string, targetStudent: StudentEvaluation | null): void {
+    this.isSavingEditPaper = true;
+    const newCount = this.editPaperNewPagesCount;
+    this.editPaperSaveProgressMsg = newCount > 0
+      ? `Saving changes and evaluating ${newCount} new page(s)...`
+      : 'Saving updated page order and deletions...';
+
+    this.stopCameraStream();
+    this.isEditPaperCameraOpen = false;
+
+    const pageLayout = this.editablePaperPages.map((p) =>
+      p.kind === 'existing'
+        ? { kind: 'existing', page_id: p.pageId }
+        : { kind: 'new', file_key: p.fileKey, source_page: p.sourcePage || 1 }
+    );
+
+    const formData = new FormData();
+    formData.append('exam_id', examId);
+    formData.append('schedule_id', examId);
+    formData.append('user_id', userId);
+    formData.append('page_layout', JSON.stringify(pageLayout));
+    formData.append('deleted_page_ids', JSON.stringify(this.deletedExistingPageIds));
+    const targetInstId = this.getTargetInstituteId();
+    if (targetInstId) {
+      formData.append('institute_id', targetInstId);
+    }
+
+    const appendedFileKeys = new Set<string>();
+    for (const p of this.editablePaperPages) {
+      if (p.kind === 'new' && p.file && p.fileKey && !appendedFileKeys.has(p.fileKey)) {
+        appendedFileKeys.add(p.fileKey);
+        formData.append(p.fileKey, p.file, p.file.name);
+      }
+    }
+
+    const closeEditStream = () => {
+      if (this.editPaperEventSource) {
+        this.editPaperEventSource.close();
+        this.editPaperEventSource = undefined;
+      }
+    };
+    closeEditStream();
+
+    const onEditSuccess = (res: any) => {
+      closeEditStream();
+      this.isSavingEditPaper = false;
+      const d = res?.data || {};
+      const removedAll = !!d.removed_all;
+
+      const liveStudent = this.students.find((s) => String(s.user_id) === userId) || targetStudent;
+      if (liveStudent) {
+        if (removedAll) {
+          this.resetStudentEvaluationFile(liveStudent);
+          liveStudent.isUploaded = false;
+          liveStudent.result = null;
+        } else {
+          const finalStatus = this.resolveCompletedEvalStatus(d.display_status);
+          const pagesCount = d.total_pages ?? this.editablePaperPages.length;
+          liveStudent.pagesInfo = this.formatPagesInfo(pagesCount);
+          liveStudent.status = finalStatus;
+          liveStudent.isUploaded = true;
+          liveStudent.actionText = 'Review';
+          liveStudent.actionClass = 'btn-solid-blue';
+          if (d.marks) {
+            liveStudent.marks = d.marks;
+          }
+          const totalMarksVal = parseFloat(String(this.testDetails?.totalMarks || '').replace(/[^\d.]/g, '')) || 0;
+          const scoreVal = parseFloat(String(liveStudent.marks).split('/')[0]);
+          if (!isNaN(scoreVal) && totalMarksVal > 0) {
+            liveStudent.result = (scoreVal / totalMarksVal) * 100 >= this.effectivePassMark ? 'Pass' : 'Fail';
+          }
+        }
+        const currentExam = this.allPublishedExams.find((e) => e.exam_id === examId);
+        if (currentExam && Array.isArray(currentExam.assigned_users)) {
+          const u = currentExam.assigned_users.find((au: any) => String(au.user_id) === userId);
+          if (u) {
+            u.pages_count = removedAll ? 0 : (d.total_pages ?? this.editablePaperPages.length);
+            u.evaluation_status = removedAll ? 'Not Evaluated' : (liveStudent?.status || 'AI Evaluated');
+            u.status = u.evaluation_status;
+            u.score = removedAll ? null : (d.score != null ? d.score : u.score);
+            u.marks_awarded = removedAll ? null : (d.score != null ? d.score : u.marks_awarded);
+            u.percentage = removedAll ? null : (d.percentage != null ? d.percentage : u.percentage);
+          }
+        }
+      }
+
+      this.recalculateKpiTotals();
+      this.filterStudents();
+      this.closeEditPaperModal();
+
+      if (this.currentView === 'evaluate' && String(this.evaluatingStudent?.user_id || '') === userId) {
+        if (this.evaluationDetailsSub) {
+          this.evaluationDetailsSub.unsubscribe();
+          this.evaluationDetailsSub = undefined;
+        }
+        this.evaluationDetailsLoadSeq++;
+        this.isLoadingEvaluation = false;
+        if (removedAll) {
+          this.evaluationDetails = {
+            ...this.evaluationDetails,
+            pages: [],
+            questions: [],
+            summary: {
+              ...this.evaluationDetails?.summary,
+              marks_awarded: undefined,
+              percentage: undefined,
+              status: 'Not Evaluated'
+            }
+          };
+          this.activeSheetPageIndex = 0;
+          this.rebuildSheetPageOptions();
+        } else if (d.evaluation_details && d.evaluation_details.status) {
+          this.applyEvaluationDetailsResponse(d.evaluation_details);
+        } else {
+          this.activeSheetPageIndex = 0;
+          this.loadEvaluationDetails(examId, userId);
+        }
+      }
+
+      notify(res?.statusMessage || 'Student paper updated successfully.', 'success');
+      this.cdr.detectChanges();
+    };
+
+    const onEditError = (msg: string, rawErr?: any) => {
+      closeEditStream();
+      this.isSavingEditPaper = false;
+      this.editPaperSaveProgressMsg = '';
+      this.cdr.detectChanges();
+      if (!rawErr || !this.aiCreditAlert.handleAiError(rawErr, 'Edit/Add Paper')) {
+        notify(msg || 'Failed to update student paper.', 'error');
+      }
+    };
+
+    this.http.post<any>(`${API_BASE}/test-evaluation/edit-student-paper-async`, formData).subscribe({
+      next: (res) => {
+        if (!res || !res.status || !res.job_id) {
+          onEditError(res?.statusMessage || 'Failed to start paper update.');
+          return;
+        }
+        const token = sessionStorage.getItem('token') || '';
+        const streamUrl = `${API_BASE}/test-evaluation/single-eval-stream/${res.job_id}?token=${encodeURIComponent(token)}`;
+        const es = new EventSource(streamUrl);
+        this.editPaperEventSource = es;
+
+        es.addEventListener('question_saved', (e: any) => {
+          this.ngZone.run(() => {
+            try {
+              const data = JSON.parse(e.data);
+              const comp = data.completed_questions ?? 0;
+              const tot = data.total_questions ?? 1;
+              this.editPaperSaveProgressMsg = `Evaluating newly added pages (${comp}/${tot} questions)...`;
+              this.cdr.detectChanges();
+            } catch { }
+          });
+        });
+
+        es.addEventListener('completed', (e: any) => {
+          this.ngZone.run(() => {
+            try {
+              onEditSuccess(JSON.parse(e.data));
+            } catch {
+              onEditSuccess({ status: true, statusMessage: 'Student paper updated successfully.' });
+            }
+          });
+        });
+
+        es.addEventListener('eval_error', (e: any) => {
+          this.ngZone.run(() => {
+            let errMsg = 'Failed to update student paper.';
+            try {
+              errMsg = JSON.parse(e.data)?.statusMessage || errMsg;
+            } catch { }
+            onEditError(errMsg);
+          });
+        });
+
+        es.onerror = () => {
+          this.ngZone.run(() => {
+            if (this.isSavingEditPaper && this.editPaperEventSource) {
+              onEditError('Lost connection while updating student paper. Please retry.');
+            }
+          });
+        };
+      },
+      error: (err) => {
+        const msg = err?.error?.statusMessage || err?.error?.message || 'Failed to update student paper.';
+        onEditError(msg, err);
+      }
+    });
+  }
+
   retakeCurrentPage(): void {
     if (this.activeScanPageIndex >= 0 && this.activeScanPageIndex < this.scannedPages.length) {
       const targetPage = this.scannedPages[this.activeScanPageIndex];
@@ -5655,7 +6179,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   get totalMultiPdfStudents(): number {
-    return this.multiPdfBatches.reduce((sum, b) => sum + (b.segments?.length || 0), 0);
+    return this.multiPdfBatches.reduce((sum, b) => {
+      const matched = (b.segments || []).filter((s) => !!s.is_matched && !!s.user_id).length;
+      return sum + (matched > 0 ? matched : (b.identifiedCount || 0));
+    }, 0);
   }
 
   get totalMultiPdfReadyCount(): number {
@@ -8581,12 +9108,24 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   // Image Preview Modal
   previewModalImage: { url: string; title: string } | null = null;
   imageZoom: number = 1;
+  isImageHandMode: boolean = true;
+  isDraggingPreviewImage: boolean = false;
+  imagePanX: number = 0;
+  imagePanY: number = 0;
+  private imageDragStartX: number = 0;
+  private imageDragStartY: number = 0;
+  private imageDragOriginX: number = 0;
+  private imageDragOriginY: number = 0;
 
   openImageModal(url: string | null | undefined, title?: string) {
     if (!url) return;
     const resolved = this.resolveMediaUrl(url);
     if (!resolved) return;
     this.imageZoom = 1;
+    this.imagePanX = 0;
+    this.imagePanY = 0;
+    this.isImageHandMode = true;
+    this.isDraggingPreviewImage = false;
     this.previewModalImage = {
       url: resolved,
       title: title || 'Image Preview'
@@ -8596,6 +9135,62 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   closeImageModal() {
     this.previewModalImage = null;
     this.imageZoom = 1;
+    this.imagePanX = 0;
+    this.imagePanY = 0;
+    this.isDraggingPreviewImage = false;
+  }
+
+  toggleImageHandMode(): void {
+    this.isImageHandMode = !this.isImageHandMode;
+    this.isDraggingPreviewImage = false;
+  }
+
+  startImageDrag(event: MouseEvent): void {
+    if (!this.isImageHandMode || event.button !== 0) return;
+    event.preventDefault();
+    this.isDraggingPreviewImage = true;
+    this.imageDragStartX = event.clientX;
+    this.imageDragStartY = event.clientY;
+    this.imageDragOriginX = this.imagePanX;
+    this.imageDragOriginY = this.imagePanY;
+  }
+
+  onImageDrag(event: MouseEvent): void {
+    if (!this.isDraggingPreviewImage) return;
+    event.preventDefault();
+    this.imagePanX = this.imageDragOriginX + (event.clientX - this.imageDragStartX);
+    this.imagePanY = this.imageDragOriginY + (event.clientY - this.imageDragStartY);
+  }
+
+  stopImageDrag(): void {
+    this.isDraggingPreviewImage = false;
+  }
+
+  openImageInNewTab(event: Event): void {
+    event.preventDefault();
+    const url = this.previewModalImage?.url;
+    if (!url) return;
+
+    if (url.startsWith('data:')) {
+      try {
+        const parts = url.split(',');
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+        const byteStr = atob(parts[1] || '');
+        const bytes = new Uint8Array(byteStr.length);
+        for (let i = 0; i < byteStr.length; i++) {
+          bytes[i] = byteStr.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: mime });
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        setTimeout(() => {
+          try { URL.revokeObjectURL(blobUrl); } catch { }
+        }, 60000);
+        return;
+      } catch { }
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   modalZoomIn() {
@@ -8612,6 +9207,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
   modalResetZoom() {
     this.imageZoom = 1;
+    this.imagePanX = 0;
+    this.imagePanY = 0;
   }
 
   @HostListener('document:keydown.escape')

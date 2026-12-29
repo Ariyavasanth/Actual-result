@@ -34,3 +34,4 @@ python-dotenv==1.0.1
 pyodbc==5.3.0
 PyMuPDF==1.28.2
 google-cloud-storage==3.16.0
+Pillow==13.0.0

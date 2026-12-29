@@ -1197,6 +1197,34 @@ def upload_answer_sheet_async_route():
     return jsonify(response_data), status_code
 
 
+@edu_blueprint.route('/test-evaluation/edit-student-paper-async', methods=['POST'])
+@admin_required
+def edit_student_paper_async_route():
+    import json
+    current_user = get_current_user_from_request()
+    if not is_super_admin(current_user):
+        if not check_institute_toggle(current_user, 'paper'):
+            return jsonify({"status": False, "statusMessage": "Paper Test is disabled for this institute"}), 403
+
+    try:
+        layout = json.loads(request.form.get("page_layout") or "[]")
+    except Exception:
+        layout = []
+    has_new_pages = any(isinstance(item, dict) and item.get("kind") == "new" for item in layout)
+    if has_new_pages:
+        from others.ai_credits import check_institute_ai_access
+        has_access, err_msg, err_code = check_institute_ai_access(
+            user_id=current_user,
+            request_obj=request
+        )
+        if not has_access:
+            return jsonify({"status": False, "statusMessage": err_msg, "error": err_msg, "message": err_msg}), err_code
+
+    from others.exams import start_edit_student_paper_job
+    response_data, status_code = start_edit_student_paper_job(request, current_user)
+    return jsonify(response_data), status_code
+
+
 @edu_blueprint.route('/test-evaluation/single-eval-stream/<job_id>', methods=['GET'])
 @admin_required
 def single_eval_stream_route(job_id):
