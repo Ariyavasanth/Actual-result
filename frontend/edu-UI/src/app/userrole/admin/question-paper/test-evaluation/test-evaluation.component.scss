@@ -2436,7 +2436,7 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
         justify-content: space-between;
         width: 100%;
         position: relative;
-        padding: 0 calc(10% - 18px); // Centers circles directly above the 5 label columns (10% to 90%)
+        padding: 0 calc(12.5% - 18px); // Centers circles directly above the 4 label columns (12.5% to 87.5%)
 
         .step-circle-wrapper {
           width: 36px;
@@ -2462,6 +2462,10 @@ $shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06
               font-size: 18px;
               width: 18px;
               height: 18px;
+
+              &.step-spin-icon {
+                animation: spin-icon 1.2s linear infinite;
+              }
             }
           }
 

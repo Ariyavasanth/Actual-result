@@ -699,7 +699,7 @@
             </div>
           </div>
 
-          <!-- 5-Step Evaluation Progress Stepper (100% Dynamic Logic) -->
+          <!-- 4-Step Evaluation Progress Stepper (100% Dynamic Logic) -->
           <div class="stepper-bar-container">
             <div class="stepper-track">
               <!-- Row 1: Circles & Direct Connecting Lines -->
@@ -715,50 +715,38 @@
 
                 <!-- Step 2: Identify Students -->
                 <div class="step-circle-wrapper"
-                  [ngClass]="bulkFiles.length === 0 ? 'step-upcoming' : (unmatchedCount === 0 ? 'step-completed' : 'step-active')">
+                  [ngClass]="bulkFiles.length === 0 ? 'step-upcoming' : ((isScanningBulkFiles || isSplittingPdf || unmatchedCount > 0) ? 'step-active' : 'step-completed')">
                   <div class="step-circle">
-                    <mat-icon *ngIf="bulkFiles.length > 0 && unmatchedCount === 0">check</mat-icon>
-                    <span *ngIf="bulkFiles.length === 0 || unmatchedCount > 0">2</span>
+                    <mat-icon class="step-spin-icon" *ngIf="bulkFiles.length > 0 && (isScanningBulkFiles || isSplittingPdf)">sync</mat-icon>
+                    <mat-icon *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && unmatchedCount === 0">check</mat-icon>
+                    <span *ngIf="bulkFiles.length === 0 || (!isScanningBulkFiles && !isSplittingPdf && unmatchedCount > 0)">2</span>
                   </div>
                 </div>
                 <div class="step-line"
-                  [ngClass]="(bulkFiles.length > 0 && unmatchedCount === 0) ? 'line-completed' : 'line-upcoming'"></div>
+                  [ngClass]="(bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && unmatchedCount === 0) ? 'line-completed' : 'line-upcoming'"></div>
 
-                <!-- Step 3: Validate Pages -->
+                <!-- Step 3: AI Evaluation -->
                 <div class="step-circle-wrapper"
-                  [ngClass]="(bulkFiles.length === 0 || unmatchedCount > 0) ? 'step-upcoming' : (bulkMissingPagesCount === 0 ? 'step-completed' : 'step-active')">
+                  [ngClass]="(bulkFiles.length === 0 || isScanningBulkFiles || isSplittingPdf || unmatchedCount > 0) ? 'step-upcoming' : (matchedCount > 0 && bulkEvaluatedCount === matchedCount ? 'step-completed' : 'step-active')">
                   <div class="step-circle">
                     <mat-icon
-                      *ngIf="bulkFiles.length > 0 && unmatchedCount === 0 && bulkMissingPagesCount === 0">check</mat-icon>
-                    <span *ngIf="bulkFiles.length === 0 || unmatchedCount > 0 || bulkMissingPagesCount > 0">3</span>
-                  </div>
-                </div>
-                <div class="step-line"
-                  [ngClass]="(bulkFiles.length > 0 && unmatchedCount === 0 && bulkMissingPagesCount === 0) ? 'line-completed' : 'line-upcoming'">
-                </div>
-
-                <!-- Step 4: AI Evaluation -->
-                <div class="step-circle-wrapper"
-                  [ngClass]="(bulkFiles.length === 0 || unmatchedCount > 0) ? 'step-upcoming' : (matchedCount > 0 && bulkEvaluatedCount === matchedCount ? 'step-completed' : 'step-active')">
-                  <div class="step-circle">
-                    <mat-icon
-                      *ngIf="bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount">check</mat-icon>
+                      *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount">check</mat-icon>
                     <span
-                      *ngIf="!(bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount)">4</span>
+                      *ngIf="!(bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount)">3</span>
                   </div>
                 </div>
                 <div class="step-line"
-                  [ngClass]="(bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount) ? 'line-completed' : 'line-upcoming'">
+                  [ngClass]="(bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount) ? 'line-completed' : 'line-upcoming'">
                 </div>
 
-                <!-- Step 5: Results -->
+                <!-- Step 4: Results -->
                 <div class="step-circle-wrapper"
-                  [ngClass]="(bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount) ? 'step-completed' : 'step-upcoming'">
+                  [ngClass]="(bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount) ? 'step-completed' : 'step-upcoming'">
                   <div class="step-circle">
                     <mat-icon
-                      *ngIf="bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount">check</mat-icon>
+                      *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount">check</mat-icon>
                     <span
-                      *ngIf="!(bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount)">5</span>
+                      *ngIf="!(bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount)">4</span>
                   </div>
                 </div>
               </div>
@@ -779,52 +767,40 @@
                   <span class="step-label">Identify Students</span>
                   <span class="step-sub">
                     <ng-container *ngIf="bulkFiles.length === 0">Pending upload</ng-container>
-                    <ng-container *ngIf="bulkFiles.length > 0 && isScanningBulkFiles">{{ matchedCount }} matched,
+                    <ng-container *ngIf="bulkFiles.length > 0 && (isScanningBulkFiles || isSplittingPdf)">{{ matchedCount }} matched,
                       scanning...</ng-container>
-                    <ng-container *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && unmatchedCount === 0">{{
+                    <ng-container *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && unmatchedCount === 0">{{
                       matchedCount }} matched</ng-container>
-                    <ng-container *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && unmatchedCount > 0">{{
+                    <ng-container *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && unmatchedCount > 0">{{
                       matchedCount }} matched, <span class="step-sub-danger">{{ unmatchedCount }}
                         not</span></ng-container>
                   </span>
                 </div>
 
-                <!-- Col 3: Validate Pages -->
-                <div class="step-label-col">
-                  <span class="step-label">Validate Pages</span>
-                  <span class="step-sub">
-                    <ng-container *ngIf="bulkFiles.length === 0">Pending upload</ng-container>
-                    <ng-container *ngIf="bulkFiles.length > 0 && bulkMissingPagesCount === 0">All pages
-                      verified</ng-container>
-                    <ng-container *ngIf="bulkFiles.length > 0 && bulkMissingPagesCount > 0">{{ bulkMissingPagesCount }}
-                      with missing page</ng-container>
-                  </span>
-                </div>
-
-                <!-- Col 4: AI Evaluation -->
+                <!-- Col 3: AI Evaluation -->
                 <div class="step-label-col">
                   <span class="step-label">AI Evaluation</span>
                   <span class="step-sub">
-                    <ng-container *ngIf="bulkFiles.length === 0">Pending</ng-container>
+                    <ng-container *ngIf="bulkFiles.length === 0 || isScanningBulkFiles || isSplittingPdf">Pending</ng-container>
                     <ng-container
-                      *ngIf="bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount">All sheets
+                      *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount">All sheets
                       evaluated</ng-container>
                     <ng-container
-                      *ngIf="bulkFiles.length > 0 && !(matchedCount > 0 && bulkEvaluatedCount === matchedCount)">{{
+                      *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && !(matchedCount > 0 && bulkEvaluatedCount === matchedCount)">{{
                       bulkEvaluatedCount }} of {{ matchedCount }} sheets done</ng-container>
                   </span>
                 </div>
 
-                <!-- Col 5: Results -->
+                <!-- Col 4: Results -->
                 <div class="step-label-col">
                   <span class="step-label">Results</span>
                   <span class="step-sub">
-                    <ng-container *ngIf="bulkFiles.length === 0">Pending</ng-container>
+                    <ng-container *ngIf="bulkFiles.length === 0 || isScanningBulkFiles || isSplittingPdf">Pending</ng-container>
                     <ng-container
-                      *ngIf="bulkFiles.length > 0 && matchedCount > 0 && bulkEvaluatedCount === matchedCount">Ready to
+                      *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && matchedCount > 0 && bulkEvaluatedCount === matchedCount">Ready to
                       review</ng-container>
                     <ng-container
-                      *ngIf="bulkFiles.length > 0 && !(matchedCount > 0 && bulkEvaluatedCount === matchedCount)">Review
+                      *ngIf="bulkFiles.length > 0 && !isScanningBulkFiles && !isSplittingPdf && !(matchedCount > 0 && bulkEvaluatedCount === matchedCount)">Review
                       exceptions</ng-container>
                   </span>
                 </div>
