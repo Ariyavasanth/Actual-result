@@ -1365,6 +1365,7 @@ def get_ai_credits_summary_api():
 
     try:
         ensure_openai_requests_columns(session)
+        target_tz, _ = _resolve_analytics_timezone(request)
         sd, ed = _parse_created_date_range(request)
         if str(inst_id).lower() == 'all':
             allocated_credits = session.query(
@@ -1640,6 +1641,7 @@ def get_ai_feature_breakdown_api():
 
     try:
         ensure_openai_requests_columns(session)
+        target_tz, _ = _resolve_analytics_timezone(request)
         sd, ed = _parse_created_date_range(request)
         query = session.query(
             openai_requests.feature_name,
@@ -1719,8 +1721,9 @@ def get_ai_feature_breakdown_api():
             agg_f["total_cost_usd"] += r_tot_cost
             agg_f["cost_status_counts"][r_status] = agg_f["cost_status_counts"].get(r_status, 0) + r_op
             if r.last_used:
-                r_dt_str = r.last_used.strftime("%Y-%m-%d %H:%M")
-                if not agg_f["last_used"] or r_dt_str > agg_f["last_used"]:
+                local_last_used = _to_local_datetime(r.last_used, target_tz)
+                r_dt_str = local_last_used.strftime("%Y-%m-%d %H:%M") if local_last_used else None
+                if r_dt_str and (not agg_f["last_used"] or r_dt_str > agg_f["last_used"]):
                     agg_f["last_used"] = r_dt_str
 
             model_key = str(r.model or "Unknown").strip() or "Unknown"
@@ -2894,6 +2897,7 @@ def get_test_ai_usage_api():
     start_date_str = request.args.get('start_date')
     end_date_str = request.args.get('end_date')
     search_term = (request.args.get('search') or '').strip().lower()
+    target_tz, _ = _resolve_analytics_timezone(request)
 
     # Popup filter parameters (applied to tests table only; KPI totals remain untouched)
     # Supports single or comma-separated multi-select values for department_id, team_id, campus_id, subject, test_id
@@ -3360,7 +3364,8 @@ def get_test_ai_usage_api():
                     t["_student_ids"].add(str(r.student_id).strip())
                 if getattr(r, "page_count", None):
                     t["_tracked_pages_sum"] += int(r.page_count or 0)
-                dt_str = r.created_date.strftime("%Y-%m-%d %H:%M") if r.created_date else None
+                local_dt = _to_local_datetime(r.created_date, target_tz) if r.created_date else None
+                dt_str = local_dt.strftime("%Y-%m-%d %H:%M") if local_dt else None
                 if dt_str and (not t["last_activity"] or dt_str > t["last_activity"]):
                     t["last_activity"] = dt_str
 
@@ -4143,6 +4148,7 @@ def get_qa_ai_usage_api():
 
     try:
         ensure_openai_requests_columns(session)
+        target_tz, _ = _resolve_analytics_timezone(request)
         base_q = session.query(openai_requests)
         if str(inst_id).lower() != "all":
             base_q = base_q.filter(_inst_match_filter(openai_requests.institute_id, inst_id))
@@ -4201,7 +4207,8 @@ def get_qa_ai_usage_api():
                     pass
 
             source_type = meta_source if meta_source in ("manual", "ai_generated") else default_source
-            date_str = r.created_date.strftime("%Y-%m-%d") if r.created_date else "Unknown"
+            local_dt = _to_local_datetime(r.created_date, target_tz) if r.created_date else None
+            date_str = local_dt.strftime("%Y-%m-%d") if local_dt else "Unknown"
             user_str = str(r.created_by or "System").strip()
 
             if not meta_title:
@@ -4237,11 +4244,11 @@ def get_qa_ai_usage_api():
                 if user_str.lower() not in me_ids:
                     continue
 
-            if created_start_date and r.created_date:
-                if r.created_date.date() < created_start_date:
+            if created_start_date and local_dt:
+                if local_dt.date() < created_start_date:
                     continue
-            if created_end_date and r.created_date:
-                if r.created_date.date() > created_end_date:
+            if created_end_date and local_dt:
+                if local_dt.date() > created_end_date:
                     continue
 
             if subject_filters:
@@ -4275,7 +4282,7 @@ def get_qa_ai_usage_api():
                     "total_tokens": 0,
                     "total_cost_usd": 0.0,
                     "operations_count": 0,
-                    "last_activity": r.created_date.strftime("%Y-%m-%d %H:%M") if r.created_date else "",
+                    "last_activity": local_dt.strftime("%Y-%m-%d %H:%M") if local_dt else "",
                     "_last_dt": r.created_date,
                     "features": {},
                     "expanded": False,
@@ -4290,7 +4297,7 @@ def get_qa_ai_usage_api():
 
             if r.created_date and (not grp["_last_dt"] or r.created_date > grp["_last_dt"]):
                 grp["_last_dt"] = r.created_date
-                grp["last_activity"] = r.created_date.strftime("%Y-%m-%d %H:%M")
+                grp["last_activity"] = local_dt.strftime("%Y-%m-%d %H:%M") if local_dt else ""
 
             feat_map = grp["features"]
             if display_feat not in feat_map:
@@ -4355,6 +4362,7 @@ def get_ai_date_wise_report_api():
 
     try:
         ensure_openai_requests_columns(session)
+        target_tz, _ = _resolve_analytics_timezone(request)
         sd, ed = _parse_created_date_range(request)
         q = session.query(
             openai_requests.created_date,
@@ -4378,7 +4386,8 @@ def get_ai_date_wise_report_api():
 
         daily = {}
         for row in q.all():
-            d_str = row.created_date.strftime("%Y-%m-%d") if row.created_date else "Unknown"
+            local_dt = _to_local_datetime(row.created_date, target_tz) if row.created_date else None
+            d_str = local_dt.strftime("%Y-%m-%d") if local_dt else "Unknown"
             if d_str not in daily:
                 daily[d_str] = {
                     "date": d_str,

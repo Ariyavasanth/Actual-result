@@ -2790,7 +2790,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   }
 
   loadBreakdown(): void {
-    const params: string[] = [];
+    const params: string[] = [this.getClientTimezoneParams()];
     if (this.isSuperAdmin && this.selectedInstituteId) {
       params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
     }
@@ -2831,7 +2831,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   }
 
   loadDateWiseReport(): void {
-    const params: string[] = [];
+    const params: string[] = [this.getClientTimezoneParams()];
     if (this.isSuperAdmin && this.selectedInstituteId) {
       params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
     }
@@ -3155,7 +3155,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
 
   loadTestUsageData(): void {
     this.testsLoading = true;
-    const params: string[] = [`test_type=all`];
+    const params: string[] = [`test_type=all`, this.getClientTimezoneParams()];
 
     if (this.isSuperAdmin && this.selectedInstituteId) {
       params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
@@ -3666,6 +3666,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
     const params: string[] = [
       `source_type=${encodeURIComponent(this.qaSourceFilter)}`,
       `category=${encodeURIComponent(this.qaCategoryFilter)}`,
+      this.getClientTimezoneParams(),
     ];
     if (this.isSuperAdmin && this.selectedInstituteId) {
       params.push(`institute_id=${encodeURIComponent(this.selectedInstituteId)}`);
