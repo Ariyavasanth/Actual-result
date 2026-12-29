@@ -7405,7 +7405,44 @@ def upload_answer_sheet(request, current_user=None):
     if not files or len(files) == 0:
         return {"statusMessage": "No files found in upload", "status": False}, 400
 
-    file_items = [(f.filename, f.read()) for f in files if f.filename]
+    raw_items = [(f.filename, f.read()) for f in files if f.filename]
+    page_specs_raw = request.form.get("page_specs")
+    file_items = raw_items
+    if page_specs_raw:
+        try:
+            import json
+            import fitz
+            page_specs = json.loads(page_specs_raw)
+            if isinstance(page_specs, list) and page_specs:
+                by_name = {fname: fbytes for fname, fbytes in raw_items}
+                assembled_items = []
+                for spec in page_specs:
+                    if not isinstance(spec, dict):
+                        continue
+                    fname = spec.get("file_name") or ""
+                    pnums = spec.get("page_numbers") or []
+                    fbytes = by_name.get(fname)
+                    if not fbytes:
+                        continue
+                    if fname.lower().endswith(".pdf") and pnums:
+                        src_doc = fitz.open(stream=fbytes, filetype="pdf")
+                        out_doc = fitz.open()
+                        try:
+                            for pn in pnums:
+                                idx = int(pn) - 1
+                                if 0 <= idx < len(src_doc):
+                                    out_doc.insert_pdf(src_doc, from_page=idx, to_page=idx)
+                            if len(out_doc) > 0:
+                                assembled_items.append((fname, out_doc.tobytes()))
+                        finally:
+                            out_doc.close()
+                            src_doc.close()
+                    else:
+                        assembled_items.append((fname, fbytes))
+                if assembled_items:
+                    file_items = assembled_items
+        except Exception as spec_err:
+            print(f"[start_single_answer_sheet_job] page_specs parse warning: {spec_err}")
     target_inst = (request.form.get("institute_id") or "").strip() or None
     return process_single_student_answer_sheet(
         exam_id=exam_id,
@@ -7452,7 +7489,44 @@ def start_single_answer_sheet_job(request, current_user=None):
     if not files or len(files) == 0:
         return {"statusMessage": "No files found in upload", "status": False}, 400
 
-    file_items = [(f.filename, f.read()) for f in files if f.filename]
+    raw_items = [(f.filename, f.read()) for f in files if f.filename]
+    page_specs_raw = request.form.get("page_specs")
+    file_items = raw_items
+    if page_specs_raw:
+        try:
+            import json
+            import fitz
+            page_specs = json.loads(page_specs_raw)
+            if isinstance(page_specs, list) and page_specs:
+                by_name = {fname: fbytes for fname, fbytes in raw_items}
+                assembled_items = []
+                for spec in page_specs:
+                    if not isinstance(spec, dict):
+                        continue
+                    fname = spec.get("file_name") or ""
+                    pnums = spec.get("page_numbers") or []
+                    fbytes = by_name.get(fname)
+                    if not fbytes:
+                        continue
+                    if fname.lower().endswith(".pdf") and pnums:
+                        src_doc = fitz.open(stream=fbytes, filetype="pdf")
+                        out_doc = fitz.open()
+                        try:
+                            for pn in pnums:
+                                idx = int(pn) - 1
+                                if 0 <= idx < len(src_doc):
+                                    out_doc.insert_pdf(src_doc, from_page=idx, to_page=idx)
+                            if len(out_doc) > 0:
+                                assembled_items.append((fname, out_doc.tobytes()))
+                        finally:
+                            out_doc.close()
+                            src_doc.close()
+                    else:
+                        assembled_items.append((fname, fbytes))
+                if assembled_items:
+                    file_items = assembled_items
+        except Exception as spec_err:
+            print(f"[start_single_answer_sheet_job] page_specs parse warning: {spec_err}")
     target_inst = (request.form.get("institute_id") or "").strip() or None
 
     job_id = str(uuid.uuid4())
@@ -8083,6 +8157,7 @@ import threading
 
 _SPLIT_JOBS = {}
 _SPLIT_JOB_SEGMENT_BYTES = {}  # batch_id -> {seg_idx: pdf_bytes} (used only when GCS is inactive)
+_SPLIT_JOB_SOURCE_BYTES = {}   # batch_id -> original PDF bytes (used only when GCS is inactive)
 _SPLIT_JOBS_LOCK = threading.Lock()
 
 
@@ -8103,6 +8178,7 @@ def cancel_split_multi_student_job(batch_id):
                 job["job_status"] = "cancelled"
                 job["statusMessage"] = "Scanning cancelled"
         _SPLIT_JOB_SEGMENT_BYTES.pop(str(batch_id), None)
+        _SPLIT_JOB_SOURCE_BYTES.pop(str(batch_id), None)
     return {"status": True, "statusMessage": "Scanning cancelled"}, 200
 
 
@@ -9000,6 +9076,29 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
 
             doc.close()
 
+            # Build per-page metadata list from final grouped segments so UI can display
+            # individual page thumbnails and allow page-level assignment/reassignment.
+            page_segment_lookup = {}
+            for seg in segments:
+                seg_pages = seg.get("page_numbers") or list(range(int(seg.get("start_page", 1)), int(seg.get("end_page", 1)) + 1))
+                for p_n in seg_pages:
+                    page_segment_lookup[int(p_n)] = seg
+
+            pages_payload = []
+            for p_info in page_data:
+                p_num = int(p_info["page_num"])
+                seg = page_segment_lookup.get(p_num, {})
+                pages_payload.append({
+                    "page_number": p_num,
+                    "thumbnail_url": p_info["thumb_b64"],
+                    "segment_index": seg.get("segment_index"),
+                    "is_matched": bool(seg.get("is_matched")),
+                    "user_id": seg.get("user_id"),
+                    "student_name": seg.get("student_name") or "",
+                    "roll_no": seg.get("roll_no") or "",
+                    "matched_by": seg.get("matched_by") or "",
+                })
+
             # Build manifest in memory and persist directly to GCS (or RAM fallback if GCS is inactive)
             manifest_data = {
                 "batch_id": batch_id,
@@ -9007,12 +9106,20 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
                 "total_pages": total_pages,
                 "created_at": datetime.utcnow().isoformat(),
                 "original_filename": original_filename,
-                "segments": segments
+                "source_gcs_path": f"split_batches/{exam_id}/{batch_id}/source.pdf",
+                "segments": segments,
+                "pages": pages_payload,
             }
             uploaded_to_gcs = False
             try:
                 from others.gcs_service import gcs_storage
-                if gcs_storage.is_gcs_active() and segment_bytes_map:
+                if gcs_storage.is_gcs_active():
+                    gcs_storage.upload_media(
+                        file_bytes=file_bytes,
+                        filename="source.pdf",
+                        exact_object_path=f"split_batches/{exam_id}/{batch_id}/source.pdf",
+                        expected_type="pdf",
+                    )
                     for seg in segments:
                         seg_idx = seg.get("segment_index")
                         seg_fname = f"segment_{seg_idx}.pdf"
@@ -9034,9 +9141,11 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
             except Exception as gcs_split_err:
                 print(f"[split_multi_student_pdf] GCS backup warning: {gcs_split_err}")
 
-            if not uploaded_to_gcs and segment_bytes_map:
+            if not uploaded_to_gcs:
                 with _SPLIT_JOBS_LOCK:
-                    _SPLIT_JOB_SEGMENT_BYTES[batch_id] = segment_bytes_map
+                    if segment_bytes_map:
+                        _SPLIT_JOB_SEGMENT_BYTES[batch_id] = segment_bytes_map
+                    _SPLIT_JOB_SOURCE_BYTES[batch_id] = file_bytes
 
             matched_count = sum(1 for s in segments if s.get("is_matched") and s.get("user_id"))
             unmatched_count = len(segments) - matched_count
@@ -9074,6 +9183,8 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
                         "credit_exhausted_midway": is_credit_exhausted_overall,
                         "credit_message": "AI credits were exhausted during scanning. Matched sheets were preserved; remaining sheets are marked as Unmatched." if is_credit_exhausted_overall else None,
                         "segments": segments,
+                        "pages": pages_payload,
+                        "original_filename": original_filename,
                         "credit_estimation": credit_estimation,
                         "statusMessage": "Completed"
                     })
@@ -9100,11 +9211,118 @@ def split_and_identify_multi_student_pdf(request, current_user=None):
     }, 202
 
 
+def _assemble_student_pdf_from_batches(exam_id, page_refs):
+    """
+    Builds a combined PDF bytes object from an ordered list of
+    {batch_id, page_number (1-based), segment_index (optional)} page references.
+    Uses source.pdf in GCS/RAM first; falls back to segment_<idx>.pdf if needed.
+    """
+    import fitz
+    from others.gcs_service import gcs_storage
+
+    if not page_refs:
+        return None
+
+    with _SPLIT_JOBS_LOCK:
+        ram_sources = dict(_SPLIT_JOB_SOURCE_BYTES)
+        ram_segments = dict(_SPLIT_JOB_SEGMENT_BYTES)
+
+    source_docs = {}
+    out_doc = fitz.open()
+    try:
+        for ref in page_refs:
+            if not isinstance(ref, dict):
+                continue
+            b_id = str(ref.get("batch_id") or "").strip()
+            p_num = ref.get("page_number")
+            if not b_id or p_num is None:
+                continue
+            p_num = int(p_num)
+            if p_num < 1:
+                continue
+
+            src_doc = source_docs.get(b_id)
+            if src_doc is None and b_id not in source_docs:
+                src_bytes = None
+                if gcs_storage.is_gcs_active():
+                    try:
+                        src_bytes = gcs_storage.download_media_bytes(
+                            f"split_batches/{exam_id}/{b_id}/source.pdf"
+                        )
+                    except Exception:
+                        src_bytes = None
+                if not src_bytes:
+                    src_bytes = ram_sources.get(b_id)
+                if src_bytes:
+                    try:
+                        src_doc = fitz.open(stream=src_bytes, filetype="pdf")
+                    except Exception:
+                        src_doc = None
+                source_docs[b_id] = src_doc
+
+            if src_doc is not None and 0 <= (p_num - 1) < len(src_doc):
+                out_doc.insert_pdf(src_doc, from_page=p_num - 1, to_page=p_num - 1)
+                continue
+
+            # Legacy fallback: segment_<idx>.pdf if source.pdf wasn't stored
+            seg_idx = ref.get("segment_index")
+            if seg_idx is not None:
+                seg_bytes = None
+                if gcs_storage.is_gcs_active():
+                    try:
+                        seg_bytes = gcs_storage.download_media_bytes(
+                            f"split_batches/{exam_id}/{b_id}/segment_{seg_idx}.pdf"
+                        )
+                    except Exception:
+                        seg_bytes = None
+                if not seg_bytes:
+                    seg_bytes = (ram_segments.get(b_id) or {}).get(seg_idx)
+                if seg_bytes:
+                    seg_doc = fitz.open(stream=seg_bytes, filetype="pdf")
+                    try:
+                        out_doc.insert_pdf(seg_doc)
+                    finally:
+                        seg_doc.close()
+
+        if len(out_doc) == 0:
+            return None
+        return out_doc.tobytes()
+    finally:
+        for d in source_docs.values():
+            if d is not None:
+                try:
+                    d.close()
+                except Exception:
+                    pass
+        try:
+            out_doc.close()
+        except Exception:
+            pass
+
+
+def assemble_split_pages_pdf(request, current_user=None):
+    """
+    Assembles a custom PDF from selected split batch page references for single-student
+    evaluation or preview.
+    """
+    req_data = request.get_json(silent=True) or {}
+    exam_id = req_data.get("exam_id")
+    pages = req_data.get("pages") or []
+    if not exam_id or not isinstance(pages, list) or len(pages) == 0:
+        return {"status": False, "statusMessage": "exam_id and non-empty pages list are required"}, 400
+
+    pdf_bytes = _assemble_student_pdf_from_batches(str(exam_id), pages)
+    if not pdf_bytes:
+        return {"status": False, "statusMessage": "Could not assemble PDF from selected pages."}, 404
+    return pdf_bytes, 200
+
+
 def confirm_and_enqueue_split_evaluations(request, current_user=None):
     """
     Takes confirmed student-to-page mappings from teacher and enqueues
     the extracted individual student PDFs directly into BulkEvaluationManager.
-    Supports partial queuing (e.g. allowed_user_ids or limit) when credits are partial.
+    Supports both page-level `assignments` and legacy segment-level `batches`/`mappings`,
+    as well as partial queuing (`allowed_user_ids` / `limit`).
     """
     import os
     import json
@@ -9113,82 +9331,117 @@ def confirm_and_enqueue_split_evaluations(request, current_user=None):
     req_data = request.get_json(silent=True) or {}
     batch_id = req_data.get("batch_id")
     exam_id = req_data.get("exam_id")
+    assignments_payload = req_data.get("assignments") or []
     confirmed_mappings = req_data.get("mappings") or []
     batches_payload = req_data.get("batches") or []
 
-    # Normalize single-batch and multi-batch payloads into a unified mapping list
-    normalized_mappings = []
-    batch_ids_to_clean = set()
-
-    if isinstance(batches_payload, list) and len(batches_payload) > 0:
-        for b_item in batches_payload:
-            if not isinstance(b_item, dict):
-                continue
-            b_id = b_item.get("batch_id") or batch_id
-            if not b_id:
-                continue
-            batch_ids_to_clean.add(str(b_id))
-            for m in (b_item.get("mappings") or []):
-                if isinstance(m, dict):
-                    m_copy = dict(m)
-                    m_copy.setdefault("batch_id", b_id)
-                    normalized_mappings.append(m_copy)
-    elif batch_id:
-        batch_ids_to_clean.add(str(batch_id))
-        for m in confirmed_mappings:
-            if isinstance(m, dict):
-                m_copy = dict(m)
-                m_copy.setdefault("batch_id", batch_id)
-                normalized_mappings.append(m_copy)
-
-    # Support partial queuing if selected by user
-    allowed_uids = req_data.get("allowed_user_ids")
-    if allowed_uids and isinstance(allowed_uids, list):
-        allowed_set = set(str(uid) for uid in allowed_uids if uid)
-        normalized_mappings = [m for m in normalized_mappings if str(m.get("user_id") or "") in allowed_set]
-    elif req_data.get("limit") and int(req_data.get("limit")) > 0:
-        normalized_mappings = normalized_mappings[:int(req_data.get("limit"))]
-
-    if not batch_ids_to_clean or not exam_id:
-        return {"status": False, "statusMessage": "batch_id (or batches) and exam_id are required"}, 400
+    if not exam_id:
+        return {"status": False, "statusMessage": "exam_id is required"}, 400
 
     from others.gcs_service import gcs_storage
 
-    with _SPLIT_JOBS_LOCK:
-        ram_segments_by_batch = {
-            b_id: _SPLIT_JOB_SEGMENT_BYTES.get(b_id, {})
-            for b_id in batch_ids_to_clean
-        }
-
     student_tasks = []
-    for mapping in normalized_mappings:
-        user_id = str(mapping.get("user_id") or "")
-        student_name = mapping.get("student_name") or "Student"
-        roll_no = str(mapping.get("roll_no") or mapping.get("rollNo") or "")
-        seg_idx = mapping.get("segment_index")
-        item_batch_id = str(mapping.get("batch_id") or batch_id or "")
+    batch_ids_to_clean = set()
 
-        if not user_id or user_id.lower() in ("null", "none", "choose student") or not item_batch_id:
-            continue
+    if isinstance(assignments_payload, list) and len(assignments_payload) > 0:
+        allowed_uids = req_data.get("allowed_user_ids")
+        allowed_set = set(str(uid) for uid in allowed_uids if uid) if isinstance(allowed_uids, list) and allowed_uids else None
+        filtered_assignments = [
+            a for a in assignments_payload
+            if isinstance(a, dict) and a.get("user_id") and (not allowed_set or str(a.get("user_id")) in allowed_set)
+        ]
+        if not allowed_set and req_data.get("limit") and int(req_data.get("limit")) > 0:
+            filtered_assignments = filtered_assignments[:int(req_data.get("limit"))]
 
-        pdf_filename = f"segment_{seg_idx}.pdf"
-        pdf_bytes = None
-        if gcs_storage.is_gcs_active():
-            try:
-                pdf_bytes = gcs_storage.download_media_bytes(f"split_batches/{exam_id}/{item_batch_id}/{pdf_filename}")
-            except Exception:
-                pdf_bytes = None
-        if not pdf_bytes:
-            pdf_bytes = ram_segments_by_batch.get(item_batch_id, {}).get(seg_idx)
+        for item in filtered_assignments:
+            user_id = str(item.get("user_id") or "")
+            student_name = item.get("student_name") or "Student"
+            roll_no = str(item.get("roll_no") or item.get("rollNo") or "")
+            page_refs = item.get("pages") or []
+            if not user_id or user_id.lower() in ("null", "none", "choose student") or not page_refs:
+                continue
+            for p_ref in page_refs:
+                if isinstance(p_ref, dict) and p_ref.get("batch_id"):
+                    batch_ids_to_clean.add(str(p_ref.get("batch_id")))
 
-        if pdf_bytes:
-            target_filename = f"{student_name.replace(' ', '_')}_answersheet.pdf"
-            student_tasks.append({
-                "user_id": user_id,
-                "student_name": student_name,
-                "roll_no": roll_no,
-                "file_items": [(target_filename, pdf_bytes)]
-            })
+            pdf_bytes = _assemble_student_pdf_from_batches(str(exam_id), page_refs)
+            if pdf_bytes:
+                target_filename = f"{student_name.replace(' ', '_')}_answersheet.pdf"
+                student_tasks.append({
+                    "user_id": user_id,
+                    "student_name": student_name,
+                    "roll_no": roll_no,
+                    "file_items": [(target_filename, pdf_bytes)]
+                })
+    else:
+        # Legacy segment-based path
+        normalized_mappings = []
+
+        if isinstance(batches_payload, list) and len(batches_payload) > 0:
+            for b_item in batches_payload:
+                if not isinstance(b_item, dict):
+                    continue
+                b_id = b_item.get("batch_id") or batch_id
+                if not b_id:
+                    continue
+                batch_ids_to_clean.add(str(b_id))
+                for m in (b_item.get("mappings") or []):
+                    if isinstance(m, dict):
+                        m_copy = dict(m)
+                        m_copy.setdefault("batch_id", b_id)
+                        normalized_mappings.append(m_copy)
+        elif batch_id:
+            batch_ids_to_clean.add(str(batch_id))
+            for m in confirmed_mappings:
+                if isinstance(m, dict):
+                    m_copy = dict(m)
+                    m_copy.setdefault("batch_id", batch_id)
+                    normalized_mappings.append(m_copy)
+
+        allowed_uids = req_data.get("allowed_user_ids")
+        if allowed_uids and isinstance(allowed_uids, list):
+            allowed_set = set(str(uid) for uid in allowed_uids if uid)
+            normalized_mappings = [m for m in normalized_mappings if str(m.get("user_id") or "") in allowed_set]
+        elif req_data.get("limit") and int(req_data.get("limit")) > 0:
+            normalized_mappings = normalized_mappings[:int(req_data.get("limit"))]
+
+        if not batch_ids_to_clean:
+            return {"status": False, "statusMessage": "batch_id (or batches/assignments) and exam_id are required"}, 400
+
+        with _SPLIT_JOBS_LOCK:
+            ram_segments_by_batch = {
+                b_id: _SPLIT_JOB_SEGMENT_BYTES.get(b_id, {})
+                for b_id in batch_ids_to_clean
+            }
+
+        for mapping in normalized_mappings:
+            user_id = str(mapping.get("user_id") or "")
+            student_name = mapping.get("student_name") or "Student"
+            roll_no = str(mapping.get("roll_no") or mapping.get("rollNo") or "")
+            seg_idx = mapping.get("segment_index")
+            item_batch_id = str(mapping.get("batch_id") or batch_id or "")
+
+            if not user_id or user_id.lower() in ("null", "none", "choose student") or not item_batch_id:
+                continue
+
+            pdf_filename = f"segment_{seg_idx}.pdf"
+            pdf_bytes = None
+            if gcs_storage.is_gcs_active():
+                try:
+                    pdf_bytes = gcs_storage.download_media_bytes(f"split_batches/{exam_id}/{item_batch_id}/{pdf_filename}")
+                except Exception:
+                    pdf_bytes = None
+            if not pdf_bytes:
+                pdf_bytes = ram_segments_by_batch.get(item_batch_id, {}).get(seg_idx)
+
+            if pdf_bytes:
+                target_filename = f"{student_name.replace(' ', '_')}_answersheet.pdf"
+                student_tasks.append({
+                    "user_id": user_id,
+                    "student_name": student_name,
+                    "roll_no": roll_no,
+                    "file_items": [(target_filename, pdf_bytes)]
+                })
 
     if not student_tasks:
         return {"status": False, "statusMessage": "No valid student mappings confirmed to evaluate."}, 400
@@ -9210,15 +9463,17 @@ def confirm_and_enqueue_split_evaluations(request, current_user=None):
         explicit_inst_id=target_inst_id
     )
 
-    with _SPLIT_JOBS_LOCK:
-        for b_id in batch_ids_to_clean:
-            _SPLIT_JOB_SEGMENT_BYTES.pop(b_id, None)
+    if not req_data.get("keep_remaining_pages"):
+        with _SPLIT_JOBS_LOCK:
+            for b_id in batch_ids_to_clean:
+                _SPLIT_JOB_SEGMENT_BYTES.pop(b_id, None)
+                _SPLIT_JOB_SOURCE_BYTES.pop(b_id, None)
 
-    try:
-        if gcs_storage.is_gcs_active():
-            gcs_storage.delete_media(f"split_batches/{exam_id}/latest_batch.json")
-    except Exception:
-        pass
+        try:
+            if gcs_storage.is_gcs_active():
+                gcs_storage.delete_media(f"split_batches/{exam_id}/latest_batch.json")
+        except Exception:
+            pass
 
     return {
         "status": True,

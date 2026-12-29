@@ -1262,11 +1262,54 @@ def start_bulk_evaluation_route():
             uploaded_files_by_name[f.filename] = f.read()
 
     student_tasks = []
-    # If manifest is provided, map each student to their file
+    # If manifest is provided, map each student to their file(s) / page selections
     if manifest and isinstance(manifest, list):
         for item in manifest:
             user_id = str(item.get('user_id') or '')
             st_name = item.get('name') or 'Student'
+            file_entries = item.get('file_entries')
+            if isinstance(file_entries, list) and len(file_entries) > 0:
+                resolved_items = []
+                for fe in file_entries:
+                    if not isinstance(fe, dict):
+                        continue
+                    fe_name = fe.get('file_name') or ''
+                    fe_pages = fe.get('page_numbers') or []
+                    fe_bytes = uploaded_files_by_name.get(fe_name)
+                    if not fe_bytes and fe_name:
+                        for k, v in uploaded_files_by_name.items():
+                            if k == f"{user_id}___{fe_name}" or fe_name in k:
+                                fe_bytes = v
+                                break
+                    if not fe_bytes:
+                        continue
+                    if fe_name.lower().endswith('.pdf') and fe_pages:
+                        try:
+                            import fitz
+                            src_doc = fitz.open(stream=fe_bytes, filetype="pdf")
+                            out_doc = fitz.open()
+                            try:
+                                for pn in fe_pages:
+                                    idx = int(pn) - 1
+                                    if 0 <= idx < len(src_doc):
+                                        out_doc.insert_pdf(src_doc, from_page=idx, to_page=idx)
+                                if len(out_doc) > 0:
+                                    resolved_items.append((fe_name, out_doc.tobytes()))
+                            finally:
+                                out_doc.close()
+                                src_doc.close()
+                        except Exception:
+                            resolved_items.append((fe_name, fe_bytes))
+                    else:
+                        resolved_items.append((fe_name, fe_bytes))
+                if user_id and resolved_items:
+                    student_tasks.append({
+                        "user_id": user_id,
+                        "student_name": st_name,
+                        "file_items": resolved_items
+                    })
+                continue
+
             target_fname = item.get('file_name') or ''
 
             # Find matching file bytes
@@ -1466,6 +1509,20 @@ def confirm_split_evaluation_route():
     response_data, status_code = confirm_and_enqueue_split_evaluations(request, current_user)
     return jsonify(response_data), status_code
 
+
+@edu_blueprint.route('/test-evaluation/assemble-split-pages', methods=['POST'])
+@admin_required
+def assemble_split_pages_route():
+    current_user = get_current_user_from_request()
+    if not is_super_admin(current_user):
+        if not check_institute_toggle(current_user, 'paper'):
+            return jsonify({"status": False, "statusMessage": "Paper Test is disabled for this institute"}), 403
+    from others.exams import assemble_split_pages_pdf
+    result, status_code = assemble_split_pages_pdf(request, current_user)
+    if status_code != 200:
+        return jsonify(result), status_code
+    return Response(result, mimetype='application/pdf'), 200
+
 @edu_blueprint.route('/test-evaluation/pending-split-batch', methods=['GET', 'DELETE'])
 @admin_required
 def pending_split_batch_route():
@@ -1572,7 +1629,15 @@ def get_media_content():
         data = None
         if gcs_path.startswith("split_batches/") and not gcs_storage.is_gcs_active():
             parts = gcs_path.split("/")
-            if len(parts) == 4 and parts[3].startswith("segment_") and parts[3].endswith(".pdf"):
+            if len(parts) == 4 and parts[3] == "source.pdf":
+                try:
+                    b_id = parts[2]
+                    from others.exams import _SPLIT_JOB_SOURCE_BYTES, _SPLIT_JOBS_LOCK
+                    with _SPLIT_JOBS_LOCK:
+                        data = _SPLIT_JOB_SOURCE_BYTES.get(b_id)
+                except Exception:
+                    data = None
+            elif len(parts) == 4 and parts[3].startswith("segment_") and parts[3].endswith(".pdf"):
                 try:
                     b_id = parts[2]
                     s_idx = int(parts[3].replace("segment_", "").replace(".pdf", ""))

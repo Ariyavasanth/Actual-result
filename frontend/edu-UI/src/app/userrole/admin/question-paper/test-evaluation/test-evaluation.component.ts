@@ -40,6 +40,24 @@ export interface ScannedPageItem {
   timestamp?: number;
 }
 
+export interface PaperPageItem {
+  pageId: string;
+  batchId?: string;
+  segmentIndex?: number;
+  sourceFileName: string;
+  pageNumber: number;
+  thumbnailUrl: string;
+  file?: File;
+  isMatched: boolean;
+  assignedUserId?: string;
+  assignedStudentName?: string;
+  assignedRollNo?: string;
+  matchedBy?: string;
+  selected?: boolean;
+  isScanning?: boolean;
+  bulkItemId?: number;
+}
+
 export interface StudentEvaluation {
   sno: number;
   user_id?: string;
@@ -62,6 +80,7 @@ export interface StudentEvaluation {
   subPdfFile?: string;
   splitSegment?: MultiStudentSplitSegment;
   splitBatchId?: string;
+  assignedPages?: PaperPageItem[];
   isRemoving?: boolean;
   isQueued?: boolean;
   isEvaluating?: boolean;
@@ -374,7 +393,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   availableStudents: string[] = ['Choose student'];
   bulkFiles: BulkFileItem[] = [];
 
-  // ─── Multi-Student PDF Bulk Upload State ───
+  // ─── Multi-Student PDF Bulk Upload & Page-Level Identification State ───
   bulkUploadMode: 'individual' | 'combined_pdf' = 'combined_pdf';
   isSplittingPdf = false;
   splitPdfSubscription: Subscription | null = null;
@@ -385,6 +404,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   multiPdfBatches: MultiPdfBatchCard[] = [];
   isMultiPdfDragOver = false;
   isIndividualBulkDragOver = false;
+  paperPages: PaperPageItem[] = [];
+  pageViewMode: 'unidentified' | 'student' = 'unidentified';
+  activeInspectorStudentId: string | null = null;
+  identificationStudentSearch = '';
 
   // ─── Camera & Scanner State ───
   mediaStream: MediaStream | null = null;
@@ -934,6 +957,12 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.selectedStatus = 'All statuses';
     this.hasStartedEvaluation = false;
     this.bulkFiles = [];
+    this.multiPdfBatches = [];
+    this.splitBatchData = null;
+    this.paperPages = [];
+    this.pageViewMode = 'unidentified';
+    this.activeInspectorStudentId = null;
+    this.identificationStudentSearch = '';
     this.instituteFilterSearch = '';
     this.deptFilterSearch = '';
     this.teamFilterSearch = '';
@@ -987,6 +1016,12 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.filteredStudents = [];
     this.hasStartedEvaluation = false;
     this.bulkFiles = [];
+    this.multiPdfBatches = [];
+    this.splitBatchData = null;
+    this.paperPages = [];
+    this.pageViewMode = 'unidentified';
+    this.activeInspectorStudentId = null;
+    this.identificationStudentSearch = '';
     this.resetTestDetails();
     this.recalculateKpiTotals();
   }
@@ -2048,56 +2083,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               const batch = sbRes.data;
               this.splitBatchData = batch;
               const origName = batch.original_filename || 'multistudent.pdf';
-              batch.segments.forEach((seg: MultiStudentSplitSegment, idx: number) => {
-                let foundStudent: StudentEvaluation | undefined;
-                if (seg.user_id) {
-                  foundStudent = this.students.find((s) => String(s.user_id) === String(seg.user_id));
-                }
-                const isAlreadyEvaluated =
-                  foundStudent?.status === 'AI Evaluated' ||
-                  foundStudent?.status === 'Manual Reviewed' ||
-                  foundStudent?.status === 'Need to Check';
-                if (isAlreadyEvaluated) return;
-
-                const pagesLabel = seg.start_page === seg.end_page ? `Page ${seg.start_page}` : `Pages ${seg.start_page}–${seg.end_page}`;
-                const segmentLabel = `${origName} (${pagesLabel})`;
-                const isMatched = !!foundStudent;
-                const bulkItem: BulkFileItem = {
-                  id: Date.now() + idx + Math.floor(Math.random() * 1000),
-                  fileName: segmentLabel,
-                  studentName: foundStudent ? foundStudent.name : seg.student_name || 'Student not identified',
-                  matchedBy: seg.matched_by || (foundStudent ? 'Restored from cloud' : 'No student matched'),
-                  isMatched: isMatched,
-                  isScanning: false,
-                  pagesInfo: this.formatPagesInfo(seg.total_pages),
-                  isPageWarning: false,
-                  aiStatus: 'Waiting',
-                  evaluation: 'Ready for evaluation',
-                  actionText: isMatched ? 'Evaluate' : 'Select student',
-                  actionClass: isMatched ? 'btn-solid-blue' : 'btn-disabled',
-                  selectedStudent: foundStudent ? foundStudent.name : undefined,
-                  selectedUserId: foundStudent ? foundStudent.user_id : undefined,
-                  thumbnailUrl: seg.thumbnail_url,
-                  subPdfFile: seg.sub_pdf_file,
-                  segmentData: seg,
-                  splitBatchId: batch.batch_id
-                };
-                if (foundStudent) {
-                  seg.is_matched = true;
-                  seg.user_id = String(foundStudent.user_id);
-                  seg.student_name = foundStudent.name;
-                  seg.roll_no = foundStudent.rollNo || '';
-                  foundStudent.matchedFile = segmentLabel;
-                  foundStudent.matchedBy = bulkItem.matchedBy;
-                  foundStudent.isMatched = true;
-                  foundStudent.pagesInfo = bulkItem.pagesInfo;
-                  foundStudent.splitSegment = seg;
-                  foundStudent.splitBatchId = batch.batch_id;
-                }
-                this.bulkFiles.push(bulkItem);
-              });
-              this.recalculateKpiTotals();
-              this.filterStudents();
+              const restoredFile = new File([], origName, { type: 'application/pdf' });
+              this.ingestPagesFromSplitResponse(batch, restoredFile, true);
+              this.syncStudentAndBulkStateFromPages();
               this.cdr.detectChanges();
             }
           }
@@ -2361,7 +2349,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       return true;
     }
     const hasPages = this.hasPagesInfo(student.pagesInfo);
-    return !(student.isUploaded || student.rawFile || student.splitSegment || hasPages);
+    const hasAssignedPages = !!(student.assignedPages && student.assignedPages.length > 0);
+    return !(student.isUploaded || student.rawFile || student.splitSegment || hasAssignedPages || hasPages);
   }
 
   getBulkFileRollNo(f: BulkFileItem): string {
@@ -2400,7 +2389,65 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       student.status === 'evaluated';
 
     if (!isEvaluated) {
-      // 1. Single student from a Multi-Student Split PDF: fetch only this student's subPdfFile
+      // 1. Page-level assigned pages (from Multi-Student PDFs or Individual Files)
+      if (student.assignedPages && student.assignedPages.length > 0 && !student.isUploaded) {
+        const batchPages = student.assignedPages.filter((p) => !!p.batchId);
+        const localPages = student.assignedPages.filter((p) => !p.batchId && !!p.file);
+
+        if (batchPages.length > 0 && localPages.length === 0) {
+          student.isEvaluating = true;
+          student.isQueued = false;
+          student.status = 'Evaluating...';
+          student.actionText = 'Evaluating...';
+          student.actionClass = 'btn-evaluating-pulse';
+
+          this.http.post(`${API_BASE}/test-evaluation/assemble-split-pages`, {
+            exam_id: this.selectedExamId,
+            pages: batchPages.map((p) => ({
+              batch_id: p.batchId,
+              page_number: p.pageNumber,
+              segment_index: p.segmentIndex
+            }))
+          }, { responseType: 'blob' }).subscribe({
+            next: (blob) => {
+              const file = new File([blob], `${student.name.replace(/\s+/g, '_')}_answersheet.pdf`, { type: 'application/pdf' });
+              this.evaluateSingleStudentFileInline(student, file);
+            },
+            error: (err) => {
+              student.isEvaluating = false;
+              student.isQueued = false;
+              student.status = 'Failed';
+              student.actionText = 'Retry';
+              student.actionClass = 'btn-retry-danger';
+              this.recalculateKpiTotals();
+              this.filterStudents();
+              console.error('Error assembling assigned split pages:', err);
+              notify('Failed to assemble assigned answer sheet pages for evaluation. Please retry.', 'error');
+            }
+          });
+          return;
+        }
+
+        if (localPages.length > 0 && batchPages.length === 0) {
+          const groupedByFile = new Map<File, number[]>();
+          for (const lp of localPages) {
+            if (!lp.file) continue;
+            if (!groupedByFile.has(lp.file)) {
+              groupedByFile.set(lp.file, []);
+            }
+            groupedByFile.get(lp.file)!.push(lp.pageNumber);
+          }
+          const filesToSend = Array.from(groupedByFile.keys());
+          const pageSpecs = Array.from(groupedByFile.entries()).map(([f, pNums]) => ({
+            file_name: f.name,
+            page_numbers: pNums.sort((a, b) => a - b)
+          }));
+          this.evaluateSingleStudentFileInline(student, filesToSend[0], filesToSend, pageSpecs);
+          return;
+        }
+      }
+
+      // 2. Single student from a Multi-Student Split PDF: fetch only this student's subPdfFile
       if (student.splitSegment && student.splitBatchId && !student.isUploaded) {
         const subPdfFile = student.subPdfFile || student.splitSegment.sub_pdf_file;
         if (subPdfFile) {
@@ -2511,7 +2558,12 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.loadEvaluationDetails(this.selectedExamId, student.user_id);
   }
 
-  private evaluateSingleStudentFileInline(student: StudentEvaluation, file: File): void {
+  private evaluateSingleStudentFileInline(
+    student: StudentEvaluation,
+    file: File,
+    extraFiles?: File[],
+    pageSpecs?: Array<{ file_name: string; page_numbers: number[] }>
+  ): void {
     if (!this.selectedExamId || !student.user_id) return;
 
     const uid = String(student.user_id);
@@ -2586,7 +2638,14 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (targetInstId) {
       formData.append('institute_id', targetInstId);
     }
-    formData.append('file', file);
+    if (extraFiles && extraFiles.length > 0) {
+      extraFiles.forEach((ef) => formData.append('files', ef));
+      if (pageSpecs && pageSpecs.length > 0) {
+        formData.append('page_specs', JSON.stringify(pageSpecs));
+      }
+    } else {
+      formData.append('file', file);
+    }
 
     this.http.post<any>(`${API_BASE}/test-evaluation/upload-answer-sheet-async`, formData).subscribe({
       next: (res) => {
@@ -2684,6 +2743,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           student.matchedFile = undefined;
           student.splitSegment = undefined;
           student.rawFile = undefined;
+          student.assignedPages = undefined;
+          this.paperPages = this.paperPages.filter((p) => String(p.assignedUserId || '') !== uid);
           this.bulkFiles = this.bulkFiles.filter(
             (bf) => !this.doesBulkItemMatchStudent(bf, uid, student.name)
           );
@@ -5258,7 +5319,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
       // Pure AI Identification: no filename matching. Inspect physical paper pages directly via AI.
       const fileItem: BulkFileItem = {
-        id: Date.now() + i,
+        id: Date.now() + i + Math.floor(Math.random() * 1000),
         fileName: f.name,
         studentName: 'Identifying student with AI...',
         matchedBy: 'AI scanning paper pages...',
@@ -5274,12 +5335,101 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       };
 
       this.bulkFiles.push(fileItem);
+      this.extractLocalFilePages(fileItem, f);
       this.identifyStudentFromFile(fileItem, f);
     }
 
     this.recalculateKpiTotals();
     this.filterStudents();
     notify(`Added ${files.length} file(s). AI is scanning answer sheets to identify students...`, 'info');
+  }
+
+  private async extractLocalFilePages(fileItem: BulkFileItem, file: File): Promise<void> {
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      const url = URL.createObjectURL(file);
+      const pageItem: PaperPageItem = {
+        pageId: `local_${fileItem.id}_p1`,
+        sourceFileName: file.name,
+        pageNumber: 1,
+        thumbnailUrl: url,
+        file,
+        isMatched: !!fileItem.isMatched,
+        assignedUserId: fileItem.selectedUserId ? String(fileItem.selectedUserId) : undefined,
+        assignedStudentName: fileItem.isMatched ? fileItem.studentName : undefined,
+        matchedBy: fileItem.matchedBy,
+        selected: false,
+        isScanning: !!fileItem.isScanning,
+        bulkItemId: fileItem.id
+      };
+      this.paperPages.push(pageItem);
+      this.syncStudentAndBulkStateFromPages();
+      this.cdr.detectChanges();
+      return;
+    }
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const doc = await pdfjsLib.getDocument({
+        data: arrayBuffer,
+        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+        cMapPacked: true,
+      }).promise;
+      const total = doc.numPages || 1;
+      fileItem.pagesInfo = this.formatPagesInfo(total);
+
+      for (let p = 1; p <= total; p++) {
+        if (!this.bulkFiles.some((bf) => bf.id === fileItem.id)) {
+          break;
+        }
+        const page = await doc.getPage(p);
+        const viewport = page.getViewport({ scale: 0.9 });
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        let thumbUrl = '';
+        if (ctx) {
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          thumbUrl = canvas.toDataURL('image/jpeg', 0.82);
+        }
+        this.paperPages.push({
+          pageId: `local_${fileItem.id}_p${p}`,
+          sourceFileName: file.name,
+          pageNumber: p,
+          thumbnailUrl: thumbUrl,
+          file,
+          isMatched: !!fileItem.isMatched,
+          assignedUserId: fileItem.selectedUserId ? String(fileItem.selectedUserId) : undefined,
+          assignedStudentName: fileItem.isMatched ? fileItem.studentName : undefined,
+          matchedBy: fileItem.matchedBy,
+          selected: false,
+          isScanning: !!fileItem.isScanning,
+          bulkItemId: fileItem.id
+        });
+      }
+      try { doc.destroy(); } catch { }
+      this.syncStudentAndBulkStateFromPages();
+      this.cdr.detectChanges();
+    } catch (err) {
+      console.warn('Could not extract thumbnails from individual PDF:', err);
+      this.paperPages.push({
+        pageId: `local_${fileItem.id}_p1`,
+        sourceFileName: file.name,
+        pageNumber: 1,
+        thumbnailUrl: '',
+        file,
+        isMatched: !!fileItem.isMatched,
+        assignedUserId: fileItem.selectedUserId ? String(fileItem.selectedUserId) : undefined,
+        assignedStudentName: fileItem.isMatched ? fileItem.studentName : undefined,
+        matchedBy: fileItem.matchedBy,
+        selected: false,
+        isScanning: !!fileItem.isScanning,
+        bulkItemId: fileItem.id
+      });
+      this.syncStudentAndBulkStateFromPages();
+      this.cdr.detectChanges();
+    }
   }
 
   identifyStudentFromFile(fileItem: BulkFileItem, file: File): void {
@@ -5303,6 +5453,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.http.post<any>(`${API_BASE}/test-evaluation/identify-student`, formData).subscribe({
       next: (res) => {
         fileItem.isScanning = false;
+        const linkedPages = this.paperPages.filter((p) => p.bulkItemId === fileItem.id);
+        linkedPages.forEach((p) => { p.isScanning = false; });
+
         if (res?.credit_error || (res && res.status === false && (res?.error_code === 'AI_CREDIT_EXHAUSTED' || res?.credit_error))) {
           this.aiCreditAlert.handleAiError(res, 'Student Paper Identification');
           fileItem.isMatched = false;
@@ -5311,8 +5464,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           fileItem.aiStatus = 'Waiting';
           fileItem.actionText = 'Select student';
           fileItem.actionClass = 'btn-disabled';
-          this.recalculateKpiTotals();
-          this.filterStudents();
+          linkedPages.forEach((p) => { p.isMatched = false; p.matchedBy = 'AI Credit Quota Exhausted'; });
+          this.syncStudentAndBulkStateFromPages();
           return;
         }
 
@@ -5323,9 +5476,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               (res.roll_no && s.rollNo && s.rollNo.toLowerCase() === String(res.roll_no).toLowerCase())
           );
 
-          const isAlreadyEvaluated = foundStudent?.status === 'AI Evaluated' || foundStudent?.status === 'Manual Reviewed' || foundStudent?.status === 'Need to Check';
+          const isAlreadyEvaluated = this.isStudentAlreadyEvaluated(foundStudent);
 
-          fileItem.isMatched = true;
+          fileItem.isMatched = !!foundStudent;
           fileItem.studentName = res.student_name || foundStudent?.name || 'Identified Student';
           fileItem.selectedUserId = res.user_id || foundStudent?.user_id;
           fileItem.selectedStudent = fileItem.studentName;
@@ -5334,16 +5487,20 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           fileItem.actionText = isAlreadyEvaluated ? 'Review' : 'Evaluate';
           fileItem.actionClass = 'btn-solid-blue';
 
-          if (foundStudent) {
-            foundStudent.matchedFile = fileItem.fileName;
-            foundStudent.matchedBy = fileItem.matchedBy;
-            foundStudent.isMatched = true;
-            foundStudent.rawFile = fileItem.file;
-            foundStudent.isUploaded = false;
-            foundStudent.pagesInfo = fileItem.pagesInfo;
-            foundStudent.status = isAlreadyEvaluated ? foundStudent.status : 'Not Evaluated';
-            foundStudent.actionText = isAlreadyEvaluated ? 'Review' : 'Evaluate';
-            foundStudent.actionClass = 'btn-solid-blue';
+          if (foundStudent && !isAlreadyEvaluated) {
+            linkedPages.forEach((p) => {
+              p.isMatched = true;
+              p.assignedUserId = String(foundStudent.user_id);
+              p.assignedStudentName = foundStudent.name;
+              p.assignedRollNo = foundStudent.rollNo || '';
+              p.matchedBy = fileItem.matchedBy;
+            });
+          } else {
+            linkedPages.forEach((p) => {
+              p.isMatched = false;
+              p.assignedUserId = undefined;
+              p.matchedBy = 'Unidentified';
+            });
           }
           notify(`Identified ${fileItem.studentName} from ${fileItem.fileName} (${fileItem.matchedBy})`, 'success');
         } else {
@@ -5353,9 +5510,13 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           fileItem.aiStatus = 'Waiting';
           fileItem.actionText = 'Select student';
           fileItem.actionClass = 'btn-disabled';
+          linkedPages.forEach((p) => {
+            p.isMatched = false;
+            p.assignedUserId = undefined;
+            p.matchedBy = 'Unidentified';
+          });
         }
-        this.recalculateKpiTotals();
-        this.filterStudents();
+        this.syncStudentAndBulkStateFromPages();
       },
       error: (err) => {
         fileItem.isScanning = false;
@@ -5365,8 +5526,15 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         fileItem.aiStatus = 'Waiting';
         fileItem.actionText = 'Select student';
         fileItem.actionClass = 'btn-disabled';
-        this.recalculateKpiTotals();
-        this.filterStudents();
+        this.paperPages
+          .filter((p) => p.bulkItemId === fileItem.id)
+          .forEach((p) => {
+            p.isScanning = false;
+            p.isMatched = false;
+            p.assignedUserId = undefined;
+            p.matchedBy = 'Unidentified';
+          });
+        this.syncStudentAndBulkStateFromPages();
         console.warn('Student identification failed for file:', fileItem.fileName, err);
 
         // Raise AI Credit modal popup if credits are exhausted
@@ -5491,6 +5659,16 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   get totalMultiPdfReadyCount(): number {
+    if (this.paperPages.length > 0) {
+      const seen = new Set<string>();
+      for (const p of this.paperPages) {
+        if (!p.isMatched || !p.assignedUserId) continue;
+        const st = this.students.find((row) => String(row.user_id) === String(p.assignedUserId));
+        if (this.isStudentAlreadyEvaluated(st)) continue;
+        seen.add(String(p.assignedUserId));
+      }
+      return seen.size;
+    }
     const seen = new Set<string>();
     let count = 0;
     for (const card of this.multiPdfBatches) {
@@ -5527,6 +5705,297 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     };
     this.multiPdfBatches.push(card);
     this.executeMultiStudentPdfSplitForCard(card);
+  }
+
+  private ingestPagesFromSplitResponse(res: any, file: File, isFinal: boolean): void {
+    const batchId = res?.batch_id;
+    if (!batchId) return;
+
+    this.paperPages = this.paperPages.filter((p) => p.batchId !== batchId);
+
+    if (Array.isArray(res.pages) && res.pages.length > 0) {
+      res.pages.forEach((p: any) => {
+        let foundStudent: StudentEvaluation | undefined;
+        if (p.user_id) {
+          foundStudent = this.students.find((s) => String(s.user_id) === String(p.user_id));
+        }
+        if (!foundStudent && (p.student_name || p.roll_no)) {
+          const pName = (p.student_name || '').toLowerCase();
+          foundStudent = this.students.find(
+            (s) =>
+              (pName && s.name && s.name.toLowerCase() === pName) ||
+              (p.roll_no && s.rollNo && s.rollNo.toLowerCase() === p.roll_no.toLowerCase())
+          );
+        }
+        const canAssign = !!foundStudent && !this.isStudentAlreadyEvaluated(foundStudent);
+        this.paperPages.push({
+          pageId: `${batchId}_p${p.page_number}`,
+          batchId,
+          segmentIndex: p.segment_index,
+          sourceFileName: file.name,
+          pageNumber: Number(p.page_number),
+          thumbnailUrl: p.thumbnail_url || '',
+          file: file.size > 0 ? file : undefined,
+          isMatched: canAssign,
+          assignedUserId: canAssign ? String(foundStudent!.user_id) : undefined,
+          assignedStudentName: canAssign ? foundStudent!.name : undefined,
+          assignedRollNo: canAssign ? (foundStudent!.rollNo || '') : undefined,
+          matchedBy: canAssign ? (p.matched_by || 'Identified from test paper') : 'Unidentified',
+          selected: false,
+          isScanning: !isFinal
+        });
+      });
+      return;
+    }
+
+    // Fallback when only segments are present (e.g. legacy cached batch)
+    if (Array.isArray(res.segments)) {
+      res.segments.forEach((seg: MultiStudentSplitSegment) => {
+        let foundStudent: StudentEvaluation | undefined;
+        if (seg.user_id) {
+          foundStudent = this.students.find((s) => String(s.user_id) === String(seg.user_id));
+        }
+        if (!foundStudent && (seg.student_name || seg.roll_no)) {
+          const segName = (seg.student_name || '').toLowerCase();
+          foundStudent = this.students.find(
+            (s) =>
+              (segName && s.name && s.name.toLowerCase() === segName) ||
+              (seg.roll_no && s.rollNo && s.rollNo.toLowerCase() === seg.roll_no.toLowerCase())
+          );
+        }
+        const canAssign = !!foundStudent && !this.isStudentAlreadyEvaluated(foundStudent);
+        const pageNums = (seg.page_numbers && seg.page_numbers.length > 0)
+          ? seg.page_numbers.map((n) => Number(n))
+          : Array.from(
+              { length: Math.max(1, (seg.end_page || seg.start_page || 1) - (seg.start_page || 1) + 1) },
+              (_, i) => (seg.start_page || 1) + i
+            );
+
+        pageNums.forEach((pNum) => {
+          this.paperPages.push({
+            pageId: `${batchId}_p${pNum}`,
+            batchId,
+            segmentIndex: seg.segment_index,
+            sourceFileName: file.name,
+            pageNumber: pNum,
+            thumbnailUrl: seg.thumbnail_url || '',
+            file: file.size > 0 ? file : undefined,
+            isMatched: canAssign,
+            assignedUserId: canAssign ? String(foundStudent!.user_id) : undefined,
+            assignedStudentName: canAssign ? foundStudent!.name : undefined,
+            assignedRollNo: canAssign ? (foundStudent!.rollNo || '') : undefined,
+            matchedBy: canAssign ? (seg.matched_by || 'Identified from test paper') : 'Unidentified',
+            selected: false,
+            isScanning: !isFinal
+          });
+        });
+      });
+
+      if (file.size > 0) {
+        this.hydrateSplitThumbnailsFromLocalPdf(batchId, file);
+      }
+    }
+  }
+
+  private async hydrateSplitThumbnailsFromLocalPdf(batchId: string, file: File): Promise<void> {
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const doc = await pdfjsLib.getDocument({
+        data: arrayBuffer,
+        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+        cMapPacked: true,
+      }).promise;
+      const batchPages = this.paperPages.filter((p) => p.batchId === batchId);
+      for (const pItem of batchPages) {
+        if (pItem.pageNumber < 1 || pItem.pageNumber > (doc.numPages || 0)) continue;
+        const page = await doc.getPage(pItem.pageNumber);
+        const viewport = page.getViewport({ scale: 0.9 });
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          pItem.thumbnailUrl = canvas.toDataURL('image/jpeg', 0.82);
+        }
+      }
+      try { doc.destroy(); } catch { }
+      this.cdr.detectChanges();
+    } catch (err) {
+      console.warn('Could not hydrate local PDF thumbnails:', err);
+    }
+  }
+
+  private formatPageRangeLabel(pageNums: number[]): string {
+    if (!pageNums || pageNums.length === 0) return '';
+    const sorted = [...pageNums].sort((a, b) => a - b);
+    const isSeq = sorted.every((p, i, arr) => i === 0 || p === arr[i - 1] + 1);
+    if (sorted.length === 1) return `Page ${sorted[0]}`;
+    if (isSeq) return `Pages ${sorted[0]}–${sorted[sorted.length - 1]}`;
+    return `Pages ${sorted.join(', ')}`;
+  }
+
+  private buildAssignedPagesLabel(pages: PaperPageItem[]): string {
+    if (!pages || pages.length === 0) return '';
+    const byFile = new Map<string, number[]>();
+    for (const p of pages) {
+      if (!byFile.has(p.sourceFileName)) byFile.set(p.sourceFileName, []);
+      byFile.get(p.sourceFileName)!.push(p.pageNumber);
+    }
+    if (byFile.size === 1) {
+      const [fname, pNums] = Array.from(byFile.entries())[0];
+      return `${fname} (${this.formatPageRangeLabel(pNums)})`;
+    }
+    return `${pages.length} pages across ${byFile.size} files`;
+  }
+
+  private syncStudentAndBulkStateFromPages(): void {
+    const pagesByUser = new Map<string, PaperPageItem[]>();
+    for (const p of this.paperPages) {
+      if (p.isMatched && p.assignedUserId) {
+        const uid = String(p.assignedUserId);
+        if (!pagesByUser.has(uid)) pagesByUser.set(uid, []);
+        pagesByUser.get(uid)!.push(p);
+      }
+    }
+
+    for (const s of this.students) {
+      if (this.isStudentAlreadyEvaluated(s) || s.isEvaluating || s.isQueued) {
+        continue;
+      }
+      const uid = s.user_id ? String(s.user_id) : '';
+      const assigned = uid ? (pagesByUser.get(uid) || []) : [];
+      s.assignedPages = assigned;
+
+      if (assigned.length > 0) {
+        const label = this.buildAssignedPagesLabel(assigned);
+        s.matchedFile = label;
+        s.matchedBy = assigned[0].matchedBy || 'Assigned';
+        s.isMatched = true;
+        s.pagesInfo = this.formatPagesInfo(assigned.length);
+        s.thumbnailUrl = assigned[0].thumbnailUrl;
+        s.rawFile = assigned[0].file;
+        s.splitBatchId = assigned.find((p) => p.batchId)?.batchId;
+        s.status = 'Not Evaluated';
+        s.actionText = 'Evaluate';
+        s.actionClass = 'btn-solid-blue';
+      } else if (!s.isUploaded && !(s.scannedPagesData && s.scannedPagesData.length > 0)) {
+        this.resetStudentEvaluationFile(s);
+      }
+    }
+
+    // Keep scanning placeholders + rebuild matched/unmatched summary items in bulkFiles
+    const scanningPlaceholders = this.bulkFiles.filter((bf) => bf.isScanning);
+    const rebuilt: BulkFileItem[] = [...scanningPlaceholders];
+
+    pagesByUser.forEach((pages, uid) => {
+      const st = this.students.find((s) => String(s.user_id) === uid);
+      if (!st || this.isStudentAlreadyEvaluated(st)) return;
+      const first = pages[0];
+      rebuilt.push({
+        id: Number(uid) || Date.now() + Math.floor(Math.random() * 10000),
+        fileName: this.buildAssignedPagesLabel(pages),
+        studentName: st.name,
+        matchedBy: first.matchedBy || 'Assigned',
+        isMatched: true,
+        isScanning: false,
+        pagesInfo: this.formatPagesInfo(pages.length),
+        isPageWarning: false,
+        aiStatus: 'Waiting',
+        evaluation: 'Ready for evaluation',
+        actionText: 'Evaluate',
+        actionClass: 'btn-solid-blue',
+        selectedStudent: st.name,
+        selectedUserId: uid,
+        thumbnailUrl: first.thumbnailUrl,
+        splitBatchId: pages.find((p) => p.batchId)?.batchId,
+        file: first.file
+      });
+    });
+
+    for (const p of this.paperPages) {
+      if (!p.isMatched && !p.isScanning) {
+        rebuilt.push({
+          id: p.bulkItemId || Date.now() + p.pageNumber + Math.floor(Math.random() * 10000),
+          fileName: `${p.sourceFileName} (Page ${p.pageNumber})`,
+          studentName: 'Student not identified',
+          matchedBy: 'No student matched',
+          isMatched: false,
+          isScanning: false,
+          pagesInfo: this.formatPagesInfo(1),
+          isPageWarning: false,
+          aiStatus: 'Waiting',
+          evaluation: 'Ready for evaluation',
+          actionText: 'Select student',
+          actionClass: 'btn-disabled',
+          thumbnailUrl: p.thumbnailUrl,
+          splitBatchId: p.batchId,
+          file: p.file
+        });
+      }
+    }
+
+    this.bulkFiles = rebuilt;
+
+    // Keep multiPdfBatches card counts & segments synced for top batch cards
+    for (const card of this.multiPdfBatches) {
+      if (!card.batchId || card.status !== 'completed') continue;
+      const cardPages = this.paperPages.filter((p) => p.batchId === card.batchId);
+      const segs: MultiStudentSplitSegment[] = [];
+      const byStu = new Map<string, PaperPageItem[]>();
+      const unmPages: PaperPageItem[] = [];
+      for (const cp of cardPages) {
+        if (cp.isMatched && cp.assignedUserId) {
+          const u = String(cp.assignedUserId);
+          if (!byStu.has(u)) byStu.set(u, []);
+          byStu.get(u)!.push(cp);
+        } else {
+          unmPages.push(cp);
+        }
+      }
+      let idx = 0;
+      byStu.forEach((pList, uid) => {
+        const nums = pList.map((x) => x.pageNumber).sort((a, b) => a - b);
+        segs.push({
+          segment_index: idx++,
+          start_page: nums[0],
+          end_page: nums[nums.length - 1],
+          page_numbers: nums,
+          total_pages: nums.length,
+          user_id: uid,
+          student_name: pList[0].assignedStudentName || 'Student',
+          roll_no: pList[0].assignedRollNo || '',
+          is_matched: true,
+          confidence: 100,
+          matched_by: pList[0].matchedBy || 'Assigned',
+          thumbnail_url: pList[0].thumbnailUrl,
+          batch_id: card.batchId
+        });
+      });
+      if (unmPages.length > 0) {
+        const nums = unmPages.map((x) => x.pageNumber).sort((a, b) => a - b);
+        segs.push({
+          segment_index: idx++,
+          start_page: nums[0],
+          end_page: nums[nums.length - 1],
+          page_numbers: nums,
+          total_pages: nums.length,
+          student_name: `Unidentified (${this.formatPageRangeLabel(nums)})`,
+          roll_no: '',
+          is_matched: false,
+          confidence: 0,
+          matched_by: 'Unidentified',
+          thumbnail_url: unmPages[0].thumbnailUrl,
+          batch_id: card.batchId
+        });
+      }
+      card.segments = segs;
+      card.identifiedCount = byStu.size;
+      card.unmatchedCount = unmPages.length;
+    }
+
+    this.recalculateKpiTotals();
+    this.filterStudents();
   }
 
   private syncSplitSegments(res: any, file: File, isFinal: boolean): number {
@@ -5577,10 +6046,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         seg.roll_no = foundStudent!.rollNo || '';
       }
 
-      const isAlreadyEvaluated =
-        foundStudent?.status === 'AI Evaluated' ||
-        foundStudent?.status === 'Manual Reviewed' ||
-        foundStudent?.status === 'Need to Check';
+      const isAlreadyEvaluated = this.isStudentAlreadyEvaluated(foundStudent);
 
       const bulkItem: BulkFileItem = {
         id: Date.now() + idx + Math.floor(Math.random() * 1000),
@@ -5626,9 +6092,12 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
     if (isFinal) {
       this.splitBatchData = res;
+      this.ingestPagesFromSplitResponse(res, file, true);
+      this.syncStudentAndBulkStateFromPages();
+    } else {
+      this.recalculateKpiTotals();
+      this.filterStudents();
     }
-    this.recalculateKpiTotals();
-    this.filterStudents();
     return matchedCount;
   }
 
@@ -5834,6 +6303,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     }
 
     if (card.batchId) {
+      this.paperPages = this.paperPages.filter((p) => p.batchId !== card.batchId && p.file !== card.file);
       this.bulkFiles = this.bulkFiles.filter((b) => b.splitBatchId !== card.batchId && b.file !== card.file);
       for (const s of this.students) {
         if (s.splitBatchId === card.batchId) {
@@ -5841,23 +6311,25 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         }
       }
     } else {
+      this.paperPages = this.paperPages.filter((p) => p.file !== card.file);
       this.bulkFiles = this.bulkFiles.filter((b) => b.file !== card.file);
     }
 
     this.multiPdfBatches = this.multiPdfBatches.filter((b) => b.id !== card.id);
     this.updateIsSplittingFlag();
-    this.recalculateKpiTotals();
-    this.filterStudents();
+    this.syncStudentAndBulkStateFromPages();
     notify(`Removed "${card.fileName}"`, 'info');
   }
 
   previewSplitSegment(card: MultiPdfBatchCard, seg: MultiStudentSplitSegment): void {
-    const matchedItem = this.bulkFiles.find(
-      (b) => b.splitBatchId === card.batchId && b.segmentData?.segment_index === seg.segment_index
-    );
-    if (matchedItem) {
-      this.openAnswerSheetPreview(matchedItem);
+    if (seg.is_matched && seg.user_id) {
+      const stu = this.students.find((s) => String(s.user_id) === String(seg.user_id));
+      if (stu) {
+        this.inspectStudentPages(stu);
+        return;
+      }
     }
+    this.switchToUnidentifiedView();
   }
 
   splitAndEvaluateAllBatches(): void {
@@ -6083,7 +6555,54 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.isBulkEvaluating || this.isUploading) {
       return;
     }
-    // Ensure all matched bulkFiles have their rawFile and matching properties synced to this.students
+
+    // Page-level evaluation path when paperPages are populated
+    const assignedBatchStudents: Array<{
+      student: StudentEvaluation;
+      pages: PaperPageItem[];
+    }> = [];
+    const assignedLocalStudents: StudentEvaluation[] = [];
+
+    for (const s of this.students) {
+      if (this.isStudentAlreadyEvaluated(s) || s.isUploaded || !s.user_id) continue;
+      const pages = s.assignedPages || [];
+      if (pages.length === 0) continue;
+      const hasBatchPages = pages.some((p) => !!p.batchId);
+      const hasLocalPages = pages.some((p) => !p.batchId && !!p.file);
+      if (hasBatchPages && !hasLocalPages) {
+        assignedBatchStudents.push({ student: s, pages });
+      } else if (hasLocalPages) {
+        assignedLocalStudents.push(s);
+      }
+    }
+
+    if (assignedBatchStudents.length > 0) {
+      if (!this.selectedExamId) {
+        notify('Please select an exam first.', 'info');
+        return;
+      }
+      this.hasStartedEvaluation = true;
+      if (this.previewAnswerSheet && this.previewAnswerSheet.isMatched) {
+        this.closeAnswerSheetPreview();
+      }
+      this.confirmAssignedBatchEvaluation(assignedBatchStudents);
+      return;
+    }
+
+    if (assignedLocalStudents.length > 0) {
+      if (!this.selectedExamId) {
+        notify('Please select an exam first.', 'info');
+        return;
+      }
+      this.hasStartedEvaluation = true;
+      if (this.previewAnswerSheet && this.previewAnswerSheet.isMatched) {
+        this.closeAnswerSheetPreview();
+      }
+      this.confirmIndividualBulkEvaluation(assignedLocalStudents);
+      return;
+    }
+
+    // Legacy fallback: ensure all matched bulkFiles have their rawFile and matching properties synced to this.students
     for (const bf of this.bulkFiles) {
       if (bf.isMatched && (bf.file || bf.segmentData)) {
         const targetStudent = this.students.find(
@@ -6198,56 +6717,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     );
 
     if (pendingUploads.length > 0) {
-      this.isBulkEvaluating = true;
-      const studentEstimates = pendingUploads.map((s) => ({
-        user_id: s.user_id,
-        student_name: s.name,
-        pages: s.scannedPagesData && s.scannedPagesData.length ? s.scannedPagesData.length : 1
-      }));
-
-      // Pre-flight estimation for individual bulk upload
-      this.http.post<any>(`${API_BASE}/test-evaluation/estimate-credits`, {
-        exam_id: this.selectedExamId,
-        institute_id: this.getTargetInstituteId(),
-        students: studentEstimates
-      }).subscribe({
-        next: (est) => {
-          if (est && est.status && !est.has_sufficient) {
-            this.aiCreditAlert.confirmEvaluationEstimate({
-              title: 'Insufficient Credits for Full Evaluation',
-              totalStudents: est.total_students,
-              totalPages: est.total_pages,
-              estimatedTokens: est.estimated_tokens,
-              availableCredits: est.available_credits,
-              usableCredits: est.usable_credits,
-              minimumReserve: est.minimum_reserve || 1000,
-              feasibleCount: est.feasible_count,
-              pendingCount: est.pending_count,
-              feasibleUserIds: est.feasible_user_ids,
-              pendingUserIds: est.pending_user_ids
-            }).subscribe((choice) => {
-              if (choice && choice.action === 'continue' && (choice.allowedCount || 0) > 0) {
-                const allowedSet = new Set(
-                  choice.allowedUserIds && choice.allowedUserIds.length
-                    ? choice.allowedUserIds
-                    : pendingUploads.slice(0, choice.allowedCount).map((s) => String(s.user_id))
-                );
-                const feasibleUploads = pendingUploads.filter((s) => allowedSet.has(String(s.user_id)));
-                this.executeIndividualBulkEvaluation(feasibleUploads, Array.from(allowedSet));
-              } else {
-                this.isBulkEvaluating = false;
-                this.isUploading = false;
-                notify('Bulk evaluation cancelled. No credits consumed.', 'info');
-              }
-            });
-            return;
-          }
-          this.executeIndividualBulkEvaluation(pendingUploads);
-        },
-        error: () => {
-          this.executeIndividualBulkEvaluation(pendingUploads);
-        }
-      });
+      this.confirmIndividualBulkEvaluation(pendingUploads);
     } else {
       // Update bulk files state
       for (const f of this.bulkFiles) {
@@ -6263,6 +6733,212 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       this.filterStudents();
       notify('All matched sheets are already evaluated.', 'info');
     }
+  }
+
+  private confirmAssignedBatchEvaluation(
+    assignedList: Array<{ student: StudentEvaluation; pages: PaperPageItem[] }>
+  ): void {
+    if (!assignedList.length || !this.selectedExamId) return;
+    this.isBulkEvaluating = true;
+    const estimateList = assignedList.map((entry) => ({
+      user_id: entry.student.user_id,
+      student_name: entry.student.name,
+      pages: entry.pages.length || 1
+    }));
+
+    this.http.post<any>(`${API_BASE}/test-evaluation/estimate-credits`, {
+      exam_id: this.selectedExamId,
+      institute_id: this.getTargetInstituteId(),
+      students: estimateList
+    }).subscribe({
+      next: (est) => {
+        if (est && est.status && !est.has_sufficient) {
+          this.aiCreditAlert.confirmEvaluationEstimate({
+            title: 'Insufficient Credits for Full Evaluation',
+            totalStudents: est.total_students,
+            totalPages: est.total_pages,
+            estimatedTokens: est.estimated_tokens,
+            availableCredits: est.available_credits,
+            usableCredits: est.usable_credits,
+            minimumReserve: est.minimum_reserve || 1000,
+            feasibleCount: est.feasible_count,
+            pendingCount: est.pending_count,
+            feasibleUserIds: est.feasible_user_ids,
+            pendingUserIds: est.pending_user_ids
+          }).subscribe((result) => {
+            if (result && result.action === 'continue' && (result.allowedCount || 0) > 0) {
+              const allowedSet = new Set(
+                result.allowedUserIds && result.allowedUserIds.length
+                  ? result.allowedUserIds
+                  : assignedList.slice(0, result.allowedCount).map((e) => String(e.student.user_id))
+              );
+              const partial = assignedList.filter((e) => allowedSet.has(String(e.student.user_id)));
+              this.executeAssignedBatchEvaluation(partial, Array.from(allowedSet));
+            } else {
+              this.isBulkEvaluating = false;
+              this.isUploading = false;
+              notify('Evaluation cancelled. No credits consumed.', 'info');
+            }
+          });
+          return;
+        }
+        this.executeAssignedBatchEvaluation(assignedList);
+      },
+      error: () => {
+        this.executeAssignedBatchEvaluation(assignedList);
+      }
+    });
+  }
+
+  private executeAssignedBatchEvaluation(
+    assignedList: Array<{ student: StudentEvaluation; pages: PaperPageItem[] }>,
+    allowedUids?: string[]
+  ): void {
+    if (!assignedList.length || !this.selectedExamId) return;
+    notify(`Queuing ${assignedList.length} student answer sheets for background AI evaluation...`, 'info');
+    this.isUploading = true;
+    this.isBulkEvaluating = true;
+    this.hasStartedEvaluation = true;
+
+    this.studentLiveList = assignedList.map(({ student }) => ({
+      userId: String(student.user_id),
+      studentName: student.name || 'Student',
+      rollNo: student.rollNo || '',
+      status: 'Waiting',
+      statusPhase: 'Waiting in queue',
+      totalQuestions: 0,
+      completedQuestions: 0,
+      failedQuestions: 0,
+      progressPercent: 0,
+      isExpanded: false,
+      questions: []
+    }));
+    this.bulkProgress = {
+      total: assignedList.length,
+      completed: 0,
+      failed: 0,
+      percentage: 0,
+      message: 'Processing multi-student answer sheets in background...'
+    };
+    this.syncBatchProgressFromBulk('processing');
+
+    const queuedSet = new Set(assignedList.map((e) => String(e.student.user_id)));
+    for (const s of this.students) {
+      if (s.user_id && queuedSet.has(String(s.user_id))) {
+        s.isQueued = true;
+        s.isEvaluating = false;
+        s.status = 'Evaluating...';
+        s.actionText = 'Queued...';
+        s.actionClass = 'btn-evaluating-pulse';
+      }
+    }
+
+    const payload: any = {
+      exam_id: this.selectedExamId,
+      institute_id: this.getTargetInstituteId(),
+      keep_remaining_pages: this.unidentifiedPages.length > 0,
+      assignments: assignedList.map(({ student, pages }) => ({
+        user_id: String(student.user_id),
+        student_name: student.name,
+        roll_no: student.rollNo || '',
+        pages: [...pages]
+          .sort((a, b) => a.pageNumber - b.pageNumber)
+          .map((p) => ({
+            batch_id: p.batchId,
+            page_number: p.pageNumber,
+            segment_index: p.segmentIndex
+          }))
+      }))
+    };
+    if (allowedUids && allowedUids.length > 0) {
+      payload.allowed_user_ids = allowedUids;
+    }
+
+    this.http.post<any>(`${API_BASE}/test-evaluation/confirm-split-evaluation`, payload).subscribe({
+      next: (res) => {
+        if (res && res.status && res.job_id) {
+          this.activeBulkJobId = res.job_id;
+          sessionStorage.setItem('activeBulkJobId', res.job_id);
+          this.paperPages = this.paperPages.filter(
+            (p) => !p.assignedUserId || !queuedSet.has(String(p.assignedUserId))
+          );
+          if (this.unidentifiedPages.length === 0) {
+            this.multiPdfBatches = this.multiPdfBatches.filter((c) => c.status === 'scanning');
+            this.splitBatchData = null;
+          }
+          this.syncStudentAndBulkStateFromPages();
+          this.startEvaluationEventStream(res.job_id);
+          notify(`Enqueued ${res.total} students for evaluation. Streaming live results...`, 'success');
+        } else {
+          this.isUploading = false;
+          this.isBulkEvaluating = false;
+          notify(res?.statusMessage || 'Failed to start evaluation queue.', 'error');
+        }
+      },
+      error: (err) => {
+        this.isUploading = false;
+        this.isBulkEvaluating = false;
+        console.error('Error confirming page-level evaluation:', err);
+        if (!this.aiCreditAlert.handleAiError(err, 'Bulk Evaluation')) {
+          notify(err?.error?.statusMessage || 'Failed to enqueue evaluation.', 'error');
+        }
+      }
+    });
+  }
+
+  private confirmIndividualBulkEvaluation(pendingUploads: StudentEvaluation[]): void {
+    if (!pendingUploads.length) return;
+    this.isBulkEvaluating = true;
+    const studentEstimates = pendingUploads.map((s) => ({
+      user_id: s.user_id,
+      student_name: s.name,
+      pages: (s.assignedPages && s.assignedPages.length)
+        ? s.assignedPages.length
+        : (s.scannedPagesData && s.scannedPagesData.length ? s.scannedPagesData.length : 1)
+    }));
+
+    this.http.post<any>(`${API_BASE}/test-evaluation/estimate-credits`, {
+      exam_id: this.selectedExamId,
+      institute_id: this.getTargetInstituteId(),
+      students: studentEstimates
+    }).subscribe({
+      next: (est) => {
+        if (est && est.status && !est.has_sufficient) {
+          this.aiCreditAlert.confirmEvaluationEstimate({
+            title: 'Insufficient Credits for Full Evaluation',
+            totalStudents: est.total_students,
+            totalPages: est.total_pages,
+            estimatedTokens: est.estimated_tokens,
+            availableCredits: est.available_credits,
+            usableCredits: est.usable_credits,
+            minimumReserve: est.minimum_reserve || 1000,
+            feasibleCount: est.feasible_count,
+            pendingCount: est.pending_count,
+            feasibleUserIds: est.feasible_user_ids,
+            pendingUserIds: est.pending_user_ids
+          }).subscribe((choice) => {
+            if (choice && choice.action === 'continue' && (choice.allowedCount || 0) > 0) {
+              const allowedSet = new Set(
+                choice.allowedUserIds && choice.allowedUserIds.length
+                  ? choice.allowedUserIds
+                  : pendingUploads.slice(0, choice.allowedCount).map((s) => String(s.user_id))
+              );
+              const feasibleUploads = pendingUploads.filter((s) => allowedSet.has(String(s.user_id)));
+              this.executeIndividualBulkEvaluation(feasibleUploads, Array.from(allowedSet));
+            } else {
+              this.isBulkEvaluating = false;
+              this.isUploading = false;
+              notify('Bulk evaluation cancelled. No credits consumed.', 'info');
+            }
+          });
+          return;
+        }
+        this.executeIndividualBulkEvaluation(pendingUploads);
+      },
+      error: () => {
+        this.executeIndividualBulkEvaluation(pendingUploads);
+      }
+    });
   }
 
   private executeIndividualBulkEvaluation(uploads: StudentEvaluation[], allowedUids?: string[]): void {
@@ -6313,19 +6989,45 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       formData.append('institute_id', targetInstId);
     }
 
-    const manifest = uploads.map((s) => ({
-      user_id: s.user_id,
-      name: s.name,
-      file_name: s.rawFile?.name
-    }));
+    const manifest = uploads.map((s) => {
+      if (s.assignedPages && s.assignedPages.length > 0) {
+        const byFile = new Map<string, number[]>();
+        for (const p of s.assignedPages) {
+          const fname = p.file?.name || p.sourceFileName;
+          if (!byFile.has(fname)) byFile.set(fname, []);
+          byFile.get(fname)!.push(p.pageNumber);
+        }
+        return {
+          user_id: s.user_id,
+          name: s.name,
+          file_entries: Array.from(byFile.entries()).map(([file_name, page_numbers]) => ({
+            file_name,
+            page_numbers: page_numbers.sort((a, b) => a - b)
+          }))
+        };
+      }
+      return {
+        user_id: s.user_id,
+        name: s.name,
+        file_name: s.rawFile?.name
+      };
+    });
     formData.append('manifest', JSON.stringify(manifest));
 
     if (allowedUids && allowedUids.length > 0) {
       allowedUids.forEach((uid) => formData.append('allowed_user_ids', uid));
     }
 
+    const uploadedFileKeys = new Set<string>();
     uploads.forEach((s) => {
-      if (s.rawFile) {
+      if (s.assignedPages && s.assignedPages.length > 0) {
+        for (const p of s.assignedPages) {
+          if (p.file && !uploadedFileKeys.has(p.file.name)) {
+            uploadedFileKeys.add(p.file.name);
+            formData.append('files', p.file, p.file.name);
+          }
+        }
+      } else if (s.rawFile) {
         formData.append('files', s.rawFile, `${s.user_id}___${s.rawFile.name}`);
       }
     });
@@ -6335,6 +7037,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         if (res && res.status && res.job_id) {
           this.activeBulkJobId = res.job_id;
           sessionStorage.setItem('activeBulkJobId', res.job_id);
+          this.paperPages = this.paperPages.filter(
+            (p) => !p.assignedUserId || !queuedSet.has(String(p.assignedUserId))
+          );
+          this.syncStudentAndBulkStateFromPages();
           this.startEvaluationEventStream(res.job_id);
           notify(`Enqueued ${res.total} students for evaluation. Streaming live results...`, 'success');
         } else {
@@ -6864,7 +7570,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             .map((st) => String(st.userId))
         );
 
-        // 1. Remove only completed students' items from bulkFiles
+        // 1. Remove only completed students' items from bulkFiles and paperPages
+        this.paperPages = this.paperPages.filter(
+          (p) => !p.assignedUserId || !completedUids.has(String(p.assignedUserId))
+        );
         this.bulkFiles = this.bulkFiles.filter((bf) => {
           const bfUid = bf.selectedUserId ? String(bf.selectedUserId) : '';
           const segUid = bf.segmentData?.user_id ? String(bf.segmentData.user_id) : '';
@@ -6895,6 +7604,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             s.matchedFile = undefined;
             s.rawFile = undefined;
             s.splitSegment = undefined;
+            s.assignedPages = undefined;
           }
         });
         this.recalculateKpiTotals();
@@ -7412,6 +8122,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     if (this.previewAnswerSheet && this.previewAnswerSheet.fileName === fileItem.fileName) {
       this.closeAnswerSheetPreview();
     }
+    this.paperPages = this.paperPages.filter(
+      (p) => p.bulkItemId !== fileItem.id && (!fileItem.file || p.file !== fileItem.file)
+    );
     const idx = this.bulkFiles.findIndex((f) => f.id === fileItem.id || f.fileName === fileItem.fileName);
     if (idx !== -1) {
       this.bulkFiles.splice(idx, 1);
@@ -7427,9 +8140,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     const fileInputs = document.querySelectorAll('input[type="file"]') as NodeListOf<HTMLInputElement>;
     fileInputs.forEach((input) => (input.value = ''));
 
-    this.recalculateKpiTotals();
+    this.syncStudentAndBulkStateFromPages();
     this.refreshBatchSummaryAfterRemoval(matchedStudent ? String(matchedStudent.user_id) : undefined);
-    this.filterStudents();
     notify(`Removed "${fileItem.fileName}"`, 'info');
   }
 
@@ -7438,7 +8150,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       this.stopSplittingPdf();
     }
     this.hasStartedEvaluation = false;
-    if (!this.bulkFiles || this.bulkFiles.length === 0) return;
+    if ((!this.bulkFiles || this.bulkFiles.length === 0) && this.paperPages.length === 0) return;
 
     for (const f of this.bulkFiles) {
       const matchedStudent = this.students.find(
@@ -7448,11 +8160,20 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         this.resetStudentEvaluationFile(matchedStudent);
       }
     }
+    for (const s of this.students) {
+      if (!this.isStudentAlreadyEvaluated(s) && !s.isUploaded) {
+        this.resetStudentEvaluationFile(s);
+      }
+    }
 
     this.closeAnswerSheetPreview();
     this.bulkFiles = [];
     this.multiPdfBatches = [];
     this.splitBatchData = null;
+    this.paperPages = [];
+    this.pageViewMode = 'unidentified';
+    this.activeInspectorStudentId = null;
+    this.identificationStudentSearch = '';
     if (this.selectedExamId) {
       this.http.delete(`${API_BASE}/test-evaluation/pending-split-batch?exam_id=${this.selectedExamId}`).subscribe();
     }
@@ -7473,6 +8194,28 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     const fileName = student.matchedFile;
     if (this.previewAnswerSheet && (this.previewAnswerSheet.fileName === fileName || (student.rawFile && this.previewAnswerSheet.file === student.rawFile))) {
       this.closeAnswerSheetPreview();
+    }
+    if (student.user_id) {
+      const uid = String(student.user_id);
+      let detachedAny = false;
+      for (const p of this.paperPages) {
+        if (String(p.assignedUserId || '') === uid) {
+          p.isMatched = false;
+          p.assignedUserId = undefined;
+          p.assignedStudentName = undefined;
+          p.assignedRollNo = undefined;
+          p.matchedBy = 'Unidentified';
+          p.selected = false;
+          detachedAny = true;
+        }
+      }
+      if (detachedAny) {
+        this.resetStudentEvaluationFile(student);
+        this.syncStudentAndBulkStateFromPages();
+        this.refreshBatchSummaryAfterRemoval(uid);
+        notify(`Moved pages for ${student.name} back to Unidentified.`, 'info');
+        return;
+      }
     }
     if (fileName) {
       const bIdx = this.bulkFiles.findIndex((f) => f.fileName === fileName || (f.file && f.file === student.rawFile));
@@ -7514,6 +8257,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     student.subPdfFile = undefined;
     student.splitSegment = undefined;
     student.splitBatchId = undefined;
+    student.assignedPages = undefined;
     student.missingPagesWarning = undefined;
     if (!student.isUploaded) {
       student.pagesInfo = this.formatPagesInfo(0);
@@ -7579,7 +8323,227 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   get isScanningBulkFiles(): boolean {
-    return this.bulkFiles.some((f: BulkFileItem) => !!f.isScanning);
+    return this.bulkFiles.some((f: BulkFileItem) => !!f.isScanning) || this.isSplittingPdf;
+  }
+
+  get unidentifiedPages(): PaperPageItem[] {
+    return this.paperPages.filter((p) => !p.isMatched && !p.isScanning);
+  }
+
+  get assignedPaperPages(): PaperPageItem[] {
+    return this.paperPages.filter((p) => p.isMatched && !p.isScanning);
+  }
+
+  get activeInspectorStudent(): StudentEvaluation | null {
+    if (!this.activeInspectorStudentId) return null;
+    return this.students.find((s) => String(s.user_id) === String(this.activeInspectorStudentId)) || null;
+  }
+
+  get inspectedStudentPages(): PaperPageItem[] {
+    if (!this.activeInspectorStudentId) return [];
+    return this.paperPages.filter(
+      (p) => p.isMatched && String(p.assignedUserId || '') === String(this.activeInspectorStudentId)
+    );
+  }
+
+  get currentLeftPanelPages(): PaperPageItem[] {
+    return this.pageViewMode === 'student' ? this.inspectedStudentPages : this.unidentifiedPages;
+  }
+
+  get selectedUnidentifiedPages(): PaperPageItem[] {
+    return this.unidentifiedPages.filter((p) => !!p.selected);
+  }
+
+  get selectedInspectedPages(): PaperPageItem[] {
+    return this.inspectedStudentPages.filter((p) => !!p.selected);
+  }
+
+  get currentSelectedPagesCount(): number {
+    return this.pageViewMode === 'student'
+      ? this.selectedInspectedPages.length
+      : this.selectedUnidentifiedPages.length;
+  }
+
+  get filteredIdentificationStudents(): StudentEvaluation[] {
+    const eligible = (this.students || []).filter(
+      (st) => !this.isStudentAlreadyEvaluated(st) && !st.isEvaluating && !st.isQueued
+    );
+    const q = (this.identificationStudentSearch || '').toLowerCase().trim();
+    if (!q) return eligible;
+    return eligible.filter(
+      (st) =>
+        (st.name && st.name.toLowerCase().includes(q)) ||
+        (st.rollNo && st.rollNo.toLowerCase().includes(q)) ||
+        (st.user_id && String(st.user_id).toLowerCase().includes(q))
+    );
+  }
+
+  hasAssignedPages(student: StudentEvaluation): boolean {
+    if (!student?.user_id) return false;
+    return this.paperPages.some((p) => p.isMatched && String(p.assignedUserId || '') === String(student.user_id));
+  }
+
+  togglePageSelection(page: PaperPageItem, event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    page.selected = !page.selected;
+  }
+
+  onPageCheckboxChange(page: PaperPageItem, checked: boolean): void {
+    page.selected = checked;
+  }
+
+  selectAllCurrentPages(): void {
+    const list = this.currentLeftPanelPages;
+    const allSelected = list.length > 0 && list.every((p) => !!p.selected);
+    list.forEach((p) => { p.selected = !allSelected; });
+  }
+
+  clearCurrentPageSelection(): void {
+    this.paperPages.forEach((p) => { p.selected = false; });
+  }
+
+  switchToUnidentifiedView(): void {
+    this.pageViewMode = 'unidentified';
+    this.activeInspectorStudentId = null;
+    this.clearCurrentPageSelection();
+  }
+
+  inspectStudentPages(student: StudentEvaluation): void {
+    if (!student?.user_id) return;
+    this.activeInspectorStudentId = String(student.user_id);
+    this.pageViewMode = 'student';
+    this.clearCurrentPageSelection();
+  }
+
+  onRightPanelStudentClick(student: StudentEvaluation): void {
+    if (!student?.user_id) return;
+    if (this.isStudentAlreadyEvaluated(student)) {
+      notify('This student has already been evaluated.', 'info');
+      return;
+    }
+
+    if (this.pageViewMode === 'unidentified' && this.selectedUnidentifiedPages.length > 0) {
+      this.assignSelectedUnidentifiedToStudent(student);
+      return;
+    }
+
+    if (this.pageViewMode === 'student' && this.selectedInspectedPages.length > 0) {
+      if (String(student.user_id) !== String(this.activeInspectorStudentId)) {
+        this.reassignSelectedPagesToStudent(student);
+      }
+      return;
+    }
+
+    this.inspectStudentPages(student);
+  }
+
+  assignSelectedUnidentifiedToStudent(student: StudentEvaluation): void {
+    if (!student?.user_id) return;
+    if (this.isStudentAlreadyEvaluated(student)) {
+      notify('This student is already evaluated.', 'info');
+      return;
+    }
+    const selected = this.selectedUnidentifiedPages;
+    if (selected.length === 0) return;
+
+    for (const p of selected) {
+      p.isMatched = true;
+      p.assignedUserId = String(student.user_id);
+      p.assignedStudentName = student.name;
+      p.assignedRollNo = student.rollNo || '';
+      p.matchedBy = 'Manually assigned';
+      p.selected = false;
+    }
+
+    this.syncStudentAndBulkStateFromPages();
+    notify(`Assigned ${selected.length} page${selected.length > 1 ? 's' : ''} to ${student.name}.`, 'success');
+  }
+
+  reassignSelectedPagesToStudent(targetStudent: StudentEvaluation): void {
+    if (!targetStudent?.user_id) return;
+    if (this.isStudentAlreadyEvaluated(targetStudent)) {
+      notify('Cannot reassign pages to an already evaluated student.', 'info');
+      return;
+    }
+    const selected = this.selectedInspectedPages;
+    if (selected.length === 0) return;
+
+    for (const p of selected) {
+      p.isMatched = true;
+      p.assignedUserId = String(targetStudent.user_id);
+      p.assignedStudentName = targetStudent.name;
+      p.assignedRollNo = targetStudent.rollNo || '';
+      p.matchedBy = 'Manually reassigned';
+      p.selected = false;
+    }
+
+    this.syncStudentAndBulkStateFromPages();
+    notify(`Moved ${selected.length} page${selected.length > 1 ? 's' : ''} to ${targetStudent.name}.`, 'success');
+  }
+
+  unassignSelectedStudentPages(): void {
+    const selected = this.selectedInspectedPages;
+    if (selected.length === 0) return;
+
+    for (const p of selected) {
+      p.isMatched = false;
+      p.assignedUserId = undefined;
+      p.assignedStudentName = undefined;
+      p.assignedRollNo = undefined;
+      p.matchedBy = 'Unidentified';
+      p.selected = false;
+    }
+
+    this.syncStudentAndBulkStateFromPages();
+    notify(`Moved ${selected.length} page${selected.length > 1 ? 's' : ''} back to Unidentified.`, 'info');
+  }
+
+  removePaperPage(page: PaperPageItem, event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    this.paperPages = this.paperPages.filter((p) => p.pageId !== page.pageId);
+    this.syncStudentAndBulkStateFromPages();
+    notify(`Removed Page ${page.pageNumber} of "${page.sourceFileName}"`, 'info');
+  }
+
+  async previewPaperPage(page: PaperPageItem): Promise<void> {
+    if (!page) return;
+    const title = `${page.sourceFileName} — Page ${page.pageNumber}${page.isMatched && page.assignedStudentName ? ' (' + page.assignedStudentName + ')' : ' (Unidentified)'}`;
+    if (page.thumbnailUrl) {
+      this.openImageModal(page.thumbnailUrl, title);
+      return;
+    }
+    if (page.file && (page.file.type === 'application/pdf' || page.sourceFileName.toLowerCase().endsWith('.pdf'))) {
+      try {
+        const arrayBuffer = await page.file.arrayBuffer();
+        const doc = await pdfjsLib.getDocument({
+          data: arrayBuffer,
+          cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+          cMapPacked: true,
+        }).promise;
+        const pdfPage = await doc.getPage(page.pageNumber);
+        const viewport = pdfPage.getViewport({ scale: 1.5 });
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          await pdfPage.render({ canvasContext: ctx, viewport }).promise;
+          page.thumbnailUrl = canvas.toDataURL('image/jpeg', 0.88);
+          this.openImageModal(page.thumbnailUrl, title);
+        }
+        try { doc.destroy(); } catch { }
+      } catch {
+        notify('Unable to render preview for this page.', 'info');
+      }
+      return;
+    }
+    if (page.file) {
+      this.openImageModal(URL.createObjectURL(page.file), title);
+    }
   }
 
   get unmatchedBulkFiles(): BulkFileItem[] {
@@ -7587,10 +8551,22 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   get unmatchedCount(): number {
+    if (this.paperPages.length > 0) {
+      return this.paperPages.filter((p) => !p.isMatched && !p.isScanning).length;
+    }
     return this.bulkFiles.filter((f: BulkFileItem) => !f.isMatched && !f.isScanning).length;
   }
 
   get matchedCount(): number {
+    if (this.paperPages.length > 0) {
+      const uids = new Set<string>();
+      for (const p of this.paperPages) {
+        if (p.isMatched && p.assignedUserId) {
+          uids.add(String(p.assignedUserId));
+        }
+      }
+      return uids.size;
+    }
     return this.bulkFiles.filter((f: BulkFileItem) => f.isMatched).length;
   }
 
