@@ -1,4 +1,20 @@
 # Changelog
+## [2.6.19] - 2026-12-29
+
+### Features & Enhancements
+- **Edit/Add Paper Modal & Test Evaluation UI (`backend/app.py`, `backend/others/exams.py`, `backend/others/questions.py`, `test-evaluation.component.ts/.html/.scss`)**:
+  - Implemented the Edit/Add Paper modal in `TestEvaluationComponent` with drag-and-drop/file selection, camera capture, and image preview with pan/zoom controls.
+  - Updated the evaluation stepper to a 4-step flow, added timezone support, and enhanced test selection filters (including `created-by-me` and terminology updates).
+- **AI Credits, Dynamic Pricing & Usage Analytics (`backend/others/ai_credits.py`, `backend/others/openai_pricing.py`, `backend/services/ai_pricing/pricing_calculator.py`, `backend/jobs/pricing_sync_job.py`, `backend/db/models.py`, `ai-credits.component.ts/.html/.scss`)**:
+  - Added dynamic AI model pricing sync, database migrations (`20261228_add_ai_model_pricing_system.sql`, `20261229_widen_openai_requests_columns.sql`), and input/output/total cost calculations.
+  - Enhanced `AiCreditsComponent` with custom date range and global date filters, timezone support, grouped feature sections with utilization progress bars, student/page-wise usage breakdowns, a searchable summary table, and an improved empty-state UI.
+- **API Collections & Configuration (`postman/`)**:
+  - Added Postman collections and environment configurations for authentication, AI credit management, pricing management, notifications, and usage analytics.
+
+### Version Tracking
+- Bumped application patch version to `2.6.19` across `version.ts`, `package.json`, `package-lock.json`, and changelog.
+
+---
 ## [2.6.18] - 2026-12-23
 
 ### Features & Enhancements
