@@ -851,12 +851,17 @@
 
     <!-- Empty State when no tests match -->
     <div class="empty-test-state" *ngIf="!testsLoading && summaryRows.length === 0">
-      <mat-icon>inbox</mat-icon>
-      <p>
+      <div class="empty-state-icon-wrap">
+        <mat-icon>inbox</mat-icon>
+      </div>
+      <h4 class="empty-state-title">
+        {{ testSearchTerm.trim() ? 'No matching tests found' : 'No AI usage records found' }}
+      </h4>
+      <p class="empty-state-desc">
         {{
           testSearchTerm.trim()
-            ? 'No tests match your search.'
-            : 'No tests recorded with AI consumption for this institute scope.'
+            ? 'Try adjusting your search query or filters.'
+            : 'There are currently no tests recorded with AI consumption for this institute.'
         }}
       </p>
     </div>
@@ -1060,8 +1065,11 @@
 
           <tr *ngIf="expandedCellTests.length === 0">
             <td colspan="7" class="empty-test-state">
-              <mat-icon>inbox</mat-icon>
-              <p>No tests found for this selection.</p>
+              <div class="empty-state-icon-wrap">
+                <mat-icon>inbox</mat-icon>
+              </div>
+              <h4 class="empty-state-title">No AI usage records found</h4>
+              <p class="empty-state-desc">No tests found for this selection.</p>
             </td>
           </tr>
         </tbody>
@@ -1295,8 +1303,13 @@
 
           <tr *ngIf="!qaLoading && qaUsageList.length === 0">
             <td colspan="8" class="empty-test-state">
-              <mat-icon>inbox</mat-icon>
-              <p>No Question &amp; Answer AI usage recorded for the selected filters.</p>
+              <div class="empty-state-icon-wrap">
+                <mat-icon>inbox</mat-icon>
+              </div>
+              <h4 class="empty-state-title">No AI usage records found</h4>
+              <p class="empty-state-desc">
+                No Question &amp; Answer AI usage recorded for the selected filters.
+              </p>
             </td>
           </tr>
         </tbody>
