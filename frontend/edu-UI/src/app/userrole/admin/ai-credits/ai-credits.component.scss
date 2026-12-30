@@ -2106,7 +2106,9 @@
   }
 
   .test-badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
     padding: 4px 10px;
     border-radius: 12px;
     font-size: 12px;

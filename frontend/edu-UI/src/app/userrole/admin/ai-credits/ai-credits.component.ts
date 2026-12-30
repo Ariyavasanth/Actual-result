@@ -3485,7 +3485,11 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
   getQaDisplayTitle(item: QaUsageItem): string {
     const title = String(item?.title || '').trim();
     const subject = String(item?.subject || '').trim();
-    return subject ? `${title} (${subject})` : title;
+    if (!subject) return title;
+    if (title.toLowerCase().endsWith(`(${subject.toLowerCase()})`)) {
+      return title;
+    }
+    return `${title} (${subject})`;
   }
 
   getQaTotalCostUsd(item: QaUsageItem): number {
