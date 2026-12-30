@@ -2743,13 +2743,14 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             const totalCount = data.total_questions !== undefined
               ? Number(data.total_questions)
               : (liveCard.questions.length || defaultTotalQ);
+            const clampedSavedCount = totalCount > 0 ? Math.min(savedCount, totalCount) : savedCount;
 
-            student.completedQuestions = savedCount;
+            student.completedQuestions = clampedSavedCount;
             student.totalQuestions = totalCount;
-            liveCard.completedQuestions = savedCount;
+            liveCard.completedQuestions = clampedSavedCount;
             liveCard.totalQuestions = totalCount;
-            liveCard.progressPercent = Math.min(100, Math.round((savedCount / Math.max(1, totalCount)) * 100));
-            liveCard.statusPhase = `${savedCount} / ${totalCount} Questions Evaluated`;
+            liveCard.progressPercent = Math.min(100, Math.round((clampedSavedCount / Math.max(1, totalCount)) * 100));
+            liveCard.statusPhase = `${clampedSavedCount} / ${totalCount} Questions Evaluated`;
             updateSingleProgress();
             this.cdr.detectChanges();
           } catch { }
@@ -7699,11 +7700,14 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
                 student.status = 'Evaluating...';
                 student.isEvaluating = true;
                 student.isQueued = false;
-                student.completedQuestions = stData.completed_questions || 0;
                 student.totalQuestions =
                   stData.total_questions && Number(stData.total_questions) > 0
                     ? Number(stData.total_questions)
                     : undefined;
+                const snapCompleted = Number(stData.completed_questions || 0);
+                student.completedQuestions = student.totalQuestions
+                  ? Math.min(snapCompleted, student.totalQuestions)
+                  : snapCompleted;
                 student.actionText = 'Evaluating...';
                 student.actionClass = 'btn-evaluating-pulse';
               } else if (stData.status === 'queued') {
@@ -7852,11 +7856,14 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           student.status = 'Evaluating...';
           student.isEvaluating = true;
           student.isQueued = false;
-          if (data.completed_questions !== undefined) {
-            student.completedQuestions = data.completed_questions;
+          if (data.total_questions !== undefined && Number(data.total_questions) > 0) {
+            student.totalQuestions = Number(data.total_questions);
           }
-          if (data.total_questions !== undefined) {
-            student.totalQuestions = data.total_questions;
+          if (data.completed_questions !== undefined) {
+            const compVal = Number(data.completed_questions);
+            student.completedQuestions = student.totalQuestions && student.totalQuestions > 0
+              ? Math.min(compVal, student.totalQuestions)
+              : compVal;
           }
         }
         if (liveTarget) {

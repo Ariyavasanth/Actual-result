@@ -6818,6 +6818,7 @@ def process_single_student_answer_sheet(
                         return False, 0.0, q_num_local, str(q_err)
 
                 stream_saved_qids = set()
+                stream_failed_qids = set()
                 stream_saved_lock = threading.Lock()
                 stream_counts = {"completed": 0, "failed": 0}
                 eval_target_qids_set = set()
@@ -6934,8 +6935,10 @@ def process_single_student_answer_sheet(
                             pass
 
                     ai_stream_completed = {"count": 0}
+                    ai_stream_qids = set()
                     ai_stream_total = len(eval_target_q_nums) or len(all_exam_q_nums) or 1
                     live_total_q_count = paper_total_q_count
+                    valid_target_qids = eval_target_qids_set if eval_target_qids_set else seen_qids_rubric
 
                     def _on_ai_question_done(ev_obj):
                         if cancel_check and cancel_check():
@@ -6944,19 +6947,28 @@ def process_single_student_answer_sheet(
                             return
                         qid_val = str(ev_obj.get("question_id") or "").strip()
                         q_num_val = ev_obj.get("question_number") or exam_q_num_by_qid.get(qid_val)
-                        ai_stream_completed["count"] += 1
+                        is_valid_target_qid = bool(qid_val) and (
+                            qid_val in valid_target_qids if valid_target_qids else True
+                        )
 
-                        if on_progress:
-                            try:
-                                on_progress("question_ai_evaluated", {
-                                    "user_id": str(user_id),
-                                    "question_id": qid_val,
-                                    "question_number": q_num_val,
-                                    "completed": ai_stream_completed["count"],
-                                    "total": ai_stream_total,
-                                })
-                            except Exception:
-                                pass
+                        if is_valid_target_qid:
+                            with stream_saved_lock:
+                                if qid_val not in ai_stream_qids:
+                                    ai_stream_qids.add(qid_val)
+                                    ai_stream_completed["count"] = min(len(ai_stream_qids), ai_stream_total)
+                                ai_comp_now = ai_stream_completed["count"]
+
+                            if on_progress:
+                                try:
+                                    on_progress("question_ai_evaluated", {
+                                        "user_id": str(user_id),
+                                        "question_id": qid_val,
+                                        "question_number": q_num_val,
+                                        "completed": ai_comp_now,
+                                        "total": ai_stream_total,
+                                    })
+                                except Exception:
+                                    pass
 
                         if not qid_val:
                             return
@@ -6977,13 +6989,24 @@ def process_single_student_answer_sheet(
                         finally:
                             q_db.close()
 
+                        if not is_valid_target_qid:
+                            return
+
                         with stream_saved_lock:
                             if ok:
-                                stream_saved_qids.add(qid_val)
-                                stream_counts["completed"] += 1
+                                if qid_val not in stream_saved_qids:
+                                    stream_saved_qids.add(qid_val)
+                                    stream_failed_qids.discard(qid_val)
                             else:
-                                stream_counts["failed"] += 1
-                            comp_now = stream_counts["completed"]
+                                if qid_val not in stream_saved_qids and qid_val not in stream_failed_qids:
+                                    stream_failed_qids.add(qid_val)
+                            stream_counts["completed"] = len(stream_saved_qids)
+                            stream_counts["failed"] = len(stream_failed_qids)
+                            comp_now = (
+                                min(stream_counts["completed"], live_total_q_count)
+                                if live_total_q_count
+                                else stream_counts["completed"]
+                            )
                             fail_now = stream_counts["failed"]
 
                         if on_progress:
@@ -7115,8 +7138,7 @@ def process_single_student_answer_sheet(
                                 for iqid in ignored_qids_set:
                                     if iqid in stream_saved_qids:
                                         stream_saved_qids.discard(iqid)
-                                        if stream_counts["completed"] > 0:
-                                            stream_counts["completed"] -= 1
+                                stream_counts["completed"] = len(stream_saved_qids)
                         if eval_sections and not evaluations_by_qid:
                             ai_failure_msg = "AI evaluation returned no graded answers."
                             ai_failure_code = 502
@@ -7266,18 +7288,38 @@ def process_single_student_answer_sheet(
                 }, 500
 
             # Persist any remaining questions not already saved during AI streaming
-            completed_q_count = stream_counts["completed"]
-            failed_q_count = stream_counts["failed"]
+            completed_qids = set(stream_saved_qids)
+            failed_qids = set(stream_failed_qids)
             total_q_count = len(seen_qids_rubric) or len(eval_target_qids_set)
+            completed_q_count = (
+                min(len(completed_qids), total_q_count)
+                if total_q_count
+                else len(completed_qids)
+            )
+            failed_q_count = len(failed_qids)
 
             for qid_str in seen_qids_rubric:
                 if qid_str in stream_saved_qids or qid_str in already_evaluated_qids:
-                    if qid_str in already_evaluated_qids:
-                        completed_q_count += 1
+                    if qid_str in already_evaluated_qids and qid_str not in completed_qids:
+                        completed_qids.add(qid_str)
+                        failed_qids.discard(qid_str)
+                        completed_q_count = (
+                            min(len(completed_qids), total_q_count)
+                            if total_q_count
+                            else len(completed_qids)
+                        )
+                        failed_q_count = len(failed_qids)
                     continue
                 ok, awarded, q_num, q_err = _persist_single_question(session, qid_str)
                 if ok:
-                    completed_q_count += 1
+                    completed_qids.add(qid_str)
+                    failed_qids.discard(qid_str)
+                    completed_q_count = (
+                        min(len(completed_qids), total_q_count)
+                        if total_q_count
+                        else len(completed_qids)
+                    )
+                    failed_q_count = len(failed_qids)
                     if on_progress:
                         try:
                             on_progress("question_saved", {
@@ -7293,7 +7335,9 @@ def process_single_student_answer_sheet(
                         except Exception as cb_err:
                             print(f"[upload_answer_sheet] progress callback warning: {cb_err}")
                 else:
-                    failed_q_count += 1
+                    if qid_str not in completed_qids:
+                        failed_qids.add(qid_str)
+                    failed_q_count = len(failed_qids)
                     print(f"[upload_answer_sheet] Error saving Question {q_num} (qid: {qid_str}): {q_err}")
                     if on_progress:
                         try:
@@ -8525,6 +8569,7 @@ def process_edit_student_paper(
 
         evaluations_by_qid = {}
         stream_saved_qids = set()
+        stream_failed_qids = set()
         stream_saved_lock = threading.Lock()
         stream_counts = {"completed": 0, "failed": 0}
         eval_total_count = max(1, len(eval_target_q_nums))
@@ -8591,11 +8636,15 @@ def process_edit_student_paper(
                     q_db.close()
                 with stream_saved_lock:
                     if ok:
-                        stream_saved_qids.add(qid_val)
-                        stream_counts["completed"] += 1
+                        if qid_val not in stream_saved_qids:
+                            stream_saved_qids.add(qid_val)
+                            stream_failed_qids.discard(qid_val)
                     else:
-                        stream_counts["failed"] += 1
-                    comp_now = stream_counts["completed"]
+                        if qid_val not in stream_saved_qids and qid_val not in stream_failed_qids:
+                            stream_failed_qids.add(qid_val)
+                    stream_counts["completed"] = len(stream_saved_qids)
+                    stream_counts["failed"] = len(stream_failed_qids)
+                    comp_now = min(stream_counts["completed"], eval_total_count)
                     fail_now = stream_counts["failed"]
                 if on_progress:
                     try:
