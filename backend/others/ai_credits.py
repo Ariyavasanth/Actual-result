@@ -1,6 +1,7 @@
 import calendar
 import datetime
 import json
+import re
 import threading
 import weakref
 from datetime import timedelta, timezone
@@ -28,6 +29,7 @@ from db.models import (
     ExamSchedule,
     ExamScheduleMapping,
     ExamMapping,
+    ExamQuestionMapping,
     CategoriesDepartments,
     CategoriesTeams,
     Subject,
@@ -4091,6 +4093,234 @@ def estimate_evaluation_credits_api(request_obj=None):
     return jsonify(res), 200 if res.get("status") else 500
 
 
+def sync_qa_session_metadata(session, session_key=None, title=None, subject=None, exam_id=None, commit=False):
+    """
+    Update Q&A metadata (title, subject, exam_id) stored in openai_requests.session_id
+    for rows matching the given session_key.
+    """
+    s_key = str(session_key or "").strip()
+    if not session or not s_key:
+        return 0
+    clean_title = str(title or "").strip()[:120]
+    clean_subject = str(subject or "").strip()[:80]
+    if not clean_title and not clean_subject and not exam_id:
+        return 0
+    try:
+        ensure_openai_requests_columns(session)
+        rows = (
+            session.query(openai_requests)
+            .filter(openai_requests.session_id.contains(s_key))
+            .all()
+        )
+        updated = 0
+        for row in rows:
+            raw_sid = str(row.session_id or "").strip()
+            if not raw_sid.startswith("{"):
+                continue
+            try:
+                meta = json.loads(raw_sid)
+            except Exception:
+                continue
+            if not isinstance(meta, dict):
+                continue
+            if str(meta.get("session_key") or "").strip() != s_key:
+                continue
+            changed = False
+            if clean_title and meta.get("title") != clean_title:
+                meta["title"] = clean_title
+                changed = True
+            if clean_subject and meta.get("subject") != clean_subject:
+                meta["subject"] = clean_subject
+                changed = True
+            if changed:
+                row.session_id = json.dumps(meta, ensure_ascii=False)
+            if exam_id and not getattr(row, "exam_id", None):
+                row.exam_id = str(exam_id)
+                changed = True
+            if changed:
+                updated += 1
+        if commit and updated > 0:
+            session.commit()
+        return updated
+    except Exception as e:
+        print(f"[sync_qa_session_metadata] Warning: {e}", flush=True)
+        return 0
+
+
+def _is_unresolved_qa_title(title, subject=""):
+    t = str(title or "").strip()
+    if not t:
+        return True
+    tl = t.lower()
+    if (
+        tl.startswith("uploaded paper")
+        or tl.startswith("ai question bank")
+        or tl in (
+            "generated paper answers",
+            "uploaded answer key",
+            "answer fine-tuning",
+            "question fine-tuning",
+            "ai question generation",
+        )
+    ):
+        return True
+    if re.search(r"\.(png|jpe?g|pdf|webp|gif|bmp|tiff|docx?)$", tl):
+        return True
+    s = str(subject or "").strip().lower()
+    if s and tl == s:
+        return True
+    return False
+
+
+def _resolve_historical_qa_exam_meta(session, inst_id, qa_entries):
+    """
+    For historical or pre-save Q&A openai_requests rows whose session_id lacks a real
+    paper title or subject, resolve (title, subject) from linked Exams / ExamQuestionMapping.
+    """
+    needs_lookup = any(
+        _is_unresolved_qa_title(e["meta_title"], e["meta_subject"]) or not e["meta_subject"]
+        for e in qa_entries
+    )
+    if not needs_lookup:
+        return
+
+    try:
+        eq = session.query(
+            Exam.exam_id,
+            Exam.title,
+            Exam.subject_name,
+            Exam.test_mode,
+            Exam.institute_id,
+            Exam.created_by,
+            Exam.created_date,
+        )
+        if str(inst_id).lower() != "all":
+            eq = eq.filter(_inst_match_filter(Exam.institute_id, inst_id))
+        exam_rows = eq.all()
+    except Exception:
+        exam_rows = []
+
+    exams_by_id = {}
+    exams_list = []
+    for ex in exam_rows:
+        eid = str(ex.exam_id or "").strip()
+        etitle = str(ex.title or "").strip()
+        esubj = str(ex.subject_name or "").strip()
+        if eid:
+            exams_by_id[eid] = (etitle, esubj)
+        exams_list.append({
+            "exam_id": eid,
+            "title": etitle,
+            "subject": esubj,
+            "test_mode": str(ex.test_mode or "").strip().lower(),
+            "institute_id": str(ex.institute_id or "").strip().lower(),
+            "created_by": str(ex.created_by or "").strip().lower(),
+            "created_date": ex.created_date,
+        })
+
+    # Batch-resolve question_ids mentioned inside response content JSON
+    qid_candidates = set()
+    row_qids = {}
+    for idx, entry in enumerate(qa_entries):
+        if not (_is_unresolved_qa_title(entry["meta_title"], entry["meta_subject"]) or not entry["meta_subject"]):
+            continue
+        content_str = str(getattr(entry["row"], "content", "") or "")
+        if content_str:
+            found_qids = re.findall(r'"question_id"\s*:\s*"([0-9a-fA-F-]{8,64})"', content_str)
+            if found_qids:
+                row_qids[idx] = found_qids
+                qid_candidates.update(found_qids)
+
+    qid_to_exam = {}
+    if qid_candidates:
+        qlist = list(qid_candidates)
+        for i in range(0, len(qlist), 200):
+            chunk = qlist[i : i + 200]
+            try:
+                mappings = (
+                    session.query(ExamQuestionMapping.question_id, ExamQuestionMapping.exam_id)
+                    .filter(ExamQuestionMapping.question_id.in_(chunk))
+                    .all()
+                )
+                for qid_val, eid_val in mappings:
+                    q_s = str(qid_val or "").strip()
+                    e_s = str(eid_val or "").strip()
+                    if q_s and e_s in exams_by_id and q_s not in qid_to_exam:
+                        qid_to_exam[q_s] = exams_by_id[e_s]
+            except Exception:
+                pass
+
+    for idx, entry in enumerate(qa_entries):
+        r = entry["row"]
+        m_title = entry["meta_title"]
+        m_subj = entry["meta_subject"]
+        unresolved_title = _is_unresolved_qa_title(m_title, m_subj)
+        if not unresolved_title and m_subj:
+            continue
+
+        resolved_title = ""
+        resolved_subj = ""
+
+        # 1. Direct exam_id on openai_requests
+        row_eid = str(getattr(r, "exam_id", "") or "").strip()
+        if row_eid and row_eid in exams_by_id:
+            resolved_title, resolved_subj = exams_by_id[row_eid]
+
+        # 2. Question IDs inside content -> ExamQuestionMapping -> Exam
+        if not resolved_title and idx in row_qids:
+            for qid_val in row_qids[idx]:
+                if qid_val in qid_to_exam:
+                    resolved_title, resolved_subj = qid_to_exam[qid_val]
+                    break
+
+        # 3. For structure scans, check parsed title in response JSON
+        if not resolved_title and entry["display_feat"] == "AI Paper Structure Scan":
+            content_str = str(getattr(r, "content", "") or "").strip()
+            if content_str.startswith("{"):
+                try:
+                    c_json = json.loads(content_str)
+                    if isinstance(c_json, dict) and str(c_json.get("title") or "").strip():
+                        resolved_title = str(c_json.get("title") or "").strip()
+                except Exception:
+                    pass
+
+        # 4. Nearest paper exam created around the same time by the same user/institute
+        if not resolved_title and getattr(r, "created_date", None) and exams_list:
+            r_dt = r.created_date
+            r_inst = str(getattr(r, "institute_id", "") or "").strip().lower()
+            r_user = str(getattr(r, "created_by", "") or "").strip().lower()
+            best_score = None
+            best_ex = None
+            for ex in exams_list:
+                if not ex["created_date"] or not ex["title"]:
+                    continue
+                if r_inst and ex["institute_id"] and ex["institute_id"] != r_inst:
+                    continue
+                if ex["test_mode"] != "paper":
+                    continue
+                diff_sec = (ex["created_date"] - r_dt).total_seconds()
+                if diff_sec < -300 or diff_sec > 14400:
+                    continue
+                same_user = bool(r_user and ex["created_by"] and ex["created_by"] == r_user)
+                same_subj = bool(m_subj and ex["subject"] and ex["subject"].lower() == m_subj.lower())
+                if r_user and ex["created_by"] and not same_user:
+                    continue
+                # Lower score = better match (prefer subject match, then closest timestamp)
+                score = (0 if same_subj else 100000) + abs(diff_sec)
+                if best_score is None or score < best_score:
+                    best_score = score
+                    best_ex = ex
+            if best_ex:
+                resolved_title = best_ex["title"]
+                if not resolved_subj:
+                    resolved_subj = best_ex["subject"]
+
+        if resolved_title and unresolved_title:
+            entry["meta_title"] = resolved_title
+        if resolved_subj and not m_subj:
+            entry["meta_subject"] = resolved_subj
+
+
 def get_qa_ai_usage_api():
     """
     GET /edu/api/ai-credits/qa-usage
@@ -4169,13 +4399,7 @@ def get_qa_ai_usage_api():
 
         all_records = base_q.order_by(desc(openai_requests.created_date)).all()
 
-        groups = {}
-        available_subjects = set()
-        manual_credits = 0
-        ai_generated_credits = 0
-        question_credits = 0
-        answer_credits = 0
-
+        qa_entries = []
         for r in all_records:
             ep = str(r.endpoint or "").strip().lower()
             norm_feat = normalize_feature_name(r.feature_name, endpoint=ep)
@@ -4205,6 +4429,34 @@ def get_qa_ai_usage_api():
                         meta_source = str(parsed_meta.get("source") or "").strip().lower()
                 except Exception:
                     pass
+
+            qa_entries.append({
+                "row": r,
+                "display_feat": display_feat,
+                "category": category,
+                "default_source": default_source,
+                "meta_title": meta_title,
+                "meta_subject": meta_subject,
+                "meta_source": meta_source,
+            })
+
+        _resolve_historical_qa_exam_meta(session, inst_id, qa_entries)
+
+        groups = {}
+        available_subjects = set()
+        manual_credits = 0
+        ai_generated_credits = 0
+        question_credits = 0
+        answer_credits = 0
+
+        for entry in qa_entries:
+            r = entry["row"]
+            display_feat = entry["display_feat"]
+            category = entry["category"]
+            default_source = entry["default_source"]
+            meta_title = entry["meta_title"]
+            meta_subject = entry["meta_subject"]
+            meta_source = entry["meta_source"]
 
             source_type = meta_source if meta_source in ("manual", "ai_generated") else default_source
             local_dt = _to_local_datetime(r.created_date, target_tz) if r.created_date else None

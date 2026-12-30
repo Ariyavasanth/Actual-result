@@ -1466,7 +1466,7 @@ def default_result():
     return result
 
 
-def _build_qa_session_meta(title=None, subject=None, source="ai_generated"):
+def _build_qa_session_meta(title=None, subject=None, source="ai_generated", session_key=None):
     """Build compact JSON metadata stored in openai_requests.session_id for Q&A usage grouping."""
     try:
         payload = {
@@ -1474,6 +1474,9 @@ def _build_qa_session_meta(title=None, subject=None, source="ai_generated"):
             "subject": str(subject or "").strip()[:80],
             "source": "manual" if str(source or "").strip().lower() == "manual" else "ai_generated",
         }
+        clean_key = str(session_key or "").strip()[:80]
+        if clean_key:
+            payload["session_key"] = clean_key
         return json.dumps(payload, ensure_ascii=False)
     except Exception:
         return None
@@ -1701,7 +1704,8 @@ Return strictly valid JSON with no surrounding markdown or conversational text."
             session_id=_build_qa_session_meta(
                 title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
                 subject=gv("subject_name") or topic or "",
-                source="ai_generated"
+                source="ai_generated",
+                session_key=gv("qa_session_key")
             )
         )
         # with open("debug_response.json", "w") as debug_file:
@@ -1811,7 +1815,8 @@ Task: Expand the answer by adding essential scientific/academic details, underly
                         session_id=_build_qa_session_meta(
                             title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
                             subject=gv("subject_name") or topic or "",
-                            source="ai_generated"
+                            source="ai_generated",
+                            session_key=gv("qa_session_key")
                         )
                     )
                     if expand_res.status_code == 200:
@@ -1840,7 +1845,8 @@ Task: Rewrite the model answer more concisely while preserving all essential aca
                         session_id=_build_qa_session_meta(
                             title=gv("paper_title") or topic or (str(source_text or "")[:60] if source_text else "AI Question Generation"),
                             subject=gv("subject_name") or topic or "",
-                            source="ai_generated"
+                            source="ai_generated",
+                            session_key=gv("qa_session_key")
                         )
                     )
                     if trim_res.status_code == 200:
@@ -1974,7 +1980,8 @@ def fine_tune_questions_using_llm(request):
             session_id=_build_qa_session_meta(
                 title=gv("paper_title") or gv("topic") or "Question Fine-Tuning",
                 subject=gv("subject_name") or "",
-                source=gv("source_type") or "ai_generated"
+                source=gv("source_type") or "ai_generated",
+                session_key=gv("qa_session_key")
             )
         )
         response_json = response.json() if hasattr(response, "json") else {}
@@ -2429,6 +2436,9 @@ def scan_paper_structure(request):
         for uri in image_data_uris:
             user_content.append({"type": "image_url", "image_url": {"url": uri}})
 
+        scan_session_key = str(form.get("qa_session_key") or form.get("extraction_id") or "").strip()
+        scan_paper_title = str(form.get("paper_title") or "").strip()
+        scan_subject_name = str(form.get("subject_name") or "").strip()
         client = openai_client()
         response = client.chat_completion(
             system_message=system_prompt,
@@ -2443,9 +2453,10 @@ def scan_paper_structure(request):
             feature_name="AI Paper Structure Scan",
             endpoint="/scan-paper-structure",
             session_id=_build_qa_session_meta(
-                title=form.get("paper_title") or getattr(file_obj, "filename", "") or "Uploaded Paper",
-                subject=form.get("subject_name") or "",
-                source="manual"
+                title=scan_paper_title or getattr(file_obj, "filename", "") or "Uploaded Paper",
+                subject=scan_subject_name,
+                source="manual",
+                session_key=scan_session_key
             )
         )
 
@@ -2465,6 +2476,26 @@ def scan_paper_structure(request):
                 "status": False,
                 "statusMessage": "Could not detect sections from the uploaded question paper.",
             }, 500
+
+        detected_title = str(parsed_data.get("title") or "").strip()
+        if not scan_paper_title and detected_title and scan_session_key:
+            try:
+                from others.ai_credits import sync_qa_session_metadata
+                sync_db = SQLiteDB()
+                sync_sess = sync_db.connect()
+                if sync_sess:
+                    try:
+                        sync_qa_session_metadata(
+                            sync_sess,
+                            session_key=scan_session_key,
+                            title=detected_title,
+                            subject=scan_subject_name,
+                            commit=True,
+                        )
+                    finally:
+                        sync_sess.close()
+            except Exception as sync_err:
+                print(f"[scan_paper_structure] metadata sync warning: {sync_err}", flush=True)
 
         usage = resp_json.get("usage") or {}
         sections = parsed_data.get("sections") or []
@@ -2882,7 +2913,8 @@ def extract_questions_from_paper(request):
             session_id=_build_qa_session_meta(
                 title=form.get("paper_title") or getattr(file_obj, "filename", "") or "Uploaded Paper",
                 subject=subject_name,
-                source="manual"
+                source="manual",
+                session_key=form.get("qa_session_key") or extraction_id
             )
         )
 
@@ -3574,7 +3606,8 @@ def extract_and_map_answer_key(request):
             session_id=_build_qa_session_meta(
                 title=form.get("paper_title") or getattr(file_obj, "filename", "") or "Uploaded Answer Key",
                 subject=subject_name,
-                source="manual"
+                source="manual",
+                session_key=form.get("qa_session_key")
             )
         )
 
@@ -3985,7 +4018,8 @@ def generate_paper_answers(request):
             session_id=_build_qa_session_meta(
                 title=body.get("paper_title") or topic or "Generated Paper Answers",
                 subject=subject_name,
-                source=body.get("source_type") or "ai_generated"
+                source=body.get("source_type") or "ai_generated",
+                session_key=body.get("qa_session_key")
             )
         )
 
@@ -4165,7 +4199,8 @@ Return ONLY valid JSON matching this schema:
             session_id=_build_qa_session_meta(
                 title=body.get("paper_title") or body.get("topic") or "Answer Fine-Tuning",
                 subject=body.get("subject_name") or "",
-                source=body.get("source_type") or "ai_generated"
+                source=body.get("source_type") or "ai_generated",
+                session_key=body.get("qa_session_key")
             )
         )
 

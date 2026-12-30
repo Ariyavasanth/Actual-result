@@ -1107,7 +1107,7 @@
 
     <!-- Filters & Controls Bar -->
     <div class="test-controls-bar">
-      <!-- Source Type Tabs: All / Manually Uploaded / AI Generated -->
+      <!-- Source Type Tabs: All / User Upload / AI Generated -->
       <div class="type-filter-group">
         <button
           type="button"
@@ -1123,7 +1123,7 @@
           [class.active]="qaSourceFilter === 'manual'"
           (click)="onQaSourceTabChange('manual')"
         >
-          📄 Manually Uploaded
+          📄 User Upload
         </button>
         <button
           type="button"
@@ -1226,8 +1226,7 @@
           <ng-container *ngFor="let qa of paginatedQaItems">
             <tr class="test-row-item" [class.expanded-highlight]="qa.expanded" (click)="toggleQaExpand(qa)">
               <td class="test-title-cell">
-                <strong>{{ qa.title }}</strong>
-                <span class="sub-label-text" *ngIf="qa.subject">{{ qa.subject }}</span>
+                <strong>{{ getQaDisplayTitle(qa) }}</strong>
               </td>
               <td>
                 <span
@@ -1235,7 +1234,7 @@
                   [class.badge-manual]="qa.source_type === 'manual'"
                   [class.badge-ai-gen]="qa.source_type === 'ai_generated'"
                 >
-                  {{ qa.source_type === 'manual' ? 'Manually Uploaded' : 'AI Generated' }}
+                  {{ qa.source_type === 'manual' ? 'User Upload' : 'AI Generated' }}
                 </span>
               </td>
               <td>
@@ -1279,7 +1278,7 @@
                 <div class="expanded-detail-box">
                   <div class="detail-box-header">
                     <mat-icon>insights</mat-icon>
-                    <h4>AI Operation Breakdown for: {{ qa.title }} ({{ qa.category === 'question' ? 'Question' : 'Answer' }})</h4>
+                    <h4>AI Operation Breakdown for: {{ getQaDisplayTitle(qa) }} ({{ qa.category === 'question' ? 'Question' : 'Answer' }})</h4>
                   </div>
 
                   <div class="detail-features-grid">

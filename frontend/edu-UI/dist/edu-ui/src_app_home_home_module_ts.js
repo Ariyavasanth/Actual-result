@@ -7026,28 +7026,16 @@ function AiCreditsComponent_div_160_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", ctx_r16.qaAppliedFilterChips);
   }
 }
-function AiCreditsComponent_ng_container_182_span_5_Template(rf, ctx) {
+function AiCreditsComponent_ng_container_182_button_29_Template(rf, ctx) {
   if (rf & 1) {
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "span", 271);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-  }
-  if (rf & 2) {
-    const qa_r240 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](qa_r240.subject);
-  }
-}
-function AiCreditsComponent_ng_container_182_button_30_Template(rf, ctx) {
-  if (rf & 1) {
-    const _r249 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r247 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "button", 272);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_container_182_button_30_Template_button_click_0_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r249);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_container_182_button_29_Template_button_click_0_listener($event) {
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r247);
       const qa_r240 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-      const ctx_r247 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      const ctx_r245 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
       $event.stopPropagation();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r247.toggleQaExpand(qa_r240));
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r245.toggleQaExpand(qa_r240));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](1);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](2, "mat-icon", 273);
@@ -7062,14 +7050,14 @@ function AiCreditsComponent_ng_container_182_button_30_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](qa_r240.expanded ? "expand_less" : "expand_more");
   }
 }
-function AiCreditsComponent_ng_container_182_ng_template_31_Template(rf, ctx) {
+function AiCreditsComponent_ng_container_182_ng_template_30_Template(rf, ctx) {
   if (rf & 1) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "span", 267);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](1, "No AI usage yet");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
 }
-function AiCreditsComponent_ng_container_182_tr_33_div_9_Template(rf, ctx) {
+function AiCreditsComponent_ng_container_182_tr_32_div_9_Template(rf, ctx) {
   if (rf & 1) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "div", 289)(1, "div", 281)(2, "span", 282);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](3);
@@ -7091,20 +7079,20 @@ function AiCreditsComponent_ng_container_182_tr_33_div_9_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const fKey_r252 = ctx.$implicit;
+    const fKey_r250 = ctx.$implicit;
     const qa_r240 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2).$implicit;
-    const ctx_r251 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+    const ctx_r249 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](fKey_r252);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](fKey_r250);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](6, 5, (qa_r240.features[fKey_r252] == null ? null : qa_r240.features[fKey_r252].count) || 0), " calls");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](6, 5, (qa_r240.features[fKey_r250] == null ? null : qa_r240.features[fKey_r250].count) || 0), " calls");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" $", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](9, 7, ctx_r251.getFeatureCostUsd(qa_r240.features[fKey_r252]), "1.4-4"), " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" $", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](9, 7, ctx_r249.getFeatureCostUsd(qa_r240.features[fKey_r250]), "1.4-4"), " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](5);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"](" In: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](14, 10, (qa_r240.features[fKey_r252] == null ? null : qa_r240.features[fKey_r252].prompt_tokens) || 0), " | Out: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](15, 12, (qa_r240.features[fKey_r252] == null ? null : qa_r240.features[fKey_r252].completion_tokens) || 0), " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"](" In: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](14, 10, (qa_r240.features[fKey_r250] == null ? null : qa_r240.features[fKey_r250].prompt_tokens) || 0), " | Out: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](15, 12, (qa_r240.features[fKey_r250] == null ? null : qa_r240.features[fKey_r250].completion_tokens) || 0), " ");
   }
 }
-function AiCreditsComponent_ng_container_182_tr_33_Template(rf, ctx) {
+function AiCreditsComponent_ng_container_182_tr_32_Template(rf, ctx) {
   if (rf & 1) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "tr", 274)(1, "td", 319)(2, "div", 276)(3, "div", 277)(4, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](5, "insights");
@@ -7113,101 +7101,97 @@ function AiCreditsComponent_ng_container_182_tr_33_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](7);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](8, "div", 278);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](9, AiCreditsComponent_ng_container_182_tr_33_div_9_Template, 16, 14, "div", 279);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](9, AiCreditsComponent_ng_container_182_tr_32_div_9_Template, 16, 14, "div", 279);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()()();
   }
   if (rf & 2) {
     const qa_r240 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-    const ctx_r245 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+    const ctx_r244 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](7);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"]("AI Operation Breakdown for: ", qa_r240.title, " (", qa_r240.category === "question" ? "Question" : "Answer", ")");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"]("AI Operation Breakdown for: ", ctx_r244.getQaDisplayTitle(qa_r240), " (", qa_r240.category === "question" ? "Question" : "Answer", ")");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", ctx_r245.getQaFeatureKeys(qa_r240));
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", ctx_r244.getQaFeatureKeys(qa_r240));
   }
 }
 function AiCreditsComponent_ng_container_182_Template(rf, ctx) {
   if (rf & 1) {
-    const _r256 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r254 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementContainerStart"](0);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](1, "tr", 258);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_container_182_Template_tr_click_1_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r256);
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r254);
       const qa_r240 = restoredCtx.$implicit;
-      const ctx_r255 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r255.toggleQaExpand(qa_r240));
+      const ctx_r253 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r253.toggleQaExpand(qa_r240));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](2, "td", 259)(3, "strong");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](4);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](5, AiCreditsComponent_ng_container_182_span_5_Template, 2, 1, "span", 260);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](6, "td")(7, "span", 261);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](8);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](9, "td")(10, "span", 261);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](11);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](5, "td")(6, "span", 261);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](7);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](12, "td", 262)(13, "span", 263);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](14);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](15, "number");
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](16, "span", 264);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](17);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](18, "number");
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](19, "span", 265);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](20);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](21, "number");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](8, "td")(9, "span", 261);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](10);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](22, "td", 266);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](23);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](24, "number");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](11, "td", 262)(12, "span", 263);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](13);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](14, "number");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](25, "td");
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](26);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](15, "span", 264);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](16);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](17, "number");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](27, "td", 267);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](28);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](29, "td", 67);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](30, AiCreditsComponent_ng_container_182_button_30_Template, 4, 2, "button", 268);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](31, AiCreditsComponent_ng_container_182_ng_template_31_Template, 2, 0, "ng-template", null, 318, _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplateRefExtractor"]);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](18, "span", 265);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](19);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](20, "number");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](33, AiCreditsComponent_ng_container_182_tr_33_Template, 10, 3, "tr", 270);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](21, "td", 266);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](22);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipe"](23, "number");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](24, "td");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](25);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](26, "td", 267);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](27);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](28, "td", 67);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](29, AiCreditsComponent_ng_container_182_button_29_Template, 4, 2, "button", 268);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](30, AiCreditsComponent_ng_container_182_ng_template_30_Template, 2, 0, "ng-template", null, 318, _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplateRefExtractor"]);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](32, AiCreditsComponent_ng_container_182_tr_32_Template, 10, 3, "tr", 270);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementContainerEnd"]();
   }
   if (rf & 2) {
     const qa_r240 = ctx.$implicit;
-    const _r243 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵreference"](32);
+    const _r242 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵreference"](31);
     const ctx_r17 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("expanded-highlight", qa_r240.expanded);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](qa_r240.title);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", qa_r240.subject);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](ctx_r17.getQaDisplayTitle(qa_r240));
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("badge-manual", qa_r240.source_type === "manual")("badge-ai-gen", qa_r240.source_type === "ai_generated");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", qa_r240.source_type === "manual" ? "Manually Uploaded" : "AI Generated", " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", qa_r240.source_type === "manual" ? "User Upload" : "AI Generated", " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("badge-question", qa_r240.category === "question")("badge-answer", qa_r240.category === "answer");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", qa_r240.category === "question" ? "Question" : "Answer", " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("In: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](15, 23, qa_r240.prompt_tokens), "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("In: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](14, 22, qa_r240.prompt_tokens), "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("Out: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](18, 25, qa_r240.completion_tokens), "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("Out: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](17, 24, qa_r240.completion_tokens), "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("Total: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](21, 27, (qa_r240.prompt_tokens || 0) + (qa_r240.completion_tokens || 0)), "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("Total: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](20, 26, (qa_r240.prompt_tokens || 0) + (qa_r240.completion_tokens || 0)), "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" $", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](24, 29, ctx_r17.getQaTotalCostUsd(qa_r240), "1.4-4"), " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" $", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](23, 28, ctx_r17.getQaTotalCostUsd(qa_r240), "1.4-4"), " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("", qa_r240.operations_count, " calls");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](qa_r240.last_activity || "\u2014");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", qa_r240.operations_count > 0)("ngIfElse", _r243);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", qa_r240.operations_count > 0)("ngIfElse", _r242);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", qa_r240.expanded && qa_r240.operations_count > 0);
   }
@@ -7227,12 +7211,12 @@ function AiCreditsComponent_tr_183_Template(rf, ctx) {
 }
 function AiCreditsComponent_mat_paginator_184_Template(rf, ctx) {
   if (rf & 1) {
-    const _r258 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r256 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "mat-paginator", 321);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("page", function AiCreditsComponent_mat_paginator_184_Template_mat_paginator_page_0_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r258);
-      const ctx_r257 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r257.onQaPageChange($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r256);
+      const ctx_r255 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r255.onQaPageChange($event));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
@@ -7248,23 +7232,23 @@ function AiCreditsComponent_ng_template_185_div_7_mat_option_9_Template(rf, ctx)
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const inst_r264 = ctx.$implicit;
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("value", inst_r264.institute_id);
+    const inst_r262 = ctx.$implicit;
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("value", inst_r262.institute_id);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", inst_r264.name, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", inst_r262.name, " ");
   }
 }
 function AiCreditsComponent_ng_template_185_div_7_Template(rf, ctx) {
   if (rf & 1) {
-    const _r266 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r264 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "div", 167)(1, "mat-form-field", 169)(2, "mat-label");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](3, "Institute");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](4, "mat-select", 329);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_div_7_Template_mat_select_ngModelChange_4_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r266);
-      const ctx_r265 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r265.qaDraftFilters.institute_id = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r264);
+      const ctx_r263 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r263.qaDraftFilters.institute_id = $event);
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](5, "div", 114);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_template_185_div_7_Template_div_click_5_listener($event) {
@@ -7272,23 +7256,23 @@ function AiCreditsComponent_ng_template_185_div_7_Template(rf, ctx) {
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](6, "input", 171);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_div_7_Template_input_ngModelChange_6_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r266);
-      const ctx_r268 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r268.qaInstFilterSearch = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r264);
+      const ctx_r266 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r266.qaInstFilterSearch = $event);
     })("click", function AiCreditsComponent_ng_template_185_div_7_Template_input_click_6_listener($event) {
       return $event.stopPropagation();
     })("keydown", function AiCreditsComponent_ng_template_185_div_7_Template_input_keydown_6_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r266);
-      const ctx_r270 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r270.stopFilterSearchEvent($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r264);
+      const ctx_r268 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r268.stopFilterSearchEvent($event));
     })("keyup", function AiCreditsComponent_ng_template_185_div_7_Template_input_keyup_6_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r266);
-      const ctx_r271 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r271.stopFilterSearchEvent($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r264);
+      const ctx_r269 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r269.stopFilterSearchEvent($event));
     })("input", function AiCreditsComponent_ng_template_185_div_7_Template_input_input_6_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r266);
-      const ctx_r272 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r272.onDropdownSearchInput($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r264);
+      const ctx_r270 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r270.onDropdownSearchInput($event));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](7, "mat-option", 330);
@@ -7298,13 +7282,13 @@ function AiCreditsComponent_ng_template_185_div_7_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()();
   }
   if (rf & 2) {
-    const ctx_r259 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+    const ctx_r257 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](4);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngModel", ctx_r259.qaDraftFilters.institute_id);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngModel", ctx_r257.qaDraftFilters.institute_id);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngModel", ctx_r259.qaInstFilterSearch)("ngModelOptions", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpureFunction0"](4, _c4));
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngModel", ctx_r257.qaInstFilterSearch)("ngModelOptions", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpureFunction0"](4, _c4));
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", ctx_r259.filteredQaInstitutesForDraft);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", ctx_r257.filteredQaInstitutesForDraft);
   }
 }
 function AiCreditsComponent_ng_template_185_mat_option_15_Template(rf, ctx) {
@@ -7321,10 +7305,10 @@ function AiCreditsComponent_ng_template_185_mat_option_16_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const subj_r273 = ctx.$implicit;
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("value", subj_r273);
+    const subj_r271 = ctx.$implicit;
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("value", subj_r271);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", subj_r273, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", subj_r271, " ");
   }
 }
 function AiCreditsComponent_ng_template_185_mat_option_24_Template(rf, ctx) {
@@ -7334,15 +7318,15 @@ function AiCreditsComponent_ng_template_185_mat_option_24_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const feat_r274 = ctx.$implicit;
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("value", feat_r274);
+    const feat_r272 = ctx.$implicit;
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("value", feat_r272);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", feat_r274, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", feat_r272, " ");
   }
 }
 function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
   if (rf & 1) {
-    const _r277 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r275 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "div", 164);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_template_185_Template_div_click_0_listener($event) {
       return $event.stopPropagation();
@@ -7359,9 +7343,9 @@ function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](12, "mat-select", 323);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_Template_mat_select_ngModelChange_12_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r276 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r276.qaDraftFilters.subjects = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r274 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r274.qaDraftFilters.subjects = $event);
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](13, "div", 114);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_template_185_Template_div_click_13_listener($event) {
@@ -7369,23 +7353,23 @@ function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](14, "input", 324);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_Template_input_ngModelChange_14_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r279 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r279.qaSubjectFilterSearch = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r277 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r277.qaSubjectFilterSearch = $event);
     })("click", function AiCreditsComponent_ng_template_185_Template_input_click_14_listener($event) {
       return $event.stopPropagation();
     })("keydown", function AiCreditsComponent_ng_template_185_Template_input_keydown_14_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r281 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r281.stopFilterSearchEvent($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r279 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r279.stopFilterSearchEvent($event));
     })("keyup", function AiCreditsComponent_ng_template_185_Template_input_keyup_14_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r282 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r282.stopFilterSearchEvent($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r280 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r280.stopFilterSearchEvent($event));
     })("input", function AiCreditsComponent_ng_template_185_Template_input_input_14_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r283 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r283.onDropdownSearchInput($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r281 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r281.onDropdownSearchInput($event));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](15, AiCreditsComponent_ng_template_185_mat_option_15_Template, 2, 0, "mat-option", 118);
@@ -7396,9 +7380,9 @@ function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](21, "mat-select", 325);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_Template_mat_select_ngModelChange_21_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r284 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r284.qaDraftFilters.features = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r282 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r282.qaDraftFilters.features = $event);
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](22, "div", 114);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_template_185_Template_div_click_22_listener($event) {
@@ -7406,23 +7390,23 @@ function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](23, "input", 326);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_Template_input_ngModelChange_23_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r286 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r286.qaFeatureFilterSearch = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r284 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r284.qaFeatureFilterSearch = $event);
     })("click", function AiCreditsComponent_ng_template_185_Template_input_click_23_listener($event) {
       return $event.stopPropagation();
     })("keydown", function AiCreditsComponent_ng_template_185_Template_input_keydown_23_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r288 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r288.stopFilterSearchEvent($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r286 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r286.stopFilterSearchEvent($event));
     })("keyup", function AiCreditsComponent_ng_template_185_Template_input_keyup_23_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r289 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r289.stopFilterSearchEvent($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r287 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r287.stopFilterSearchEvent($event));
     })("input", function AiCreditsComponent_ng_template_185_Template_input_input_23_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r290 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r290.onDropdownSearchInput($event));
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r288 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r288.onDropdownSearchInput($event));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](24, AiCreditsComponent_ng_template_185_mat_option_24_Template, 2, 2, "mat-option", 117);
@@ -7432,9 +7416,9 @@ function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](30, "input", 327);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_Template_input_ngModelChange_30_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r291 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r291.qaDraftFilters.start_date = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r289 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r289.qaDraftFilters.start_date = $event);
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](31, "div", 168)(32, "mat-form-field", 169)(33, "mat-label");
@@ -7442,24 +7426,24 @@ function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](35, "input", 327);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_Template_input_ngModelChange_35_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r292 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r292.qaDraftFilters.end_date = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r290 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r290.qaDraftFilters.end_date = $event);
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()()()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](36, "div", 182)(37, "div", 183)(38, "mat-checkbox", 328);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("ngModelChange", function AiCreditsComponent_ng_template_185_Template_mat_checkbox_ngModelChange_38_listener($event) {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r293 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r293.qaDraftFilters.created_by_me = $event);
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r291 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r291.qaDraftFilters.created_by_me = $event);
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](39, " Created by me ");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](40, "div", 186)(41, "button", 187);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_template_185_Template_button_click_41_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r294 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r294.resetQaFilters());
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r292 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r292.resetQaFilters());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](42, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](43, "refresh");
@@ -7468,9 +7452,9 @@ function AiCreditsComponent_ng_template_185_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](45, "button", 188);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_ng_template_185_Template_button_click_45_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r277);
-      const ctx_r295 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r295.applyQaFilters());
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r275);
+      const ctx_r293 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r293.applyQaFilters());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](46, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](47, "check");
@@ -7540,15 +7524,15 @@ function AiCreditsComponent__svg_g_228_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const tick_r296 = ctx.$implicit;
+    const tick_r294 = ctx.$implicit;
     const ctx_r24 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngClass", tick_r296.isBaseline ? "chart-baseline" : "chart-gridline");
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x1", ctx_r24.chartPlotLeft)("y1", tick_r296.y)("x2", ctx_r24.chartPlotRight)("y2", tick_r296.y);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngClass", tick_r294.isBaseline ? "chart-baseline" : "chart-gridline");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x1", ctx_r24.chartPlotLeft)("y1", tick_r294.y)("x2", ctx_r24.chartPlotRight)("y2", tick_r294.y);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", ctx_r24.chartPlotLeft - 10)("y", tick_r296.y + 4);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", ctx_r24.chartPlotLeft - 10)("y", tick_r294.y + 4);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", tick_r296.label, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", tick_r294.label, " ");
   }
 }
 function AiCreditsComponent__svg_g_229__svg_rect_2_Template(rf, ctx) {
@@ -7557,10 +7541,10 @@ function AiCreditsComponent__svg_g_229__svg_rect_2_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelement"](0, "rect", 343);
   }
   if (rf & 2) {
-    const bar_r297 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-    const ctx_r298 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("current-bar", bar_r297.isCurrent)("hovered", ctx_r298.hoveredBar === bar_r297);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r297.x)("y", bar_r297.y)("width", bar_r297.width)("height", bar_r297.height)("rx", bar_r297.width >= 16 ? 5 : 3)("ry", bar_r297.width >= 16 ? 5 : 3);
+    const bar_r295 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
+    const ctx_r296 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("current-bar", bar_r295.isCurrent)("hovered", ctx_r296.hoveredBar === bar_r295);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r295.x)("y", bar_r295.y)("width", bar_r295.width)("height", bar_r295.height)("rx", bar_r295.width >= 16 ? 5 : 3)("ry", bar_r295.width >= 16 ? 5 : 3);
   }
 }
 function AiCreditsComponent__svg_g_229__svg_line_3_Template(rf, ctx) {
@@ -7569,10 +7553,10 @@ function AiCreditsComponent__svg_g_229__svg_line_3_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelement"](0, "line", 344);
   }
   if (rf & 2) {
-    const bar_r297 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-    const ctx_r299 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("hovered", ctx_r299.hoveredBar === bar_r297);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x1", bar_r297.x + bar_r297.width * 0.2)("y1", ctx_r299.chartPlotBottom)("x2", bar_r297.x + bar_r297.width * 0.8)("y2", ctx_r299.chartPlotBottom);
+    const bar_r295 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
+    const ctx_r297 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("hovered", ctx_r297.hoveredBar === bar_r295);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x1", bar_r295.x + bar_r295.width * 0.2)("y1", ctx_r297.chartPlotBottom)("x2", bar_r295.x + bar_r295.width * 0.8)("y2", ctx_r297.chartPlotBottom);
   }
 }
 function AiCreditsComponent__svg_g_229__svg_text_4_Template(rf, ctx) {
@@ -7583,12 +7567,12 @@ function AiCreditsComponent__svg_g_229__svg_text_4_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const bar_r297 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-    const ctx_r300 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("zero-val", bar_r297.value === 0);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r297.x + bar_r297.width / 2)("y", (bar_r297.value || 0) > 0 ? bar_r297.y - 7 : ctx_r300.chartPlotBottom - 8);
+    const bar_r295 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
+    const ctx_r298 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("zero-val", bar_r295.value === 0);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r295.x + bar_r295.width / 2)("y", (bar_r295.value || 0) > 0 ? bar_r295.y - 7 : ctx_r298.chartPlotBottom - 8);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", bar_r297.compactValue, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", bar_r295.compactValue, " ");
   }
 }
 function AiCreditsComponent__svg_g_229__svg_text_5_Template(rf, ctx) {
@@ -7599,12 +7583,12 @@ function AiCreditsComponent__svg_g_229__svg_text_5_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const bar_r297 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-    const ctx_r301 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("current-label", bar_r297.isCurrent)("future-label", bar_r297.isFuture);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r297.x + bar_r297.width / 2)("y", ctx_r301.chartPlotBottom + 20);
+    const bar_r295 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
+    const ctx_r299 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("current-label", bar_r295.isCurrent)("future-label", bar_r295.isFuture);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r295.x + bar_r295.width / 2)("y", ctx_r299.chartPlotBottom + 20);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", bar_r297.label, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", bar_r295.label, " ");
   }
 }
 function AiCreditsComponent__svg_g_229__svg_text_6_Template(rf, ctx) {
@@ -7615,28 +7599,28 @@ function AiCreditsComponent__svg_g_229__svg_text_6_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const bar_r297 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
-    const ctx_r302 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r297.x + bar_r297.width / 2)("y", ctx_r302.chartPlotBottom + 36);
+    const bar_r295 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]().$implicit;
+    const ctx_r300 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r295.x + bar_r295.width / 2)("y", ctx_r300.chartPlotBottom + 36);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", ctx_r302.selectedPeriod === "today" ? "Now" : "Today", " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", ctx_r300.selectedPeriod === "today" ? "Now" : "Today", " ");
   }
 }
 function AiCreditsComponent__svg_g_229_Template(rf, ctx) {
   if (rf & 1) {
-    const _r309 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r307 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnamespaceSVG"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "g", 336);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("mouseenter", function AiCreditsComponent__svg_g_229_Template__svg_g_mouseenter_0_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r309);
-      const bar_r297 = restoredCtx.$implicit;
-      const ctx_r308 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r308.hoveredBar = bar_r297);
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r307);
+      const bar_r295 = restoredCtx.$implicit;
+      const ctx_r306 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r306.hoveredBar = bar_r295);
     })("focus", function AiCreditsComponent__svg_g_229_Template__svg_g_focus_0_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r309);
-      const bar_r297 = restoredCtx.$implicit;
-      const ctx_r310 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r310.hoveredBar = bar_r297);
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r307);
+      const bar_r295 = restoredCtx.$implicit;
+      const ctx_r308 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r308.hoveredBar = bar_r295);
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelement"](1, "rect", 337);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](2, AiCreditsComponent__svg_g_229__svg_rect_2_Template, 1, 10, "rect", 338);
@@ -7647,22 +7631,22 @@ function AiCreditsComponent__svg_g_229_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const bar_r297 = ctx.$implicit;
+    const bar_r295 = ctx.$implicit;
     const ctx_r25 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("future-bar-group", bar_r297.isFuture);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("future-bar-group", bar_r295.isFuture);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("hovered", ctx_r25.hoveredBar === bar_r297)("future-slot", bar_r297.isFuture);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r297.slotX)("y", ctx_r25.chartPlotTop)("width", bar_r297.slotWidth)("height", ctx_r25.chartPlotBottom - ctx_r25.chartPlotTop + 28);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("hovered", ctx_r25.hoveredBar === bar_r295)("future-slot", bar_r295.isFuture);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵattribute"]("x", bar_r295.slotX)("y", ctx_r25.chartPlotTop)("width", bar_r295.slotWidth)("height", ctx_r25.chartPlotBottom - ctx_r25.chartPlotTop + 28);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", !bar_r297.isFuture && (bar_r297.value || 0) > 0);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", !bar_r295.isFuture && (bar_r295.value || 0) > 0);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", !bar_r297.isFuture && bar_r297.value === 0);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", !bar_r295.isFuture && bar_r295.value === 0);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", bar_r297.showValueLabel && !bar_r297.isFuture);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", bar_r295.showValueLabel && !bar_r295.isFuture);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", bar_r297.showXLabel);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", bar_r295.showXLabel);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", bar_r297.isCurrent);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", bar_r295.isCurrent);
   }
 }
 function AiCreditsComponent__svg_text_230_Template(rf, ctx) {
@@ -7684,9 +7668,9 @@ function AiCreditsComponent_div_231_span_4_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const ctx_r311 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+    const ctx_r309 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", ctx_r311.selectedPeriod === "today" ? "In progress" : "Today \u00B7 Live", " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"](" ", ctx_r309.selectedPeriod === "today" ? "In progress" : "Today \u00B7 Live", " ");
   }
 }
 function AiCreditsComponent_div_231_span_5_Template(rf, ctx) {
@@ -7705,9 +7689,9 @@ function AiCreditsComponent_div_231_ng_container_6_span_6_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const ctx_r316 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
+    const ctx_r314 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"](" In: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](2, 2, ctx_r316.hoveredBar.prompt_value), " \u00B7 Out: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](3, 4, ctx_r316.hoveredBar.comp_value), " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"](" In: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](2, 2, ctx_r314.hoveredBar.prompt_value), " \u00B7 Out: ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](3, 4, ctx_r314.hoveredBar.comp_value), " ");
   }
 }
 function AiCreditsComponent_div_231_ng_container_6_span_7_Template(rf, ctx) {
@@ -7718,9 +7702,9 @@ function AiCreditsComponent_div_231_ng_container_6_span_7_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const ctx_r317 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
+    const ctx_r315 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"](" ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](2, 2, ctx_r317.hoveredBar.operations), " ", ctx_r317.hoveredBar.operations === 1 ? "operation" : "operations", " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"](" ", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](2, 2, ctx_r315.hoveredBar.operations), " ", ctx_r315.hoveredBar.operations === 1 ? "operation" : "operations", " ");
   }
 }
 function AiCreditsComponent_div_231_ng_container_6_span_8_Template(rf, ctx) {
@@ -7745,15 +7729,15 @@ function AiCreditsComponent_div_231_ng_container_6_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementContainerEnd"]();
   }
   if (rf & 2) {
-    const ctx_r313 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+    const ctx_r311 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](_angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](4, 4, ctx_r313.hoveredBar.value || 0));
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](_angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind1"](4, 4, ctx_r311.hoveredBar.value || 0));
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", (ctx_r313.hoveredBar.value || 0) > 0);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", (ctx_r311.hoveredBar.value || 0) > 0);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", ctx_r313.hoveredBar.operations > 0);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", ctx_r311.hoveredBar.operations > 0);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", ctx_r313.hoveredBar.value === 0);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", ctx_r311.hoveredBar.value === 0);
   }
 }
 function AiCreditsComponent_div_231_ng_template_7_Template(rf, ctx) {
@@ -7778,7 +7762,7 @@ function AiCreditsComponent_div_231_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const _r314 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵreference"](8);
+    const _r312 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵreference"](8);
     const ctx_r27 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵstyleProp"]("left", ctx_r27.hoveredBar.tooltipLeftPct, "%")("top", ctx_r27.hoveredBar.tooltipTopPct, "%");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵclassProp"]("tooltip-below", ctx_r27.hoveredBar.tooltipBelow);
@@ -7789,7 +7773,7 @@ function AiCreditsComponent_div_231_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", ctx_r27.hoveredBar.isFuture);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", !ctx_r27.hoveredBar.isFuture)("ngIfElse", _r314);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngIf", !ctx_r27.hoveredBar.isFuture)("ngIfElse", _r312);
   }
 }
 function AiCreditsComponent_span_252_Template(rf, ctx) {
@@ -7818,7 +7802,7 @@ function AiCreditsComponent_span_253_Template(rf, ctx) {
 }
 function AiCreditsComponent_div_266_div_27_tr_22_Template(rf, ctx) {
   if (rf & 1) {
-    const _r324 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r322 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "tr")(1, "td")(2, "strong");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](3);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
@@ -7839,37 +7823,37 @@ function AiCreditsComponent_div_266_div_27_tr_22_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](14, "td")(15, "button", 372);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_div_266_div_27_tr_22_Template_button_click_15_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r324);
-      const p_r322 = restoredCtx.$implicit;
-      const ctx_r323 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r323.approvePendingPrice(p_r322.pricing_version_id));
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r322);
+      const p_r320 = restoredCtx.$implicit;
+      const ctx_r321 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r321.approvePendingPrice(p_r320.pricing_version_id));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](16, "Approve");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](17, "button", 373);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_div_266_div_27_tr_22_Template_button_click_17_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r324);
-      const p_r322 = restoredCtx.$implicit;
-      const ctx_r325 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r325.rejectPendingPrice(p_r322.pricing_version_id));
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r322);
+      const p_r320 = restoredCtx.$implicit;
+      const ctx_r323 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](3);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r323.rejectPendingPrice(p_r320.pricing_version_id));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](18, "Reject");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()();
   }
   if (rf & 2) {
-    const p_r322 = ctx.$implicit;
+    const p_r320 = ctx.$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](p_r322.model_id);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](p_r320.model_id);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"]("", p_r322.processing_tier, " / ", p_r322.context_tier, "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"]("", p_r320.processing_tier, " / ", p_r320.context_tier, "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", p_r322.input_price_per_m, "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", p_r320.input_price_per_m, "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](p_r322.cached_input_price_per_m ? "$" + p_r322.cached_input_price_per_m : "-");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](p_r320.cached_input_price_per_m ? "$" + p_r320.cached_input_price_per_m : "-");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", p_r322.output_price_per_m, "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", p_r320.output_price_per_m, "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](p_r322.notes);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](p_r320.notes);
   }
 }
 function AiCreditsComponent_div_266_div_27_Template(rf, ctx) {
@@ -7903,9 +7887,9 @@ function AiCreditsComponent_div_266_div_27_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()()();
   }
   if (rf & 2) {
-    const ctx_r319 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+    const ctx_r317 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](22);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", ctx_r319.pricingMonitoring.pending_approvals);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", ctx_r317.pricingMonitoring.pending_approvals);
   }
 }
 function AiCreditsComponent_div_266_div_28_tr_24_Template(rf, ctx) {
@@ -7938,23 +7922,23 @@ function AiCreditsComponent_div_266_div_28_tr_24_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const v_r327 = ctx.$implicit;
+    const v_r325 = ctx.$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r327.model_id);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r325.model_id);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"]("", v_r327.processing_tier, " / ", v_r327.context_tier, "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate2"]("", v_r325.processing_tier, " / ", v_r325.context_tier, "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", v_r327.input_price_per_m, "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", v_r325.input_price_per_m, "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r327.cached_input_price_per_m ? "$" + v_r327.cached_input_price_per_m : "-");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r325.cached_input_price_per_m ? "$" + v_r325.cached_input_price_per_m : "-");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", v_r327.output_price_per_m, "");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate1"]("$", v_r325.output_price_per_m, "");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](_angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](14, 9, v_r327.effective_start, "short"));
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](_angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](14, 9, v_r325.effective_start, "short"));
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r327.effective_end ? _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](17, 12, v_r327.effective_end, "short") : "Current");
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r325.effective_end ? _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind2"](17, 12, v_r325.effective_end, "short") : "Current");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r327.verification_status);
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtextInterpolate"](v_r325.verification_status);
   }
 }
 function AiCreditsComponent_div_266_div_28_Template(rf, ctx) {
@@ -7992,14 +7976,14 @@ function AiCreditsComponent_div_266_div_28_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()()();
   }
   if (rf & 2) {
-    const ctx_r320 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
+    const ctx_r318 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"](2);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵadvance"](24);
-    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind3"](25, 1, ctx_r320.pricingVersions, 0, 50));
+    _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵproperty"]("ngForOf", _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵpipeBind3"](25, 1, ctx_r318.pricingVersions, 0, 50));
   }
 }
 function AiCreditsComponent_div_266_Template(rf, ctx) {
   if (rf & 1) {
-    const _r329 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
+    const _r327 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](0, "div", 28)(1, "div", 29)(2, "div", 30)(3, "mat-icon", 31);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](4, "sync");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
@@ -8021,9 +8005,9 @@ function AiCreditsComponent_div_266_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()()();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](18, "div", 125)(19, "button", 366);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_div_266_Template_button_click_19_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r329);
-      const ctx_r328 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r328.togglePricingVersions());
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r327);
+      const ctx_r326 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r326.togglePricingVersions());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](20, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](21, "history");
@@ -8032,9 +8016,9 @@ function AiCreditsComponent_div_266_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](23, "button", 367);
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_div_266_Template_button_click_23_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r329);
-      const ctx_r330 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r330.triggerManualPricingSync());
+      _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵrestoreView"](_r327);
+      const ctx_r328 = _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵresetView"](ctx_r328.triggerManualPricingSync());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](24, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](25, "sync");
@@ -10519,6 +10503,11 @@ class AiCreditsComponent {
   toggleQaExpand(item) {
     item.expanded = !item.expanded;
   }
+  getQaDisplayTitle(item) {
+    const title = String(item?.title || '').trim();
+    const subject = String(item?.subject || '').trim();
+    return subject ? `${title} (${subject})` : title;
+  }
   getQaTotalCostUsd(item) {
     return item?.total_cost_usd ?? 0;
   }
@@ -11201,7 +11190,7 @@ class AiCreditsComponent {
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_Template_button_click_137_listener() {
             return ctx.onQaSourceTabChange("manual");
           });
-          _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](138, " \uD83D\uDCC4 Manually Uploaded ");
+          _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](138, " \uD83D\uDCC4 User Upload ");
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]();
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](139, "button", 58);
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵlistener"]("click", function AiCreditsComponent_Template_button_click_139_listener() {
@@ -11276,7 +11265,7 @@ class AiCreditsComponent {
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtext"](180, "Detailed Breakdown");
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()()();
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementStart"](181, "tbody");
-          _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](182, AiCreditsComponent_ng_container_182_Template, 34, 32, "ng-container", 43);
+          _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](182, AiCreditsComponent_ng_container_182_Template, 33, 31, "ng-container", 43);
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](183, AiCreditsComponent_tr_183_Template, 9, 0, "tr", 44);
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵelementEnd"]()();
           _angular_core__WEBPACK_IMPORTED_MODULE_6__["ɵɵtemplate"](184, AiCreditsComponent_mat_paginator_184_Template, 1, 4, "mat-paginator", 68);
@@ -31512,6 +31501,7 @@ class CreateQuestionPaperComponent {
     this.uploadPaperLoading = false;
     this.uploadPaperCancelled = false;
     this.currentExtractionId = '';
+    this.qaSessionKey = `qa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     this.cancelUploadPaper$ = new rxjs__WEBPACK_IMPORTED_MODULE_13__.Subject();
     this.uploadPaperProgressStep = '';
     this.uploadPaperError = '';
@@ -35239,10 +35229,14 @@ class CreateQuestionPaperComponent {
       _this.uploadPaperProgressStep = 'Detecting sections and counting total questions...';
       try {
         // ── Phase 1: Scan Paper Structure ──
+        const effectiveTitleBeforeScan = (_this.title || _this.selectedQuestionPaperTitle || '').trim();
         const scanForm = new FormData();
         scanForm.append('file', _this.uploadPaperFile);
         scanForm.append('institute_id', _this.institute);
         scanForm.append('user_id', _this.getCurrentUserId() || '');
+        scanForm.append('qa_session_key', _this.qaSessionKey);
+        if (effectiveTitleBeforeScan) scanForm.append('paper_title', effectiveTitleBeforeScan);
+        if (_this.subject_name) scanForm.append('subject_name', _this.subject_name);
         const scanRes = yield (0,rxjs__WEBPACK_IMPORTED_MODULE_20__.firstValueFrom)(_this.http.post(`${src_app_shared_api_config__WEBPACK_IMPORTED_MODULE_1__.API_BASE}/scan-paper-structure`, scanForm).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_21__.takeUntil)(_this.cancelUploadPaper$)));
         if (_this.uploadPaperCancelled) return;
         if (!scanRes?.status || !scanRes?.data?.sections?.length) {
@@ -35293,9 +35287,12 @@ class CreateQuestionPaperComponent {
             }
           });
           const batchForm = new FormData();
+          const effectiveBatchTitle = (_this.title || _this.selectedQuestionPaperTitle || scanRes.data?.title || '').trim();
           batchForm.append('file', _this.uploadPaperFile);
           batchForm.append('institute_id', _this.institute);
           batchForm.append('user_id', _this.getCurrentUserId() || '');
+          batchForm.append('qa_session_key', _this.qaSessionKey);
+          if (effectiveBatchTitle) batchForm.append('paper_title', effectiveBatchTitle);
           if (_this.subject_id) batchForm.append('subject_id', _this.subject_id);
           if (_this.subject_name) batchForm.append('subject_name', _this.subject_name);
           batchForm.append('target_questions', JSON.stringify(batch.map(t => ({
@@ -35570,10 +35567,13 @@ class CreateQuestionPaperComponent {
     this.uploadAnswerKeyError = '';
     this.uploadAnswerKeyProgressStep = 'Analyzing answer key and matching questions with AI...';
     const flattenedQuestions = this.getFlattenedQuestionsForAI();
+    const effectiveAnswerKeyTitle = (this.title || this.selectedQuestionPaperTitle || '').trim();
     const formData = new FormData();
     formData.append('file', this.uploadAnswerKeyFile);
     formData.append('institute_id', this.institute);
     formData.append('user_id', this.getCurrentUserId() || '');
+    formData.append('qa_session_key', this.qaSessionKey);
+    if (effectiveAnswerKeyTitle) formData.append('paper_title', effectiveAnswerKeyTitle);
     if (this.subject_name) formData.append('subject_name', this.subject_name);
     formData.append('questions', JSON.stringify(flattenedQuestions));
     const url = `${src_app_shared_api_config__WEBPACK_IMPORTED_MODULE_1__.API_BASE}/extract-and-map-answer-key`;
@@ -35727,8 +35727,11 @@ class CreateQuestionPaperComponent {
             }
           }
           const formData = new FormData();
+          const effectiveGenAnsTitle = (_this2.title || _this2.selectedQuestionPaperTitle || '').trim();
           formData.append('institute_id', String(_this2.institute));
           formData.append('user_id', _this2.getCurrentUserId() || '');
+          formData.append('qa_session_key', _this2.qaSessionKey);
+          if (effectiveGenAnsTitle) formData.append('paper_title', effectiveGenAnsTitle);
           formData.append('subject_name', _this2.subject_name || '');
           formData.append('questions', JSON.stringify(batch));
           if (_this2.generateAnsTopic?.trim()) formData.append('topic', _this2.generateAnsTopic.trim());
@@ -35996,6 +35999,9 @@ class CreateQuestionPaperComponent {
     const payload = {
       institute_id: this.institute,
       user_id: this.getCurrentUserId() || '',
+      qa_session_key: this.qaSessionKey,
+      paper_title: (this.title || this.selectedQuestionPaperTitle || '').trim(),
+      subject_name: (this.subject_name || '').trim(),
       question_text: item.question_text || '',
       current_answer: item.answer || '',
       instruction: prompt,
@@ -38196,6 +38202,7 @@ class CreateQuestionPaperComponent {
     const payload = {
       test_mode: 'paper',
       title: finalTitle,
+      qa_session_key: this.qaSessionKey,
       is_draft: isDraft ? 1 : 0,
       scheduler_name: this.formMode === 'publish' ? (this.publishedScheduleName || '').trim() : undefined,
       template_id: this.selectedQuestionPaperTemplateId || null,
@@ -38483,6 +38490,7 @@ class CreateQuestionPaperComponent {
     this.institute = '';
     this.subject_id = '';
     this.subject_name = '';
+    this.qaSessionKey = `qa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     this.sections = [];
     this.durationMinutes = null;
     this.passMark = 35;
@@ -67280,6 +67288,13 @@ class AdminQuestionsComponent {
     }
     fd.append('language', this.aiQuestionLanguage || 'English');
     fd.append('topic', this.topic || '');
+    if ((this.topic || '').trim()) {
+      fd.append('paper_title', this.topic.trim());
+    }
+    const aiSubjectName = (this.selectedCategory?.name || '').trim() || (this.topic || '').trim();
+    if (aiSubjectName) {
+      fd.append('subject_name', aiSubjectName);
+    }
     fd.append('type', this.aiQuestionType);
     fd.append('number_of_questions', String(this.aiQuestionNumber || 1));
     const categoryQuestionMark = this.getCategoryQuestionMark() || this.aiMarksPerQuestion || 5;
@@ -69281,6 +69296,8 @@ class AdminQuestionsComponent {
         question_text: qText || '',
         answer_text: answerText || ''
       };
+      if ((this.topic || '').trim()) payload.paper_title = this.topic.trim();
+      if ((this.selectedCategory?.name || '').trim()) payload.subject_name = this.selectedCategory?.name?.trim();
       if (finetuneInstructions) payload.additional_instructions = finetuneInstructions;
       // include question id if available so backend can map
       try {

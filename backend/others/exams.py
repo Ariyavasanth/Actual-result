@@ -1705,6 +1705,16 @@ def add_exam(request):
                         )
                         session.add(add_exam_question_mapping)
 
+        if data.get("qa_session_key"):
+            from others.ai_credits import sync_qa_session_metadata
+            sync_qa_session_metadata(
+                session,
+                session_key=data.get("qa_session_key"),
+                title=title,
+                subject=subject_name,
+                exam_id=exam_id,
+            )
+
         session.commit()
         json_data = {
             "statusMessage": "Exam inserted successfully",
@@ -2056,6 +2066,16 @@ def update_exam(request):
                             question_id=question_id,
                         )
                         session.add(add_exam_question_mapping)
+
+        if data.get("qa_session_key"):
+            from others.ai_credits import sync_qa_session_metadata
+            sync_qa_session_metadata(
+                session,
+                session_key=data.get("qa_session_key"),
+                title=exam.title,
+                subject=exam.subject_name,
+                exam_id=exam_id,
+            )
 
         session.commit()
         return {"statusMessage": "Exam updated successfully", "status": True}, 200

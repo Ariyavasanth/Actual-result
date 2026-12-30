@@ -1153,6 +1153,13 @@ export class AdminQuestionsComponent {
     }
     fd.append('language', this.aiQuestionLanguage || 'English');
     fd.append('topic', this.topic || '');
+    if ((this.topic || '').trim()) {
+      fd.append('paper_title', this.topic.trim());
+    }
+    const aiSubjectName = (this.selectedCategory?.name || '').trim() || (this.topic || '').trim();
+    if (aiSubjectName) {
+      fd.append('subject_name', aiSubjectName);
+    }
     fd.append('type', this.aiQuestionType);
     fd.append('number_of_questions', String(this.aiQuestionNumber || 1));
     const categoryQuestionMark = this.getCategoryQuestionMark() || this.aiMarksPerQuestion || 5;
@@ -3559,6 +3566,8 @@ export class AdminQuestionsComponent {
         question_text: qText || '',
         answer_text: answerText || '',
       };
+      if ((this.topic || '').trim()) payload.paper_title = this.topic.trim();
+      if ((this.selectedCategory?.name || '').trim()) payload.subject_name = this.selectedCategory?.name?.trim();
       if (finetuneInstructions) payload.additional_instructions = finetuneInstructions;
       // include question id if available so backend can map
       try {

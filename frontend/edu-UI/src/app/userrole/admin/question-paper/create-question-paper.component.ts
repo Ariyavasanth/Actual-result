@@ -223,6 +223,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   uploadPaperLoading = false;
   uploadPaperCancelled = false;
   currentExtractionId = '';
+  qaSessionKey = `qa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   private cancelUploadPaper$ = new Subject<void>();
   uploadPaperProgressStep = '';
   uploadPaperError = '';
@@ -5338,10 +5339,14 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
 
     try {
       // ── Phase 1: Scan Paper Structure ──
+      const effectiveTitleBeforeScan = (this.title || this.selectedQuestionPaperTitle || '').trim();
       const scanForm = new FormData();
       scanForm.append('file', this.uploadPaperFile);
       scanForm.append('institute_id', this.institute);
       scanForm.append('user_id', this.getCurrentUserId() || '');
+      scanForm.append('qa_session_key', this.qaSessionKey);
+      if (effectiveTitleBeforeScan) scanForm.append('paper_title', effectiveTitleBeforeScan);
+      if (this.subject_name) scanForm.append('subject_name', this.subject_name);
 
       const scanRes = await firstValueFrom(
         this.http.post<any>(`${API_BASE}/scan-paper-structure`, scanForm).pipe(takeUntil(this.cancelUploadPaper$))
@@ -5407,9 +5412,13 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         });
 
         const batchForm = new FormData();
+        const effectiveBatchTitle =
+          (this.title || this.selectedQuestionPaperTitle || scanRes.data?.title || '').trim();
         batchForm.append('file', this.uploadPaperFile);
         batchForm.append('institute_id', this.institute);
         batchForm.append('user_id', this.getCurrentUserId() || '');
+        batchForm.append('qa_session_key', this.qaSessionKey);
+        if (effectiveBatchTitle) batchForm.append('paper_title', effectiveBatchTitle);
         if (this.subject_id) batchForm.append('subject_id', this.subject_id);
         if (this.subject_name) batchForm.append('subject_name', this.subject_name);
         batchForm.append(
@@ -5744,10 +5753,13 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.uploadAnswerKeyProgressStep = 'Analyzing answer key and matching questions with AI...';
 
     const flattenedQuestions = this.getFlattenedQuestionsForAI();
+    const effectiveAnswerKeyTitle = (this.title || this.selectedQuestionPaperTitle || '').trim();
     const formData = new FormData();
     formData.append('file', this.uploadAnswerKeyFile);
     formData.append('institute_id', this.institute);
     formData.append('user_id', this.getCurrentUserId() || '');
+    formData.append('qa_session_key', this.qaSessionKey);
+    if (effectiveAnswerKeyTitle) formData.append('paper_title', effectiveAnswerKeyTitle);
     if (this.subject_name) formData.append('subject_name', this.subject_name);
     formData.append('questions', JSON.stringify(flattenedQuestions));
 
@@ -5925,8 +5937,11 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
 
         const formData = new FormData();
+        const effectiveGenAnsTitle = (this.title || this.selectedQuestionPaperTitle || '').trim();
         formData.append('institute_id', String(this.institute));
         formData.append('user_id', this.getCurrentUserId() || '');
+        formData.append('qa_session_key', this.qaSessionKey);
+        if (effectiveGenAnsTitle) formData.append('paper_title', effectiveGenAnsTitle);
         formData.append('subject_name', this.subject_name || '');
         formData.append('questions', JSON.stringify(batch));
 
@@ -6247,6 +6262,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     const payload = {
       institute_id: this.institute,
       user_id: this.getCurrentUserId() || '',
+      qa_session_key: this.qaSessionKey,
+      paper_title: (this.title || this.selectedQuestionPaperTitle || '').trim(),
+      subject_name: (this.subject_name || '').trim(),
       question_text: item.question_text || '',
       current_answer: item.answer || '',
       instruction: prompt,
@@ -8959,6 +8977,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     const payload: any = {
       test_mode: 'paper',
       title: finalTitle,
+      qa_session_key: this.qaSessionKey,
       is_draft: isDraft ? 1 : 0,
       scheduler_name: this.formMode === 'publish' ? (this.publishedScheduleName || '').trim() : undefined,
       template_id: this.selectedQuestionPaperTemplateId || null,
@@ -9286,6 +9305,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.institute = '';
     this.subject_id = '';
     this.subject_name = '';
+    this.qaSessionKey = `qa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     this.sections = [];
     this.durationMinutes = null;
     this.passMark = 35;

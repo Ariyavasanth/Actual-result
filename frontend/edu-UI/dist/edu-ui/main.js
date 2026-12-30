@@ -8146,7 +8146,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   APP_VERSION: () => (/* binding */ APP_VERSION)
 /* harmony export */ });
-const APP_VERSION = '2.6.18';
+const APP_VERSION = '2.6.19';
 
 /***/ }),
 
