@@ -15,6 +15,73 @@
     box-sizing: border-box;
 }
 
+/* ── Schedule Test Loading State ── */
+.qp-schedule-loader-card {
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+    min-height: 22rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4.5rem 2rem;
+    text-align: center;
+}
+
+.qp-schedule-loader-ring {
+    width: 3.25rem;
+    height: 3.25rem;
+    margin-bottom: 1.25rem;
+    border: 3.5px solid rgba(14, 165, 233, 0.15);
+    border-top-color: #0284c7;
+    border-right-color: #38bdf8;
+    border-radius: 50%;
+    box-shadow: 0 0 1rem rgba(14, 165, 233, 0.18);
+    animation: qp-schedule-ring-spin 0.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.qp-schedule-loader-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+
+    h3 {
+        margin: 0;
+        color: #0f172a;
+        font-family: inherit;
+        font-size: 1.125rem;
+        font-weight: 700;
+        line-height: 1.35;
+        letter-spacing: -0.015em;
+    }
+
+    p {
+        margin: 0;
+        color: #64748b;
+        font-size: 0.875rem;
+        font-weight: 500;
+        letter-spacing: -0.005em;
+    }
+}
+
+@keyframes qp-schedule-ring-spin {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .qp-schedule-loader-ring {
+        animation: none;
+    }
+}
+
 /* ── Top Bar / Back Navigation ── */
 .qp-nav-bar {
     margin-bottom: 20px;

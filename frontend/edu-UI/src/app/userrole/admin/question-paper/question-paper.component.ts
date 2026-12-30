@@ -1108,7 +1108,16 @@ export class QuestionPaperComponent implements AfterViewInit, OnInit, OnDestroy 
         template_id: String(examId),
         institute_id: inst || undefined,
       },
-    });
+    }).then(
+      (navigated) => {
+        if (!navigated) {
+          this.loader.hide();
+        }
+      },
+      () => {
+        this.loader.hide();
+      }
+    );
   }
 
   onDuplicate(e: any): void {

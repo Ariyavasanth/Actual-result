@@ -4988,9 +4988,22 @@ class SideNavComponent {
   /** Updates selectedMenu and ensures the correct accordion group is expanded */
   updateSelectedMenuFromUrl(url) {
     if (!url || !this.navItems.length) return;
+    const cleanPath = url.split('?')[0].split('#')[0];
+    let queryMode = null;
+    try {
+      const parsedTree = this.router.parseUrl(url);
+      queryMode = parsedTree?.queryParams?.['mode'] || null;
+    } catch (e) {
+      /* ignore malformed URLs */
+    }
+    if (cleanPath.startsWith('/create-question-paper') && queryMode === 'publish') {
+      this.selectedMenu = 'Scheduled Paper Test';
+      this.autoExpandGroupForMenu('Scheduled Paper Test');
+      return;
+    }
     // Check the route mapping first
     for (const [route, menuLabel] of Object.entries(this.routeToMenuMap)) {
-      if (url.startsWith(route)) {
+      if (cleanPath.startsWith(route)) {
         this.selectedMenu = menuLabel;
         this.autoExpandGroupForMenu(menuLabel);
         return;
@@ -4998,12 +5011,12 @@ class SideNavComponent {
     }
     // Fallback: find menu whose path is a prefix of the current URL
     for (const item of this.navItems) {
-      if (item.path && url.startsWith(item.path)) {
+      if (item.path && cleanPath.startsWith(item.path)) {
         this.selectedMenu = item.label;
         return;
       }
       if (item.children) {
-        const childMatch = item.children.find(c => c.path && url.startsWith(c.path));
+        const childMatch = item.children.find(c => c.path && cleanPath.startsWith(c.path));
         if (childMatch) {
           this.selectedMenu = childMatch.label;
           this.expandedGroup = item.label;

@@ -6725,8 +6725,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
   }
   if (rf & 2) {
     const cluster_r829 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const cat_r824 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](6);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("Students in this Misconception Cluster (", (cluster_r829.students == null ? null : cluster_r829.students.length) || 0, " students):");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate2"]("", cat_r824.key === "relevant_but_incorrect" ? "Students in this Misconception Cluster" : "Students in this Irrelevant Answer Group", " (", (cluster_r829.students == null ? null : cluster_r829.students.length) || 0, " students):");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", cluster_r829.students && cluster_r829.students.length);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
@@ -6735,14 +6736,14 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_13_ng_container_1_Template(rf, ctx) {
   if (rf & 1) {
-    const _r850 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
+    const _r851 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementContainerStart"](0);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](1, "div", 620);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_13_ng_container_1_Template_div_click_1_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r850);
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r851);
       const cluster_r829 = restoredCtx.$implicit;
-      const ctx_r849 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](8);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r849.toggleDescriptiveCluster(cluster_r829.cluster_id));
+      const ctx_r850 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](8);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r850.toggleDescriptiveCluster(cluster_r829.cluster_id));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](2, "div", 621)(3, "mat-icon", 622);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](4);
@@ -6758,7 +6759,7 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](12, "div", 614)(13, "span", 615);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](14);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()()();
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtemplate"](15, ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_13_ng_container_1_div_15_Template, 9, 3, "div", 626);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtemplate"](15, ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_13_ng_container_1_div_15_Template, 9, 4, "div", 626);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementContainerEnd"]();
   }
   if (rf & 2) {
@@ -6809,9 +6810,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const student_r855 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const student_r856 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](student_r855.attempts);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](student_r856.attempts);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_14_div_1_li_2_div_8_span_1_Template(rf, ctx) {
@@ -6823,11 +6824,11 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const student_r855 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
-    const ctx_r859 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](9);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r859.terminology.deptLabel);
+    const student_r856 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
+    const ctx_r860 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](9);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r860.terminology.deptLabel);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", student_r855.department_name || student_r855.dept, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", student_r856.department_name || student_r856.dept, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_14_div_1_li_2_div_8_span_2_Template(rf, ctx) {
@@ -6839,11 +6840,11 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const student_r855 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
-    const ctx_r860 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](9);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r860.terminology.teamLabel);
+    const student_r856 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
+    const ctx_r861 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](9);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r861.terminology.teamLabel);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", student_r855.team_name || student_r855.team, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", student_r856.team_name || student_r856.team, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_14_div_1_li_2_div_8_span_3_Template(rf, ctx) {
@@ -6855,9 +6856,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const student_r855 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
+    const student_r856 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", student_r855.location || student_r855.country_name || student_r855.campus_name, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", student_r856.location || student_r856.country_name || student_r856.campus_name, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_14_div_1_li_2_div_8_Template(rf, ctx) {
@@ -6869,13 +6870,13 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const student_r855 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const student_r856 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r855.department_name || student_r855.dept);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r856.department_name || student_r856.dept);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r855.team_name || student_r855.team);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r856.team_name || student_r856.team);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r855.location || student_r855.country_name || student_r855.campus_name);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r856.location || student_r856.country_name || student_r856.campus_name);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_14_div_1_li_2_Template(rf, ctx) {
@@ -6892,15 +6893,15 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const student_r855 = ctx.$implicit;
+    const student_r856 = ctx.$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", (student_r855.full_name || student_r855.name || "S").charAt(0).toUpperCase(), " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", (student_r856.full_name || student_r856.name || "S").charAt(0).toUpperCase(), " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](4);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](student_r855.full_name || student_r855.name);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](student_r856.full_name || student_r856.name);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r855.attempts);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r856.attempts);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r855.department_name || student_r855.dept || student_r855.team_name || student_r855.team || student_r855.location || student_r855.country_name || student_r855.campus_name);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", student_r856.department_name || student_r856.dept || student_r856.team_name || student_r856.team || student_r856.location || student_r856.country_name || student_r856.campus_name);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_div_14_div_1_Template(rf, ctx) {
@@ -6939,14 +6940,14 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_Template(rf, ctx) {
   if (rf & 1) {
-    const _r869 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
+    const _r870 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementContainerStart"](0);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](1, "div", 608);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_container_9_Template_div_click_1_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r869);
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r870);
       const cat_r824 = restoredCtx.$implicit;
-      const ctx_r868 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r868.toggleDescriptiveCategory(cat_r824.key));
+      const ctx_r869 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r869.toggleDescriptiveCategory(cat_r824.key));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](2, "div", 609)(3, "mat-icon", 610);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](4);
@@ -6980,9 +6981,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_ng_contai
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", (tmp_4_0 = cat_r824.occurrence_percentage) !== null && tmp_4_0 !== undefined ? tmp_4_0 : 0, "%");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", cat_r824.key === "relevant_but_incorrect" && ctx_r823.isDescriptiveCategoryExpanded(cat_r824.key));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r823.isDescriptiveCategoryExpanded(cat_r824.key) && (cat_r824.key === "relevant_but_incorrect" || (cat_r824.clusters == null ? null : cat_r824.clusters.length)));
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", cat_r824.key === "completely_irrelevant_and_incorrect" && ctx_r823.isDescriptiveCategoryExpanded(cat_r824.key));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", cat_r824.key === "completely_irrelevant_and_incorrect" && ctx_r823.isDescriptiveCategoryExpanded(cat_r824.key) && !(cat_r824.clusters == null ? null : cat_r824.clusters.length));
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_1_div_32_div_2_Template(rf, ctx) {
@@ -7128,27 +7129,27 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_7_Template(rf, ctx
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const ctx_r870 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](4);
+    const ctx_r871 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](4);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](4);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", ctx_r870.selectedQuestionForWrongSummary.question_summary || ctx_r870.selectedQuestionForWrongSummary.summary, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", ctx_r871.selectedQuestionForWrongSummary.question_summary || ctx_r871.selectedQuestionForWrongSummary.summary, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_img_1_Template(rf, ctx) {
   if (rf & 1) {
-    const _r881 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
+    const _r882 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](0, "img", 681);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_img_1_Template_img_click_0_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r881);
-      const m_r875 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
-      const ctx_r879 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r879.openImageModal(m_r875.file_url || m_r875.url, m_r875.original_filename || m_r875.caption || "Question Image"));
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r882);
+      const m_r876 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+      const ctx_r880 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r880.openImageModal(m_r876.file_url || m_r876.url, m_r876.original_filename || m_r876.caption || "Question Image"));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const m_r875 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
-    const ctx_r876 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("src", ctx_r876.resolveMediaUrl(m_r875.file_url || m_r875.url), _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵsanitizeUrl"])("alt", m_r875.original_filename || m_r875.caption || "Question Image");
+    const m_r876 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const ctx_r877 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("src", ctx_r877.resolveMediaUrl(m_r876.file_url || m_r876.url), _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵsanitizeUrl"])("alt", m_r876.original_filename || m_r876.caption || "Question Image");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_audio_2_Template(rf, ctx) {
@@ -7156,9 +7157,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_audio_2_T
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelement"](0, "audio", 682);
   }
   if (rf & 2) {
-    const m_r875 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
-    const ctx_r877 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("src", ctx_r877.resolveMediaUrl(m_r875.file_url || m_r875.url), _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵsanitizeUrl"]);
+    const m_r876 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const ctx_r878 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("src", ctx_r878.resolveMediaUrl(m_r876.file_url || m_r876.url), _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵsanitizeUrl"]);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_div_3_Template(rf, ctx) {
@@ -7168,9 +7169,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_div_3_Tem
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const m_r875 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const m_r876 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](m_r875.caption);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](m_r876.caption);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_Template(rf, ctx) {
@@ -7182,14 +7183,14 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_div_1_Template(
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const m_r875 = ctx.$implicit;
-    const ctx_r874 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
+    const m_r876 = ctx.$implicit;
+    const ctx_r875 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", m_r875.media_type === "image" || ctx_r874.isImageMedia(m_r875));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", m_r876.media_type === "image" || ctx_r875.isImageMedia(m_r876));
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", m_r875.media_type === "audio");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", m_r876.media_type === "audio");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", m_r875.caption);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", m_r876.caption);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_Template(rf, ctx) {
@@ -7199,9 +7200,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_28_Template(rf, ct
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const ctx_r871 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](4);
+    const ctx_r872 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](4);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r871.getQuestionMediaList(ctx_r871.selectedQuestionForWrongSummary));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r872.getQuestionMediaList(ctx_r872.selectedQuestionForWrongSummary));
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_29_Template(rf, ctx) {
@@ -7218,23 +7219,23 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_29_Template(rf, ct
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_table_1_tr_12_div_7_Template(rf, ctx) {
   if (rf & 1) {
-    const _r895 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
+    const _r896 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](0, "div", 702)(1, "img", 703);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_table_1_tr_12_div_7_Template_img_click_1_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r895);
-      const ctx_r894 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      const opt_r889 = ctx_r894.$implicit;
-      const idx_r890 = ctx_r894.index;
-      const ctx_r893 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r893.openImageModal(opt_r889.image_url || opt_r889.url, "Option " + (idx_r890 + 1) + " Image"));
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r896);
+      const ctx_r895 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      const opt_r890 = ctx_r895.$implicit;
+      const idx_r891 = ctx_r895.index;
+      const ctx_r894 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r894.openImageModal(opt_r890.image_url || opt_r890.url, "Option " + (idx_r891 + 1) + " Image"));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const opt_r889 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
-    const ctx_r891 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
+    const opt_r890 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const ctx_r892 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("src", ctx_r891.resolveMediaUrl(opt_r889.image_url || opt_r889.url), _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵsanitizeUrl"]);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("src", ctx_r892.resolveMediaUrl(opt_r890.image_url || opt_r890.url), _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵsanitizeUrl"]);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_table_1_tr_12_span_9_Template(rf, ctx) {
@@ -7261,22 +7262,22 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_table_1_tr_12_T
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const opt_r889 = ctx.$implicit;
-    const idx_r890 = ctx.index;
-    const ctx_r888 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("q-option-correct", ctx_r888.isCorrectOption(opt_r889));
+    const opt_r890 = ctx.$implicit;
+    const idx_r891 = ctx.index;
+    const ctx_r889 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("q-option-correct", ctx_r889.isCorrectOption(opt_r890));
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("is-correct-num", ctx_r888.isCorrectOption(opt_r889));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("is-correct-num", ctx_r889.isCorrectOption(opt_r890));
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", idx_r890 + 1, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", idx_r891 + 1, " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("is-correct-text", ctx_r888.isCorrectOption(opt_r889));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("is-correct-text", ctx_r889.isCorrectOption(opt_r890));
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", opt_r889.option_text || opt_r889.text || opt_r889.answer, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", opt_r890.option_text || opt_r890.text || opt_r890.answer, " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", (opt_r889 == null ? null : opt_r889.image_url) || (opt_r889 == null ? null : opt_r889.url));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", (opt_r890 == null ? null : opt_r890.image_url) || (opt_r890 == null ? null : opt_r890.url));
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r888.isCorrectOption(opt_r889));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r889.isCorrectOption(opt_r890));
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_table_1_Template(rf, ctx) {
@@ -7297,9 +7298,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_table_1_Templat
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const ctx_r885 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
+    const ctx_r886 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](12);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r885.selectedQuestionForWrongSummary.options);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r886.selectedQuestionForWrongSummary.options);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_9_Template(rf, ctx) {
@@ -7319,9 +7320,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const r_r903 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const r_r904 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", r_r903.attempts, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", r_r904.attempts, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_10_li_2_div_7_span_1_Template(rf, ctx) {
@@ -7333,11 +7334,11 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const r_r903 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
-    const ctx_r907 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](8);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r907.terminology.deptLabel);
+    const r_r904 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
+    const ctx_r908 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](8);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r908.terminology.deptLabel);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", r_r903.department_name || r_r903.dept, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", r_r904.department_name || r_r904.dept, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_10_li_2_div_7_span_2_Template(rf, ctx) {
@@ -7349,11 +7350,11 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const r_r903 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
-    const ctx_r908 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](8);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r908.terminology.teamLabel);
+    const r_r904 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
+    const ctx_r909 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](8);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵattribute"]("title", ctx_r909.terminology.teamLabel);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", r_r903.team_name || r_r903.team, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", r_r904.team_name || r_r904.team, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_10_li_2_div_7_span_3_Template(rf, ctx) {
@@ -7365,9 +7366,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const r_r903 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
+    const r_r904 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](2).$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", r_r903.location || r_r903.country_name || r_r903.campus_name, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"]("", r_r904.location || r_r904.country_name || r_r904.campus_name, " ");
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_10_li_2_div_7_Template(rf, ctx) {
@@ -7379,13 +7380,13 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const r_r903 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
+    const r_r904 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]().$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r903.department_name || r_r903.dept);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r904.department_name || r_r904.dept);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r903.team_name || r_r903.team);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r904.team_name || r_r904.team);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r903.location || r_r903.country_name || r_r903.campus_name);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r904.location || r_r904.country_name || r_r904.campus_name);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_10_li_2_Template(rf, ctx) {
@@ -7401,15 +7402,15 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const r_r903 = ctx.$implicit;
+    const r_r904 = ctx.$implicit;
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"]((r_r903.full_name || r_r903.name || "?").charAt(0).toUpperCase());
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"]((r_r904.full_name || r_r904.name || "?").charAt(0).toUpperCase());
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", r_r903.full_name || r_r903.name, " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", r_r904.full_name || r_r904.name, " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r903.attempts);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r904.attempts);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r903.department_name || r_r903.dept || r_r903.team_name || r_r903.team || r_r903.location || r_r903.country_name || r_r903.campus_name);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", r_r904.department_name || r_r904.dept || r_r904.team_name || r_r904.team || r_r904.location || r_r904.country_name || r_r904.campus_name);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_10_Template(rf, ctx) {
@@ -7419,9 +7420,9 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
   }
   if (rf & 2) {
-    const ctx_r900 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](7);
+    const ctx_r901 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](7);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r900.expandedResources);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r901.expandedResources);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_tr_15_div_11_Template(rf, ctx) {
@@ -7445,25 +7446,25 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()()()();
   }
   if (rf & 2) {
-    const ctx_r898 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
+    const ctx_r899 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](6);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](9);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r898.wrongAnswerResourcesLoading);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r899.wrongAnswerResourcesLoading);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", !ctx_r898.wrongAnswerResourcesLoading && ctx_r898.expandedResources && ctx_r898.expandedResources.length);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", !ctx_r899.wrongAnswerResourcesLoading && ctx_r899.expandedResources && ctx_r899.expandedResources.length);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", !ctx_r898.wrongAnswerResourcesLoading && (!ctx_r898.expandedResources || !ctx_r898.expandedResources.length));
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", !ctx_r899.wrongAnswerResourcesLoading && (!ctx_r899.expandedResources || !ctx_r899.expandedResources.length));
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_Template(rf, ctx) {
   if (rf & 1) {
-    const _r915 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
+    const _r916 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementContainerStart"](0);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](1, "tr", 705);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17_Template_tr_click_1_listener() {
-      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r915);
-      const wa_r897 = restoredCtx.$implicit;
-      const ctx_r914 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r914.toggleWrongAnswerResources(ctx_r914.selectedQuestionForWrongSummary, wa_r897));
+      const restoredCtx = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r916);
+      const wa_r898 = restoredCtx.$implicit;
+      const ctx_r915 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r915.toggleWrongAnswerResources(ctx_r915.selectedQuestionForWrongSummary, wa_r898));
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](2, "td", 689)(3, "div", 706)(4, "mat-icon", 707);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](5);
@@ -7481,20 +7482,20 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_ng_container_17
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementContainerEnd"]();
   }
   if (rf & 2) {
-    const wa_r897 = ctx.$implicit;
-    const ctx_r886 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
+    const wa_r898 = ctx.$implicit;
+    const ctx_r887 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](5);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("wa-row-expanded", ctx_r886.expandedWrongAnswer === wa_r897);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵclassProp"]("wa-row-expanded", ctx_r887.expandedWrongAnswer === wa_r898);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](4);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", ctx_r886.expandedWrongAnswer === wa_r897 ? "expand_more" : "chevron_right", " ");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate1"](" ", ctx_r887.expandedWrongAnswer === wa_r898 ? "expand_more" : "chevron_right", " ");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](4);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](wa_r897.theme_name || wa_r897.answer);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](wa_r898.theme_name || wa_r898.answer);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](3);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](wa_r897.count || "-");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](wa_r898.count || "-");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](2);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](wa_r897.pct || "-");
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtextInterpolate"](wa_r898.pct || "-");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r886.expandedWrongAnswer === wa_r897);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r887.expandedWrongAnswer === wa_r898);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_div_18_Template(rf, ctx) {
@@ -7530,13 +7531,13 @@ function ExamReportsComponent_div_3_div_17_ng_container_2_div_30_Template(rf, ct
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
   }
   if (rf & 2) {
-    const ctx_r873 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](4);
+    const ctx_r874 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"](4);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r873.selectedQuestionForWrongSummary.options && ctx_r873.selectedQuestionForWrongSummary.options.length);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", ctx_r874.selectedQuestionForWrongSummary.options && ctx_r874.selectedQuestionForWrongSummary.options.length);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](16);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r873.filteredWrongAnswers.length ? ctx_r873.filteredWrongAnswers : ctx_r873.selectedWrongAnswers);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngForOf", ctx_r874.filteredWrongAnswers.length ? ctx_r874.filteredWrongAnswers : ctx_r874.selectedWrongAnswers);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵadvance"](1);
-    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", !ctx_r873.selectedWrongAnswers || !ctx_r873.selectedWrongAnswers.length);
+    _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵproperty"]("ngIf", !ctx_r874.selectedWrongAnswers || !ctx_r874.selectedWrongAnswers.length);
   }
 }
 function ExamReportsComponent_div_3_div_17_ng_container_2_Template(rf, ctx) {
@@ -7618,12 +7619,12 @@ function ExamReportsComponent_div_3_div_17_Template(rf, ctx) {
 }
 function ExamReportsComponent_div_3_Template(rf, ctx) {
   if (rf & 1) {
-    const _r917 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
+    const _r918 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](0, "div", 549);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_Template_div_click_0_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r917);
-      const ctx_r916 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r916.closeWrongAnswerSummary());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r918);
+      const ctx_r917 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r917.closeWrongAnswerSummary());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](1, "div", 550);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_Template_div_click_1_listener($event) {
@@ -7640,9 +7641,9 @@ function ExamReportsComponent_div_3_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()()();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](13, "button", 556);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_Template_button_click_13_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r917);
-      const ctx_r919 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r919.closeWrongAnswerSummary());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r918);
+      const ctx_r920 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r920.closeWrongAnswerSummary());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](14, "mat-icon", 299);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](15, "close");
@@ -7652,9 +7653,9 @@ function ExamReportsComponent_div_3_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](18, "div", 558)(19, "button", 559);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_3_Template_button_click_19_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r917);
-      const ctx_r920 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r920.closeWrongAnswerSummary());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r918);
+      const ctx_r921 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r921.closeWrongAnswerSummary());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](20, " Close ");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()()()()();
@@ -7673,12 +7674,12 @@ function ExamReportsComponent_div_3_Template(rf, ctx) {
 }
 function ExamReportsComponent_div_4_Template(rf, ctx) {
   if (rf & 1) {
-    const _r922 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
+    const _r923 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵgetCurrentView"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](0, "div", 728);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_4_Template_div_click_0_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r922);
-      const ctx_r921 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r921.closeImageModal());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r923);
+      const ctx_r922 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r922.closeImageModal());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](1, "div", 729);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_4_Template_div_click_1_listener($event) {
@@ -7692,27 +7693,27 @@ function ExamReportsComponent_div_4_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](8, "div", 734)(9, "button", 735);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_4_Template_button_click_9_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r922);
-      const ctx_r924 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r924.zoomOut());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r923);
+      const ctx_r925 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r925.zoomOut());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](10, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](11, "zoom_out");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](12, "button", 736);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_4_Template_button_click_12_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r922);
-      const ctx_r925 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r925.resetZoom());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r923);
+      const ctx_r926 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r926.resetZoom());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](13);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵpipe"](14, "number");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](15, "button", 737);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_4_Template_button_click_15_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r922);
-      const ctx_r926 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r926.zoomIn());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r923);
+      const ctx_r927 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r927.zoomIn());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](16, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](17, "zoom_in");
@@ -7722,9 +7723,9 @@ function ExamReportsComponent_div_4_Template(rf, ctx) {
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementEnd"]()();
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](21, "button", 739);
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵlistener"]("click", function ExamReportsComponent_div_4_Template_button_click_21_listener() {
-      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r922);
-      const ctx_r927 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
-      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r927.closeImageModal());
+      _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵrestoreView"](_r923);
+      const ctx_r928 = _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵnextContext"]();
+      return _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵresetView"](ctx_r928.closeImageModal());
     });
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵelementStart"](22, "mat-icon");
     _angular_core__WEBPACK_IMPORTED_MODULE_8__["ɵɵtext"](23, "close");
@@ -8022,6 +8023,7 @@ class ExamReportsComponent {
     this.descriptiveAiAccessDenied = false;
     this.descriptiveAiCreditError = '';
     this._activeCategoryId = null;
+    this.descriptiveQuestionTypes = ['descriptive', 'subjective', 'essay', 'paragraph', 'long_answer', 'description'];
     this._pendingCategoryFilter = null;
     this.displayTest = exam => {
       return this.getTestTitle(exam);
@@ -8085,8 +8087,8 @@ class ExamReportsComponent {
       const end = this.selectedExam?.end_date || (this.dateRangeEnd ? this.formatDateToYYYYMMDD(this.dateRangeEnd) : '');
       testKey = `range_${title}_${start}_${end}`;
     } else {
-      const schedId = String(this.selectedExam?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || '');
-      const title = this.selectedExam?.title || this.selectedTestTitle || '';
+      const schedId = String(this.selectedExam?.schedule_id || this.selectedPaperSchedule?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || '');
+      const title = this.selectedExam?.title || this.selectedPaperSchedule?.title || this.selectedTestTitle || '';
       testKey = `sched_${schedId}_${title}`;
     }
     const country = this.userFilters.country_id || '';
@@ -8095,7 +8097,7 @@ class ExamReportsComponent {
     const depts = Array.isArray(this.userFilters.department_id) ? this.userFilters.department_id.join(',') : this.userFilters.department_id || '';
     const teams = Array.isArray(this.userFilters.teams_id) ? this.userFilters.teams_id.join(',') : this.userFilters.teams_id || '';
     const status = this.userFilters.active_status || '';
-    return `${inst}|${testKey}|${country}|${city}|${campus}|${depts}|${teams}|${status}`;
+    return `${this.activeReportType}|${inst}|${testKey}|${country}|${city}|${campus}|${depts}|${teams}|${status}`;
   }
   toggleUserReportSort(column) {
     if (this.userSortColumn === column) {
@@ -9367,6 +9369,82 @@ class ExamReportsComponent {
     this.selectedCategoryType = '';
     this._pendingCategoryFilter = null;
   }
+  _isQuestionDescriptiveType(q) {
+    const qType = String(q?.question_type || q?.type || '').trim().toLowerCase();
+    return this.descriptiveQuestionTypes.includes(qType);
+  }
+  _filterQuestionsForCategory(cid, categoryType) {
+    const normalizedType = String(categoryType || '').trim().toLowerCase();
+    const shouldSplitByType = this.activeReportType === 'paper' && (normalizedType === 'objective' || normalizedType === 'descriptive' || this.descriptiveQuestionTypes.includes(normalizedType));
+    return (this.questionSummary || []).filter(q => {
+      if (this._getQuestionCategoryId(q) !== cid) return false;
+      if (!shouldSplitByType) return true;
+      const isDesc = this._isQuestionDescriptiveType(q);
+      return normalizedType === 'objective' ? !isDesc : isDesc;
+    }).map((q, idx) => ({
+      ...q,
+      sno: idx + 1
+    }));
+  }
+  _findCategoryRow(cid, preferredType) {
+    const list = this.categoryAnalytics || [];
+    const normPref = String(preferredType || '').trim().toLowerCase();
+    if (normPref) {
+      const exact = list.find(c => {
+        const cCid = String(c.category_id || c.id || c._id || '');
+        const cType = String(c.category_type || c.type || c.question_type || '').trim().toLowerCase();
+        return cCid === cid && cType === normPref;
+      });
+      if (exact) return exact;
+    }
+    return list.find(c => String(c.category_id || c.id || c._id || '') === cid);
+  }
+  _applyLoadedCategoryFilter() {
+    if (this._pendingCategoryFilter) {
+      const cid = String(this._pendingCategoryFilter);
+      const matchedCat = this._findCategoryRow(cid, this.selectedCategoryType);
+      if (matchedCat) {
+        this._activeCategoryId = cid;
+        this.selectedCategoryType = String(matchedCat.category_type || matchedCat.type || matchedCat.question_type || '').toLowerCase();
+        this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
+        this.filteredQuestionSummary = this._filterQuestionsForCategory(cid, this.selectedCategoryType);
+      } else {
+        this._activeCategoryId = null;
+        this.selectedCategoryType = '';
+        this.selectedCategoryFilterName = '';
+        this.filteredQuestionSummary = (this.questionSummary || []).map((q, idx) => ({
+          ...q,
+          sno: idx + 1
+        }));
+      }
+      this._pendingCategoryFilter = null;
+      try {
+        this.activeMainTabIndex = 0;
+        this.innerAnalyticsTabIndex = 1;
+      } catch (e) {}
+    } else if (this._activeCategoryId) {
+      const cid = String(this._activeCategoryId);
+      const matchedCat = this._findCategoryRow(cid, this.selectedCategoryType);
+      if (matchedCat) {
+        this.selectedCategoryType = String(matchedCat.category_type || matchedCat.type || matchedCat.question_type || '').toLowerCase();
+        this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
+        this.filteredQuestionSummary = this._filterQuestionsForCategory(cid, this.selectedCategoryType);
+      } else {
+        this._activeCategoryId = null;
+        this.selectedCategoryType = '';
+        this.selectedCategoryFilterName = '';
+        this.filteredQuestionSummary = (this.questionSummary || []).map((q, idx) => ({
+          ...q,
+          sno: idx + 1
+        }));
+      }
+    } else {
+      this.filteredQuestionSummary = (this.questionSummary || []).map((q, idx) => ({
+        ...q,
+        sno: idx + 1
+      }));
+    }
+  }
   openCategoryQuestionSummary(category) {
     if (!category) return;
     const cid = String(category.category_id || category.id || category._id || category.categoryId || '');
@@ -9386,12 +9464,16 @@ class ExamReportsComponent {
     }
     const currentKey = this.getFilterCacheKey();
     if (this.loadedAnalyticsCacheKey === currentKey && this.questionSummary && this.questionSummary.length) {
-      this.filteredQuestionSummary = (this.questionSummary || []).filter(q => this._getQuestionCategoryId(q) === cid);
+      this.filteredQuestionSummary = this._filterQuestionsForCategory(cid, rawType);
       this.innerAnalyticsTabIndex = 1;
       return;
     }
     this._pendingCategoryFilter = cid;
-    this.loadAnalytics();
+    if (this.activeReportType === 'paper') {
+      this.loadPaperAnalytics();
+    } else {
+      this.loadAnalytics();
+    }
   }
   loadDescriptiveAiAnalysis(categoryId) {
     this.descriptiveAiLoading = true;
@@ -9402,6 +9484,9 @@ class ExamReportsComponent {
     const params = {
       category_id: categoryId
     };
+    if (this.activeReportType === 'paper') {
+      params.test_mode = 'paper';
+    }
     if (this.selectedInstituteId || this.userFilters.institute_id) {
       params.institute_id = this.selectedInstituteId || this.userFilters.institute_id;
     }
@@ -9414,10 +9499,10 @@ class ExamReportsComponent {
         params.end_date = this.selectedExam?.end_date || this.formatDateToYYYYMMDD(this.dateRangeEnd);
       }
     } else {
-      const schedId = String(this.selectedExam?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || '');
+      const schedId = String(this.selectedExam?.schedule_id || this.selectedPaperSchedule?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || '');
       if (schedId) params.schedule_id = schedId;
-      if (this.selectedTestTitle || this.selectedExam?.title) {
-        params.test_title = this.selectedExam?.title || this.selectedTestTitle;
+      if (this.selectedTestTitle || this.selectedExam?.title || this.selectedPaperSchedule?.title) {
+        params.test_title = this.selectedExam?.title || this.selectedPaperSchedule?.title || this.selectedTestTitle;
       }
     }
     this.http.get(`${src_app_shared_api_config__WEBPACK_IMPORTED_MODULE_0__.API_BASE}/get-descriptive-ai-analysis`, {
@@ -10508,6 +10593,7 @@ class ExamReportsComponent {
     const isDateRange = this.selectionMode === 'daterange' || !!this.selectedExam?.isDateRange;
     const schedId = String(this.selectedPaperSchedule?.schedule_id || this.selectedExam?.schedule_id || '');
     if (!isDateRange && !schedId) return;
+    const currentKey = this.getFilterCacheKey();
     this.loadingAnalytics = true;
     const params = {
       test_mode: 'paper'
@@ -10540,10 +10626,9 @@ class ExamReportsComponent {
         this.categoryAnalytics = Array.isArray(payload.category_report) ? payload.category_report : [];
         this.questionSummary = Array.isArray(payload.question_summary) ? payload.question_summary : [];
         this.wrongDistribution = Array.isArray(payload.wrong_answer_distribution) ? payload.wrong_answer_distribution : [];
-        this.filteredQuestionSummary = (this.questionSummary || []).map((q, idx) => ({
-          ...q,
-          sno: idx + 1
-        }));
+        this.loadedAnalyticsCacheKey = currentKey;
+        this.questionCurrentPage = 1;
+        this._applyLoadedCategoryFilter();
       },
       error: err => {
         this.loadingAnalytics = false;
@@ -11892,57 +11977,8 @@ class ExamReportsComponent {
           this.wrongDistribution = Array.isArray(payload.wrong_answer_distribution) ? payload.wrong_answer_distribution : payload.wrong_answer_distribution || payload.distribution || [];
           this.loadedAnalyticsCacheKey = currentKey;
           this.questionCurrentPage = 1;
-          const descTypes = ['descriptive', 'subjective', 'essay', 'paragraph', 'long_answer', 'description'];
-          if (this._pendingCategoryFilter) {
-            const cid = String(this._pendingCategoryFilter);
-            const matchedCat = (this.categoryAnalytics || []).find(c => String(c.category_id || c.id || c._id || '') === cid);
-            if (matchedCat) {
-              this._activeCategoryId = cid;
-              this.selectedCategoryType = String(matchedCat.category_type || matchedCat.type || matchedCat.question_type || '').toLowerCase();
-              this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
-              this.filteredQuestionSummary = (this.questionSummary || []).filter(q => this._getQuestionCategoryId(q) === cid).map((q, idx) => ({
-                ...q,
-                sno: idx + 1
-              }));
-            } else {
-              this._activeCategoryId = null;
-              this.selectedCategoryType = '';
-              this.selectedCategoryFilterName = '';
-              this.filteredQuestionSummary = (this.questionSummary || []).map((q, idx) => ({
-                ...q,
-                sno: idx + 1
-              }));
-            }
-            this._pendingCategoryFilter = null;
-            try {
-              this.activeMainTabIndex = 0;
-              this.innerAnalyticsTabIndex = 1;
-            } catch (e) {}
-          } else if (this._activeCategoryId) {
-            const cid = String(this._activeCategoryId);
-            const matchedCat = (this.categoryAnalytics || []).find(c => String(c.category_id || c.id || c._id || '') === cid);
-            if (matchedCat) {
-              this.selectedCategoryType = String(matchedCat.category_type || matchedCat.type || matchedCat.question_type || '').toLowerCase();
-              this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
-              this.filteredQuestionSummary = (this.questionSummary || []).filter(q => this._getQuestionCategoryId(q) === cid).map((q, idx) => ({
-                ...q,
-                sno: idx + 1
-              }));
-            } else {
-              this._activeCategoryId = null;
-              this.selectedCategoryType = '';
-              this.selectedCategoryFilterName = '';
-              this.filteredQuestionSummary = (this.questionSummary || []).map((q, idx) => ({
-                ...q,
-                sno: idx + 1
-              }));
-            }
-          } else {
-            this.filteredQuestionSummary = (this.questionSummary || []).map((q, idx) => ({
-              ...q,
-              sno: idx + 1
-            }));
-          }
+          const descTypes = this.descriptiveQuestionTypes;
+          this._applyLoadedCategoryFilter();
           // Trigger descriptive AI analysis if a descriptive category is active or present in this test
           let targetDescCatId = null;
           if (this._activeCategoryId) {

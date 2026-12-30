@@ -8,7 +8,16 @@
         </button>
     </div>
 
-    <div class="qp-body">
+    <!-- ══ LOADING STATE (SCHEDULE TEST DATA FETCH) ══ -->
+    <div *ngIf="isPublishDataLoading" class="qp-schedule-loader-card" role="status" aria-live="polite" aria-label="Loading Schedule Test">
+        <div class="qp-schedule-loader-ring" aria-hidden="true"></div>
+        <div class="qp-schedule-loader-copy">
+            <h3>Loading Schedule Test...</h3>
+            <p>Fetching question paper details and configuration...</p>
+        </div>
+    </div>
+
+    <div class="qp-body" *ngIf="!isPublishDataLoading">
         <!-- ══ LEFT MAIN CONTENT ══ -->
         <div class="qp-main">
 

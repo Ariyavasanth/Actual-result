@@ -182,8 +182,32 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   availableQuestionPaperTemplates: any[] = [];
   selectedQuestionPaperTemplateId = '';
   loadingTemplates = false;
+  loadingInstitutes = false;
+  loadingDepartments = false;
+  loadingTeams = false;
+  loadingTemplateDetails = false;
+  loadingScheduleDetails = false;
+  private instituteLoadSeq = 0;
+  private departmentLoadSeq = 0;
+  private teamLoadSeq = 0;
+  private subjectLoadSeq = 0;
+  private templateDetailLoadSeq = 0;
+  private templateDropdownLoadSeq = 0;
   publishedScheduleName = '';
   scheduleNameManuallyEdited = false;
+
+  get isPublishDataLoading(): boolean {
+    if (this.formMode !== 'publish') return false;
+    return (
+      this.loadingTemplateDetails ||
+      this.loadingScheduleDetails ||
+      this.loadingInstitutes ||
+      this.loadingDepartments ||
+      this.loadingTeams ||
+      this.loadingSubjects ||
+      (!!this.selectedQuestionPaperTemplateId && this.loadingTemplates)
+    );
+  }
 
   formatSchedulerDateTime(date: Date = new Date()): string {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -1373,8 +1397,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         this.onQuestionPaperTemplateChange(this.selectedQuestionPaperTemplateId);
       }
       if (this.editingScheduleId && !this.startDateTime) {
+        this.loadingScheduleDetails = true;
         this.http.get<any>(`${API_BASE}/get-paper-schedules?schedule_id=${encodeURIComponent(this.editingScheduleId)}`).subscribe({
           next: (res) => {
+            this.loadingScheduleDetails = false;
             const item = Array.isArray(res?.data) && res.data.length ? res.data[0] : res?.data || res;
             if (item) {
               const isEvaluated = (item.evaluation_status || '').toLowerCase() === 'evaluated' || Number(item.evaluated_count || 0) > 0;
@@ -1424,7 +1450,10 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
               this.cdr.detectChanges();
             }
           },
-          error: () => {}
+          error: () => {
+            this.loadingScheduleDetails = false;
+            this.cdr.detectChanges();
+          }
         });
       }
       this.loadCreatedQuestionPapersForDropdown(this.institute || undefined);
@@ -1463,7 +1492,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
    * populate the form with its values so the user can edit and save.
    */
   loadEditTest() {
-    this.loader.show();
+    if (this.formMode !== 'publish') {
+      this.loader.show();
+    }
     try {
       const raw = sessionStorage.getItem('edit_exam');
       if (!raw) return;
@@ -1664,7 +1695,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     } catch (_) {
       /* ignore malformed edit payload */
     } finally {
-      this.loader.hide();
+      if (this.formMode !== 'publish') {
+        this.loader.hide();
+      }
       this.isDirty = false;
     }
   }
@@ -1770,10 +1803,17 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   loadInstitutes() {
-    this.loader.show();
+    const reqSeq = ++this.instituteLoadSeq;
+    this.loadingInstitutes = true;
+    if (this.formMode !== 'publish') {
+      this.loader.show();
+    }
     const url = `${API_BASE}/get-institute-list`;
     this.http.get<any>(url).subscribe({
       next: (res) => {
+        if (reqSeq === this.instituteLoadSeq) {
+          this.loadingInstitutes = false;
+        }
         const arr = Array.isArray(res) ? res : res?.data || [];
         this.institutes = arr.map((r: any) => ({
           id: String(r.institute_id || r.id || r.instituteId || ''),
@@ -1805,7 +1845,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         } catch (e) {
           /* ignore */
         } finally {
-          this.loader.hide();
+          if (this.formMode !== 'publish') {
+            this.loader.hide();
+          }
         }
 
         // Fallback: try reading user's institute from sessionStorage
@@ -1840,10 +1882,21 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
       },
       error: () => {
+        if (reqSeq === this.instituteLoadSeq) {
+          this.loadingInstitutes = false;
+        }
+        if (this.formMode !== 'publish') {
+          this.loader.hide();
+        }
         /* ignore - keep empty list */
       },
       complete: () => {
-        this.loader.hide();
+        if (reqSeq === this.instituteLoadSeq) {
+          this.loadingInstitutes = false;
+        }
+        if (this.formMode !== 'publish') {
+          this.loader.hide();
+        }
       },
     });
   }
@@ -2761,7 +2814,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   loadSubjects(instId?: string) {
+    const reqSeq = ++this.subjectLoadSeq;
     if (!instId) {
+      this.loadingSubjects = false;
       this.subjects = [];
       this.subject_id = '';
       this.subject_name = '';
@@ -2771,7 +2826,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     const url = `${API_BASE}/get-subject-list`;
     this.http.get<any>(url, { params: { institute_id: instId, active_only: 'true' } }).subscribe({
       next: (res) => {
-        this.loadingSubjects = false;
+        if (reqSeq === this.subjectLoadSeq) {
+          this.loadingSubjects = false;
+        }
         const data = res?.data || res || [];
         this.subjects = (Array.isArray(data) ? data : [])
           .map((s: any) => ({
@@ -2809,7 +2866,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
       },
       error: () => {
-        this.loadingSubjects = false;
+        if (reqSeq === this.subjectLoadSeq) {
+          this.loadingSubjects = false;
+        }
         this.subjects = [];
       },
     });
@@ -6891,11 +6950,16 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   loadDepartments(instId?: string) {
-    this.loader.show();
+    const reqSeq = ++this.departmentLoadSeq;
+    if (this.formMode !== 'publish') {
+      this.loader.show();
+    }
     if (!instId) {
+      this.loadingDepartments = false;
       this.departments = [];
       return;
     }
+    this.loadingDepartments = true;
     const url = `${API_BASE}/get-department-list`;
     this.http
       .get<any>(url, {
@@ -6904,6 +6968,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       })
       .subscribe({
       next: (res) => {
+        if (reqSeq === this.departmentLoadSeq) {
+          this.loadingDepartments = false;
+        }
         const arr = Array.isArray(res) ? res : res?.data || [];
         this.departments = arr.map((d: any) => ({
           id: String(d.dept_id || d.id || d.deptId || ''),
@@ -6922,20 +6989,31 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
       },
       error: (err) => {
+        if (reqSeq === this.departmentLoadSeq) {
+          this.loadingDepartments = false;
+        }
         console.warn('Failed to load departments', err);
         this.departments = [];
       },
       complete: () => {
-        this.loader.hide();
+        if (reqSeq === this.departmentLoadSeq) {
+          this.loadingDepartments = false;
+        }
+        if (this.formMode !== 'publish') {
+          this.loader.hide();
+        }
       },
       });
   }
 
   loadTeams(instId?: string) {
+    const reqSeq = ++this.teamLoadSeq;
     if (!instId) {
+      this.loadingTeams = false;
       this.teams = [];
       return;
     }
+    this.loadingTeams = true;
     const url = `${API_BASE}/get-teams-list`;
     this.http
       .get<any>(url, {
@@ -6944,6 +7022,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       })
       .subscribe({
       next: (res) => {
+        if (reqSeq === this.teamLoadSeq) {
+          this.loadingTeams = false;
+        }
         const arr = Array.isArray(res) ? res : res?.data || [];
         this.teams = arr.map((t: any) => ({
           id: String(t.team_id || t.id || t.teamId || ''),
@@ -6965,6 +7046,9 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
       },
       error: (err) => {
+        if (reqSeq === this.teamLoadSeq) {
+          this.loadingTeams = false;
+        }
         console.warn('Failed to load teams', err);
         this.teams = [];
       },
@@ -8574,6 +8658,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   loadCreatedQuestionPapersForDropdown(instituteId?: string): void {
+    const reqSeq = ++this.templateDropdownLoadSeq;
     const inst = instituteId || this.institute;
     let url = `${API_BASE}/get-exams-details?test_mode=paper&summary_only=true&is_draft=0`;
     if (inst) {
@@ -8582,6 +8667,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.loadingTemplates = true;
     this.http.get<any>(url).subscribe({
       next: (res) => {
+        if (reqSeq !== this.templateDropdownLoadSeq) return;
         this.loadingTemplates = false;
         let list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
         if (inst) {
@@ -8605,6 +8691,7 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         }
       },
       error: () => {
+        if (reqSeq !== this.templateDropdownLoadSeq) return;
         this.loadingTemplates = false;
         this.availableQuestionPaperTemplates = [];
         this.cdr.detectChanges();
@@ -8613,8 +8700,12 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
   }
 
   onQuestionPaperTemplateChange(templateId: string): void {
+    const reqSeq = ++this.templateDetailLoadSeq;
     this.selectedQuestionPaperTemplateId = templateId;
-    if (!templateId) return;
+    if (!templateId) {
+      this.loadingTemplateDetails = false;
+      return;
+    }
 
     const chosenPaper = (this.availableQuestionPaperTemplates || []).find(
       (p: any) => String(p.exam_id || p.test_id || p.id) === String(templateId)
@@ -8625,14 +8716,21 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
       url += `&institute_id=${encodeURIComponent(String(resolvedInst))}`;
     }
 
-    this.loader.show();
+    this.loadingTemplateDetails = true;
     this.http.get<any>(url).subscribe({
       next: (res) => {
-        this.loader.hide();
+        if (reqSeq !== this.templateDetailLoadSeq) return;
         const item = Array.isArray(res?.data) && res.data.length ? res.data[0] : res?.data || res;
-        if (!item) return;
+        if (!item) {
+          this.loadingTemplateDetails = false;
+          this.cdr.detectChanges();
+          return;
+        }
 
         this.title = item.title || item.name || '';
+        if (!this.selectedQuestionPaperTitle && this.title) {
+          this.selectedQuestionPaperTitle = this.title;
+        }
         if (!this.editingScheduleId && !this.scheduleNameManuallyEdited) {
           const dateTime = this.formatSchedulerDateTime(new Date());
           const paperTitle = (this.title || '').trim();
@@ -8741,10 +8839,14 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
         if (this.institute) {
           this.loadUsers();
         }
+        this.loadingTemplateDetails = false;
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.loader.hide();
+        if (reqSeq === this.templateDetailLoadSeq) {
+          this.loadingTemplateDetails = false;
+          this.cdr.detectChanges();
+        }
         notify(err?.error?.statusMessage || 'Failed to load question paper details', 'error');
       }
     });
@@ -9222,8 +9324,8 @@ export class CreateQuestionPaperComponent implements OnInit, AfterViewInit, OnDe
     this.isDirty = false;
 
     this.pageMeta.setMeta(
-      'Publish Question Paper',
-      'Select a created question paper and assign candidates to publish.'
+      'Schedule Test',
+      'Select a created question paper and assign candidates to schedule test.'
     );
 
     if (targetExamId) {
