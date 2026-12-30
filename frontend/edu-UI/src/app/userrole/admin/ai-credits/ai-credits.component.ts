@@ -3298,7 +3298,7 @@ export class AiCreditsComponent implements OnInit, OnDestroy {
         title: '6. Exam Analytics & Tagging',
         icon: 'analytics',
         keys: ['exam_diagnostics', 'subtopic_classification'],
-        titles: ['Exam Diagnostics', 'Subtopic Classification'],
+        titles: ['Test Performance Analytics', 'Exam Diagnostics', 'Subtopic Classification'],
       },
     ];
 

@@ -311,7 +311,7 @@ class openai_client:
                         elif "examination setter" in sys_str or "generate" in sys_str:
                             inferred_feature = "AI Question & Answer Generation"
                         elif "wrong answer" in sys_str or "diagnostic" in sys_str or "misconception" in sys_str:
-                            inferred_feature = "Exam Diagnostics"
+                            inferred_feature = "Test Performance Analytics"
                         elif "subtopic" in sys_str:
                             inferred_feature = "Subtopic Classification"
                         elif "fine-tune" in sys_str or "improve the provided question" in sys_str:
@@ -753,7 +753,7 @@ Please provide the Overall Diagnostic Analysis covering all 5 required aspects, 
             timeout=45.0,
             institute_id=institute_id,
             user_name=user_name,
-            feature_name="Exam Diagnostics",
+            feature_name="Test Performance Analytics",
             endpoint="/test-reports/analytics"
         )
         response_json = response.json()

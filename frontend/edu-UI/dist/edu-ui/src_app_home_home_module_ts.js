@@ -10367,7 +10367,7 @@ class AiCreditsComponent {
       title: '6. Exam Analytics & Tagging',
       icon: 'analytics',
       keys: ['exam_diagnostics', 'subtopic_classification'],
-      titles: ['Exam Diagnostics', 'Subtopic Classification']
+      titles: ['Test Performance Analytics', 'Exam Diagnostics', 'Subtopic Classification']
     }];
     const overallTokens = this.totals?.total_tokens || this.totals?.credits_consumed || 0;
     const assigned = new Set();

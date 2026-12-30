@@ -1550,7 +1550,7 @@ FEATURE_CONFIG = [
     {"key": "anchor_detection", "title": "Question Anchor Detection", "icon": "pin_drop"},
     {"key": "student_identification", "title": "Student Identification", "icon": "person_search"},
     {"key": "pdf_splitting", "title": "PDF Sheet Splitting", "icon": "call_split"},
-    {"key": "exam_diagnostics", "title": "Exam Diagnostics", "icon": "analytics"},
+    {"key": "exam_diagnostics", "title": "Test Performance Analytics", "icon": "analytics"},
     {"key": "subtopic_classification", "title": "Subtopic Classification", "icon": "category"},
     {"key": "question_extraction", "title": "AI Question Extraction", "icon": "receipt_long"},
     {"key": "paper_structure_scan", "title": "AI Paper Structure Scan", "icon": "document_scanner"},
@@ -1592,9 +1592,9 @@ def normalize_feature_name(raw_name, endpoint=None):
     if "split" in n or "split" in ep:
         return "PDF Sheet Splitting"
 
-    # 8. Diagnostics
-    if "diagnostic" in n or "misconception" in n or "wrong" in n or "analytics" in ep:
-        return "Exam Diagnostics"
+    # 8. Diagnostics / Test Performance Analytics
+    if "diagnostic" in n or "misconception" in n or "wrong" in n or "test performance" in n or "performance analytics" in n or "analytics" in ep:
+        return "Test Performance Analytics"
 
     # 9. Subtopic Classification
     if "subtopic" in n or "taxonom" in n or "subtopics" in ep:
