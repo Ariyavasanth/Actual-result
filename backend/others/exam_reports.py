@@ -1024,7 +1024,6 @@ def get_user_wise_report(request):
                 has_ans_manual = any(
                     bool(
                         (getattr(a, 'edit_reason', None) and str(a.edit_reason).strip()) or
-                        getattr(a, 'manual_review_required', 0) == 1 or
                         (
                             getattr(a, 'manual_marks', None) is not None and
                             getattr(a, 'ai_marks', None) is not None and
@@ -2049,65 +2048,96 @@ def get_question_wrong_answers(request):
                             raw_clusters = []
 
                         if isinstance(raw_irrel_cat, list):
-                            raw_irrel_aids = raw_irrel_cat
+                            if raw_irrel_cat and isinstance(raw_irrel_cat[0], dict):
+                                raw_irrel_clusters = raw_irrel_cat
+                                raw_irrel_aids = []
+                            else:
+                                raw_irrel_clusters = []
+                                raw_irrel_aids = raw_irrel_cat
                         elif isinstance(raw_irrel_cat, dict):
+                            raw_irrel_clusters = raw_irrel_cat.get("clusters") or []
                             raw_irrel_aids = raw_irrel_cat.get("answer_ids") or []
                         else:
+                            raw_irrel_clusters = []
                             raw_irrel_aids = []
 
                         assigned_aids = set()
-                        rel_clusters_formatted = []
 
-                        for c_idx, cl in enumerate(raw_clusters, 1):
-                            c_aids = [str(x) for x in cl.get("answer_ids", []) if str(x) in answer_map and str(x) not in assigned_aids]
-                            if not c_aids:
-                                continue
-                            assigned_aids.update(c_aids)
-                            c_count = len(c_aids)
-                            c_pct = round((c_count / denom) * 100, 2)
+                        def _build_formatted_clusters(raw_list, id_prefix, default_label):
+                            formatted = []
+                            for c_idx, cl in enumerate(raw_list, 1):
+                                if not isinstance(cl, dict):
+                                    continue
+                                c_aids = [str(x) for x in cl.get("answer_ids", []) if str(x) in answer_map and str(x) not in assigned_aids]
+                                if not c_aids:
+                                    continue
+                                assigned_aids.update(c_aids)
+                                c_count = len(c_aids)
+                                c_pct = round((c_count / denom) * 100, 2)
 
-                            # Retrieve real student sample responses
-                            sample_ids = [str(x) for x in cl.get("sample_answer_ids", []) if str(x) in c_aids]
-                            if not sample_ids:
-                                sample_ids = c_aids[:2]
-                            samples = []
-                            for sid in sample_ids:
-                                w_ans = answer_map.get(sid, {}).get("written_answer")
-                                if w_ans and w_ans not in samples:
-                                    samples.append(w_ans)
-                            if not samples:
-                                for aid in c_aids[:2]:
-                                    w_ans = answer_map.get(aid, {}).get("written_answer")
+                                sample_ids = [str(x) for x in cl.get("sample_answer_ids", []) if str(x) in c_aids]
+                                if not sample_ids:
+                                    sample_ids = c_aids[:2]
+                                samples = []
+                                for sid in sample_ids:
+                                    w_ans = answer_map.get(sid, {}).get("written_answer")
                                     if w_ans and w_ans not in samples:
                                         samples.append(w_ans)
+                                if not samples:
+                                    for aid in c_aids[:2]:
+                                        w_ans = answer_map.get(aid, {}).get("written_answer")
+                                        if w_ans and w_ans not in samples:
+                                            samples.append(w_ans)
 
-                            cluster_students = sort_student_roster([build_student_obj(aid) for aid in c_aids])
+                                raw_theme = cl.get("theme_name", "")
+                                clean_theme = re.sub(r'^(Theme\s*\d*\s*:\s*)+', '', raw_theme, flags=re.IGNORECASE)
+                                clean_theme = re.sub(r'^(Response Pattern\s*\d*\s*:\s*)+', '', clean_theme, flags=re.IGNORECASE).strip()
+                                if not clean_theme:
+                                    clean_theme = cl.get("explanation", "") or f"{default_label} {c_idx}"
 
-                            raw_theme = cl.get("theme_name", "")
-                            clean_theme = re.sub(r'^(Theme\s*\d*\s*:\s*)+', '', raw_theme, flags=re.IGNORECASE)
-                            clean_theme = re.sub(r'^(Response Pattern\s*\d*\s*:\s*)+', '', clean_theme, flags=re.IGNORECASE).strip()
-                            if not clean_theme:
-                                clean_theme = cl.get("explanation", "") or f"Misconception Group {c_idx}"
+                                formatted.append({
+                                    'cluster_id': f"{id_prefix}_{c_idx}",
+                                    'theme_name': clean_theme,
+                                    'explanation': cl.get("explanation", ""),
+                                    'answer_ids': c_aids,
+                                    'sample_answer_ids': sample_ids,
+                                    'samples': samples,
+                                    'sample_answers': [{'answer_id': sid, 'answer_text': answer_map.get(sid, {}).get("written_answer", "")} for sid in sample_ids],
+                                    'count': c_count,
+                                    'student_count': c_count,
+                                    'percentage': c_pct,
+                                    'occurrence_percentage': c_pct,
+                                    'pct': f"{c_pct}%",
+                                    'students': sort_student_roster([build_student_obj(aid) for aid in c_aids])
+                                })
+                            return formatted
 
-                            rel_clusters_formatted.append({
-                                'cluster_id': f"cluster_{c_idx}",
-                                'theme_name': clean_theme,
-                                'explanation': cl.get("explanation", ""),
-                                'answer_ids': c_aids,
-                                'sample_answer_ids': sample_ids,
-                                'samples': samples,
-                                'sample_answers': [{'answer_id': sid, 'answer_text': answer_map.get(sid, {}).get("written_answer", "")} for sid in sample_ids],
-                                'count': c_count,
-                                'student_count': c_count,
-                                'percentage': c_pct,
-                                'occurrence_percentage': c_pct,
-                                'pct': f"{c_pct}%",
-                                'students': cluster_students
-                            })
+                        rel_clusters_formatted = _build_formatted_clusters(
+                            raw_clusters, id_prefix="cluster", default_label="Misconception Group"
+                        )
+                        irrel_clusters_formatted = _build_formatted_clusters(
+                            raw_irrel_clusters, id_prefix="irrel_cluster", default_label="Irrelevant Response Group"
+                        )
 
-                        # Irrelevant answers
-                        irrel_aids = [str(x) for x in raw_irrel_aids if str(x) in answer_map and str(x) not in assigned_aids]
-                        assigned_aids.update(irrel_aids)
+                        # Include any flat irrelevant answer_ids not already placed in an irrelevant cluster
+                        irrel_aids = []
+                        for cl in irrel_clusters_formatted:
+                            irrel_aids.extend(cl['answer_ids'])
+                        extra_irrel_aids = [str(x) for x in raw_irrel_aids if str(x) in answer_map and str(x) not in assigned_aids]
+                        if extra_irrel_aids:
+                            irrel_clusters_formatted.extend(
+                                _build_formatted_clusters(
+                                    [{
+                                        "theme_name": "Off-topic or unrelated response",
+                                        "explanation": "Students wrote responses that did not connect to the question asked.",
+                                        "answer_ids": extra_irrel_aids,
+                                        "sample_answer_ids": extra_irrel_aids[:2],
+                                    }],
+                                    id_prefix="irrel_cluster_extra",
+                                    default_label="Irrelevant Response Group",
+                                )
+                            )
+                            irrel_aids.extend(extra_irrel_aids)
 
                         # Check unassigned answers
                         unassigned = [aid for aid in answer_map if aid not in assigned_aids]
@@ -2122,29 +2152,33 @@ def get_question_wrong_answers(request):
                                     unassigned_rel.append(aid)
 
                             if unassigned_irrel:
+                                irrel_clusters_formatted.extend(
+                                    _build_formatted_clusters(
+                                        [{
+                                            "theme_name": "Blank or unattempted answer",
+                                            "explanation": "Students left the answer blank or provided minimal characters without attempting the question.",
+                                            "answer_ids": unassigned_irrel,
+                                            "sample_answer_ids": unassigned_irrel[:2],
+                                        }],
+                                        id_prefix="irrel_cluster_blank",
+                                        default_label="Irrelevant Response Group",
+                                    )
+                                )
                                 irrel_aids.extend(unassigned_irrel)
-                                assigned_aids.update(unassigned_irrel)
 
                             if unassigned_rel:
-                                assigned_aids.update(unassigned_rel)
-                                u_count = len(unassigned_rel)
-                                u_pct = round((u_count / denom) * 100, 2)
-                                u_samples = [answer_map[aid]["written_answer"] for aid in unassigned_rel[:2] if answer_map[aid]["written_answer"]]
-                                rel_clusters_formatted.append({
-                                    'cluster_id': "cluster_misc",
-                                    'theme_name': "Students provided varied or partial explanations",
-                                    'explanation': "Individual response variations partially addressing the concept but containing conceptual gaps.",
-                                    'answer_ids': unassigned_rel,
-                                    'sample_answer_ids': unassigned_rel[:2],
-                                    'samples': u_samples,
-                                    'sample_answers': [{'answer_id': aid, 'answer_text': answer_map.get(aid, {}).get("written_answer", "")} for aid in unassigned_rel[:2]],
-                                    'count': u_count,
-                                    'student_count': u_count,
-                                    'percentage': u_pct,
-                                    'occurrence_percentage': u_pct,
-                                    'pct': f"{u_pct}%",
-                                    'students': sort_student_roster([build_student_obj(aid) for aid in unassigned_rel])
-                                })
+                                rel_clusters_formatted.extend(
+                                    _build_formatted_clusters(
+                                        [{
+                                            "theme_name": "Students provided varied or partial explanations",
+                                            "explanation": "Individual response variations partially addressing the concept but containing conceptual gaps.",
+                                            "answer_ids": unassigned_rel,
+                                            "sample_answer_ids": unassigned_rel[:2],
+                                        }],
+                                        id_prefix="cluster_misc",
+                                        default_label="Misconception Group",
+                                    )
+                                )
 
                         # Compute top-level category metrics
                         rel_total_count = sum(c['student_count'] for c in rel_clusters_formatted)
@@ -2189,7 +2223,7 @@ def get_question_wrong_answers(request):
                                     "samples": irrel_samples,
                                     "answer_ids": irrel_aids,
                                     "students": irrel_students,
-                                    "clusters": []
+                                    "clusters": irrel_clusters_formatted
                                 }
                             ]
                         }
@@ -2200,15 +2234,20 @@ def get_question_wrong_answers(request):
 
             # Fallback if AI was unavailable or returned empty
             if not descriptive_analysis and wrong_items:
-                irrel_aids = []
+                irrel_blank_aids = []
+                irrel_short_aids = []
                 rel_groups = {}
                 for item in wrong_items:
                     aid = item["answer_id"]
                     txt = item["written_answer"].strip()
-                    if not txt or len(txt) < 3:
-                        irrel_aids.append(aid)
+                    if not txt:
+                        irrel_blank_aids.append(aid)
+                    elif len(txt) < 3:
+                        irrel_short_aids.append(aid)
                     else:
                         rel_groups.setdefault(txt[:80], []).append(aid)
+
+                irrel_aids = irrel_blank_aids + irrel_short_aids
 
                 fallback_clusters = []
                 for c_idx, (g_txt, g_aids) in enumerate(rel_groups.items(), 1):
@@ -2229,6 +2268,42 @@ def get_question_wrong_answers(request):
                         'occurrence_percentage': g_pct,
                         'pct': f"{g_pct}%",
                         'students': sort_student_roster([build_student_obj(aid) for aid in g_aids])
+                    })
+
+                irrel_fallback_clusters = []
+                for irrel_idx, (irrel_title, irrel_desc, irrel_group_aids) in enumerate(
+                    [
+                        (
+                            "Blank or unattempted answer",
+                            "Students left the response blank without providing an answer.",
+                            irrel_blank_aids,
+                        ),
+                        (
+                            "Unclear or minimal text",
+                            "Students entered only 1 to 2 characters that do not form a meaningful answer.",
+                            irrel_short_aids,
+                        ),
+                    ],
+                    1,
+                ):
+                    if not irrel_group_aids:
+                        continue
+                    ig_count = len(irrel_group_aids)
+                    ig_pct = round((ig_count / denom) * 100, 2)
+                    irrel_fallback_clusters.append({
+                        'cluster_id': f"irrel_cluster_{irrel_idx}",
+                        'theme_name': irrel_title,
+                        'explanation': irrel_desc,
+                        'answer_ids': irrel_group_aids,
+                        'sample_answer_ids': irrel_group_aids[:2],
+                        'samples': [answer_map[aid]["written_answer"] for aid in irrel_group_aids[:2] if answer_map[aid]["written_answer"]],
+                        'sample_answers': [{'answer_id': aid, 'answer_text': answer_map[aid]["written_answer"]} for aid in irrel_group_aids[:2]],
+                        'count': ig_count,
+                        'student_count': ig_count,
+                        'percentage': ig_pct,
+                        'occurrence_percentage': ig_pct,
+                        'pct': f"{ig_pct}%",
+                        'students': sort_student_roster([build_student_obj(aid) for aid in irrel_group_aids])
                     })
 
                 rel_count = sum(c['student_count'] for c in fallback_clusters)
@@ -2285,7 +2360,7 @@ def get_question_wrong_answers(request):
                             "samples": [answer_map[aid]["written_answer"] for aid in irrel_aids[:3] if answer_map.get(aid, {}).get("written_answer")],
                             "answer_ids": irrel_aids,
                             "students": irrel_students,
-                            "clusters": []
+                            "clusters": irrel_fallback_clusters
                         }
                     ]
                 }

@@ -200,9 +200,9 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
       testKey = `range_${title}_${start}_${end}`;
     } else {
       const schedId = String(
-        this.selectedExam?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || ''
+        this.selectedExam?.schedule_id || this.selectedPaperSchedule?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || ''
       );
-      const title = this.selectedExam?.title || this.selectedTestTitle || '';
+      const title = this.selectedExam?.title || this.selectedPaperSchedule?.title || this.selectedTestTitle || '';
       testKey = `sched_${schedId}_${title}`;
     }
     const country = this.userFilters.country_id || '';
@@ -211,7 +211,7 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
     const depts = Array.isArray(this.userFilters.department_id) ? this.userFilters.department_id.join(',') : (this.userFilters.department_id || '');
     const teams = Array.isArray(this.userFilters.teams_id) ? this.userFilters.teams_id.join(',') : (this.userFilters.teams_id || '');
     const status = this.userFilters.active_status || '';
-    return `${inst}|${testKey}|${country}|${city}|${campus}|${depts}|${teams}|${status}`;
+    return `${this.activeReportType}|${inst}|${testKey}|${country}|${city}|${campus}|${depts}|${teams}|${status}`;
   }
 
   // wrong answer modal state
@@ -1966,6 +1966,95 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
 
   _activeCategoryId: string | null = null;
 
+  private readonly descriptiveQuestionTypes = [
+    'descriptive',
+    'subjective',
+    'essay',
+    'paragraph',
+    'long_answer',
+    'description',
+  ];
+
+  private _isQuestionDescriptiveType(q: any): boolean {
+    const qType = String(q?.question_type || q?.type || '').trim().toLowerCase();
+    return this.descriptiveQuestionTypes.includes(qType);
+  }
+
+  private _filterQuestionsForCategory(cid: string, categoryType?: string): any[] {
+    const normalizedType = String(categoryType || '').trim().toLowerCase();
+    const shouldSplitByType =
+      this.activeReportType === 'paper' &&
+      (normalizedType === 'objective' ||
+        normalizedType === 'descriptive' ||
+        this.descriptiveQuestionTypes.includes(normalizedType));
+
+    return (this.questionSummary || [])
+      .filter((q: any) => {
+        if (this._getQuestionCategoryId(q) !== cid) return false;
+        if (!shouldSplitByType) return true;
+        const isDesc = this._isQuestionDescriptiveType(q);
+        return normalizedType === 'objective' ? !isDesc : isDesc;
+      })
+      .map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
+  }
+
+  private _findCategoryRow(cid: string, preferredType?: string): any {
+    const list = this.categoryAnalytics || [];
+    const normPref = String(preferredType || '').trim().toLowerCase();
+    if (normPref) {
+      const exact = list.find((c: any) => {
+        const cCid = String(c.category_id || c.id || c._id || '');
+        const cType = String(c.category_type || c.type || c.question_type || '').trim().toLowerCase();
+        return cCid === cid && cType === normPref;
+      });
+      if (exact) return exact;
+    }
+    return list.find((c: any) => String(c.category_id || c.id || c._id || '') === cid);
+  }
+
+  private _applyLoadedCategoryFilter(): void {
+    if (this._pendingCategoryFilter) {
+      const cid = String(this._pendingCategoryFilter);
+      const matchedCat = this._findCategoryRow(cid, this.selectedCategoryType);
+      if (matchedCat) {
+        this._activeCategoryId = cid;
+        this.selectedCategoryType = String(
+          matchedCat.category_type || matchedCat.type || matchedCat.question_type || ''
+        ).toLowerCase();
+        this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
+        this.filteredQuestionSummary = this._filterQuestionsForCategory(cid, this.selectedCategoryType);
+      } else {
+        this._activeCategoryId = null;
+        this.selectedCategoryType = '';
+        this.selectedCategoryFilterName = '';
+        this.filteredQuestionSummary = (this.questionSummary || []).map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
+      }
+
+      this._pendingCategoryFilter = null;
+      try {
+        this.activeMainTabIndex = 0;
+        this.innerAnalyticsTabIndex = 1;
+      } catch (e) {}
+    } else if (this._activeCategoryId) {
+      const cid = String(this._activeCategoryId);
+      const matchedCat = this._findCategoryRow(cid, this.selectedCategoryType);
+      if (matchedCat) {
+        this.selectedCategoryType = String(
+          matchedCat.category_type || matchedCat.type || matchedCat.question_type || ''
+        ).toLowerCase();
+        this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
+        this.filteredQuestionSummary = this._filterQuestionsForCategory(cid, this.selectedCategoryType);
+      } else {
+        this._activeCategoryId = null;
+        this.selectedCategoryType = '';
+        this.selectedCategoryFilterName = '';
+        this.filteredQuestionSummary = (this.questionSummary || []).map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
+      }
+    } else {
+      this.filteredQuestionSummary = (this.questionSummary || []).map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
+    }
+  }
+
   openCategoryQuestionSummary(category: any) {
     if (!category) return;
     const cid = String(
@@ -1992,14 +2081,16 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
 
     const currentKey = this.getFilterCacheKey();
     if (this.loadedAnalyticsCacheKey === currentKey && this.questionSummary && this.questionSummary.length) {
-      this.filteredQuestionSummary = (this.questionSummary || []).filter(
-        (q: any) => this._getQuestionCategoryId(q) === cid
-      );
+      this.filteredQuestionSummary = this._filterQuestionsForCategory(cid, rawType);
       this.innerAnalyticsTabIndex = 1;
       return;
     }
     this._pendingCategoryFilter = cid;
-    this.loadAnalytics();
+    if (this.activeReportType === 'paper') {
+      this.loadPaperAnalytics();
+    } else {
+      this.loadAnalytics();
+    }
   }
 
   loadDescriptiveAiAnalysis(categoryId: string) {
@@ -2010,6 +2101,9 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
     this.descriptiveAiCreditError = '';
 
     const params: any = { category_id: categoryId };
+    if (this.activeReportType === 'paper') {
+      params.test_mode = 'paper';
+    }
     if (this.selectedInstituteId || this.userFilters.institute_id) {
       params.institute_id = this.selectedInstituteId || this.userFilters.institute_id;
     }
@@ -2023,11 +2117,11 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
       }
     } else {
       const schedId = String(
-        this.selectedExam?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || ''
+        this.selectedExam?.schedule_id || this.selectedPaperSchedule?.schedule_id || this.selectedExam?.id || this.selectedExam?.scheduleId || this.selectedScheduleId || ''
       );
       if (schedId) params.schedule_id = schedId;
-      if (this.selectedTestTitle || this.selectedExam?.title) {
-        params.test_title = this.selectedExam?.title || this.selectedTestTitle;
+      if (this.selectedTestTitle || this.selectedExam?.title || this.selectedPaperSchedule?.title) {
+        params.test_title = this.selectedExam?.title || this.selectedPaperSchedule?.title || this.selectedTestTitle;
       }
     }
 
@@ -3280,6 +3374,7 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
     const schedId = String(this.selectedPaperSchedule?.schedule_id || this.selectedExam?.schedule_id || '');
     if (!isDateRange && !schedId) return;
 
+    const currentKey = this.getFilterCacheKey();
     this.loadingAnalytics = true;
     const params: any = {
       test_mode: 'paper'
@@ -3311,7 +3406,9 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
         this.categoryAnalytics = Array.isArray(payload.category_report) ? payload.category_report : [];
         this.questionSummary = Array.isArray(payload.question_summary) ? payload.question_summary : [];
         this.wrongDistribution = Array.isArray(payload.wrong_answer_distribution) ? payload.wrong_answer_distribution : [];
-        this.filteredQuestionSummary = (this.questionSummary || []).map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
+        this.loadedAnalyticsCacheKey = currentKey;
+        this.questionCurrentPage = 1;
+        this._applyLoadedCategoryFilter();
       },
       error: (err: any) => {
         this.loadingAnalytics = false;
@@ -5021,48 +5118,8 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
             : payload.wrong_answer_distribution || payload.distribution || [];
           this.loadedAnalyticsCacheKey = currentKey;
           this.questionCurrentPage = 1;
-          const descTypes = ['descriptive', 'subjective', 'essay', 'paragraph', 'long_answer', 'description'];
-
-          if (this._pendingCategoryFilter) {
-            const cid = String(this._pendingCategoryFilter);
-            const matchedCat = (this.categoryAnalytics || []).find((c: any) => String(c.category_id || c.id || c._id || '') === cid);
-            if (matchedCat) {
-              this._activeCategoryId = cid;
-              this.selectedCategoryType = String(matchedCat.category_type || matchedCat.type || matchedCat.question_type || '').toLowerCase();
-              this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
-              this.filteredQuestionSummary = (this.questionSummary || [])
-                .filter((q: any) => this._getQuestionCategoryId(q) === cid)
-                .map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
-            } else {
-              this._activeCategoryId = null;
-              this.selectedCategoryType = '';
-              this.selectedCategoryFilterName = '';
-              this.filteredQuestionSummary = (this.questionSummary || []).map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
-            }
-
-            this._pendingCategoryFilter = null;
-            try {
-              this.activeMainTabIndex = 0;
-              this.innerAnalyticsTabIndex = 1;
-            } catch (e) {}
-          } else if (this._activeCategoryId) {
-            const cid = String(this._activeCategoryId);
-            const matchedCat = (this.categoryAnalytics || []).find((c: any) => String(c.category_id || c.id || c._id || '') === cid);
-            if (matchedCat) {
-              this.selectedCategoryType = String(matchedCat.category_type || matchedCat.type || matchedCat.question_type || '').toLowerCase();
-              this.selectedCategoryFilterName = matchedCat.category_name || matchedCat.name || 'Selected Category';
-              this.filteredQuestionSummary = (this.questionSummary || [])
-                .filter((q: any) => this._getQuestionCategoryId(q) === cid)
-                .map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
-            } else {
-              this._activeCategoryId = null;
-              this.selectedCategoryType = '';
-              this.selectedCategoryFilterName = '';
-              this.filteredQuestionSummary = (this.questionSummary || []).map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
-            }
-          } else {
-            this.filteredQuestionSummary = (this.questionSummary || []).map((q: any, idx: number) => ({ ...q, sno: idx + 1 }));
-          }
+          const descTypes = this.descriptiveQuestionTypes;
+          this._applyLoadedCategoryFilter();
 
           // Trigger descriptive AI analysis if a descriptive category is active or present in this test
           let targetDescCatId: string | null = null;

@@ -3100,13 +3100,13 @@
                       </div>
                     </div>
 
-                    <!-- Category 1 Expanded: Relevant but Incorrect Misconception Clusters -->
+                    <!-- Category Expanded: Clusters (Relevant & Irrelevant) -->
                     <div
                       class="desc-cat-content-block"
-                      *ngIf="cat.key === 'relevant_but_incorrect' && isDescriptiveCategoryExpanded(cat.key)"
+                      *ngIf="isDescriptiveCategoryExpanded(cat.key) && (cat.key === 'relevant_but_incorrect' || cat.clusters?.length)"
                     >
                       <ng-container *ngFor="let cluster of cat.clusters">
-                        <!-- Misconception Theme Row -->
+                        <!-- Misconception / Irrelevance Theme Row -->
                         <div
                           class="desc-cluster-row"
                           [class.desc-cluster-expanded]="isDescriptiveClusterExpanded(cluster.cluster_id)"
@@ -3140,7 +3140,7 @@
                           <div class="desc-students-inner-card">
                             <div class="desc-students-header">
                               <mat-icon>groups</mat-icon>
-                              <span>Students in this Misconception Cluster ({{ cluster.students?.length || 0 }} students):</span>
+                              <span>{{ cat.key === 'relevant_but_incorrect' ? 'Students in this Misconception Cluster' : 'Students in this Irrelevant Answer Group' }} ({{ cluster.students?.length || 0 }} students):</span>
                             </div>
                             <ul class="desc-student-roster-list" *ngIf="cluster.students && cluster.students.length">
                               <li *ngFor="let student of cluster.students" class="desc-student-item">
@@ -3179,10 +3179,10 @@
                       </div>
                     </div>
 
-                    <!-- Category 2 Expanded: Completely Irrelevant and Incorrect Answers -->
+                    <!-- Category 2 Expanded Fallback (when no clusters are present): Completely Irrelevant and Incorrect Answers -->
                     <div
                       class="desc-cat-content-block desc-cluster-students-block"
-                      *ngIf="cat.key === 'completely_irrelevant_and_incorrect' && isDescriptiveCategoryExpanded(cat.key)"
+                      *ngIf="cat.key === 'completely_irrelevant_and_incorrect' && isDescriptiveCategoryExpanded(cat.key) && !cat.clusters?.length"
                     >
                       <!-- Student Roster for Irrelevant Answers -->
                       <div class="desc-students-inner-card" *ngIf="cat.students && cat.students.length">

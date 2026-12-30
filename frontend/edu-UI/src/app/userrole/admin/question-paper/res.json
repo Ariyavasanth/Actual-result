@@ -1,771 +1,323 @@
-{
-    "data": {
-        "breakdown": [
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Question & Answer Generation",
-                "icon": "help_outline",
-                "input_cost_usd": 0.0,
-                "key": "question_generation",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Online Question Fine-Tuning",
-                "icon": "tune",
-                "input_cost_usd": 0.0,
-                "key": "fine_tuning",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Online Test Evaluation",
-                "icon": "fact_check",
-                "input_cost_usd": 0.0,
-                "key": "ai_evaluation",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.00015219,
-                "cached_input_tokens": 15219,
-                "completion_tokens": 1159476,
-                "cost_status_counts": {
-                    "CALCULATED": 6,
-                    "ESTIMATED_CURRENT_PRICE": 132,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 138,
-                "credits_consumed": 4973599,
-                "feature": "Paper Evaluation",
-                "icon": "description",
-                "input_cost_usd": 0.3798904,
-                "key": "paper_evaluation",
-                "last_used": "2026-12-29 17:12",
-                "output_cost_usd": 0.579738,
-                "prompt_tokens": 3814123,
-                "total_cost_usd": 0.95978059,
-                "total_tokens": 4973599
-            },
-            {
-                "cached_input_cost_usd": 3.12e-05,
-                "cached_input_tokens": 3120,
-                "completion_tokens": 237974,
-                "cost_status_counts": {
-                    "CALCULATED": 7,
-                    "ESTIMATED_CURRENT_PRICE": 126,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 133,
-                "credits_consumed": 3015595,
-                "feature": "Question Anchor Detection",
-                "icon": "pin_drop",
-                "input_cost_usd": 0.2774501,
-                "key": "anchor_detection",
-                "last_used": "2026-12-29 17:11",
-                "output_cost_usd": 0.118987,
-                "prompt_tokens": 2777621,
-                "total_cost_usd": 0.3964683,
-                "total_tokens": 3015595
-            },
-            {
-                "cached_input_cost_usd": 0.02469318,
-                "cached_input_tokens": 2469318,
-                "completion_tokens": 479866,
-                "cost_status_counts": {
-                    "CALCULATED": 539,
-                    "ESTIMATED_CURRENT_PRICE": 1043,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 1582,
-                "credits_consumed": 10953858,
-                "feature": "Student Identification",
-                "icon": "person_search",
-                "input_cost_usd": 0.8004674,
-                "key": "student_identification",
-                "last_used": "2026-12-29 16:38",
-                "output_cost_usd": 0.239933,
-                "prompt_tokens": 10473992,
-                "total_cost_usd": 1.06509358,
-                "total_tokens": 10953858
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "PDF Sheet Splitting",
-                "icon": "call_split",
-                "input_cost_usd": 0.0,
-                "key": "pdf_splitting",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 2852,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 2,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 2,
-                "credits_consumed": 5646,
-                "feature": "Exam Diagnostics",
-                "icon": "analytics",
-                "input_cost_usd": 0.0002794,
-                "key": "exam_diagnostics",
-                "last_used": "2026-12-16 18:44",
-                "output_cost_usd": 0.001426,
-                "prompt_tokens": 2794,
-                "total_cost_usd": 0.0017054,
-                "total_tokens": 5646
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 1144,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 2,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 2,
-                "credits_consumed": 3198,
-                "feature": "Subtopic Classification",
-                "icon": "category",
-                "input_cost_usd": 0.0002054,
-                "key": "subtopic_classification",
-                "last_used": "2026-12-16 18:44",
-                "output_cost_usd": 0.000572,
-                "prompt_tokens": 2054,
-                "total_cost_usd": 0.0007774,
-                "total_tokens": 3198
-            },
-            {
-                "cached_input_cost_usd": 0.00025167,
-                "cached_input_tokens": 25167,
-                "completion_tokens": 296716,
-                "cost_status_counts": {
-                    "CALCULATED": 4,
-                    "ESTIMATED_CURRENT_PRICE": 92,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 96,
-                "credits_consumed": 3188812,
-                "feature": "AI Question Extraction",
-                "icon": "receipt_long",
-                "input_cost_usd": 0.2866929,
-                "key": "question_extraction",
-                "last_used": "2026-12-29 16:34",
-                "output_cost_usd": 0.148358,
-                "prompt_tokens": 2892096,
-                "total_cost_usd": 0.43530257,
-                "total_tokens": 3188812
-            },
-            {
-                "cached_input_cost_usd": 0.00014364,
-                "cached_input_tokens": 14364,
-                "completion_tokens": 10111,
-                "cost_status_counts": {
-                    "CALCULATED": 4,
-                    "ESTIMATED_CURRENT_PRICE": 17,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 21,
-                "credits_consumed": 264045,
-                "feature": "AI Paper Structure Scan",
-                "icon": "document_scanner",
-                "input_cost_usd": 0.023957,
-                "key": "paper_structure_scan",
-                "last_used": "2026-12-29 16:33",
-                "output_cost_usd": 0.0050555,
-                "prompt_tokens": 253934,
-                "total_cost_usd": 0.02915614,
-                "total_tokens": 264045
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 158286,
-                "cost_status_counts": {
-                    "CALCULATED": 6,
-                    "ESTIMATED_CURRENT_PRICE": 36,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 42,
-                "credits_consumed": 681427,
-                "feature": "Answer Sheet Transcription",
-                "icon": "text_snippet",
-                "input_cost_usd": 0.0523141,
-                "key": "answer_sheet_transcription",
-                "last_used": "2026-12-29 17:12",
-                "output_cost_usd": 0.079143,
-                "prompt_tokens": 523141,
-                "total_cost_usd": 0.1314571,
-                "total_tokens": 681427
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 13759,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 4,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 4,
-                "credits_consumed": 59056,
-                "feature": "AI Answer Key Extraction",
-                "icon": "vpn_key",
-                "input_cost_usd": 0.0045297,
-                "key": "answer_key_extraction",
-                "last_used": "2026-12-22 13:40",
-                "output_cost_usd": 0.0068795,
-                "prompt_tokens": 45297,
-                "total_cost_usd": 0.0114092,
-                "total_tokens": 59056
-            },
-            {
-                "cached_input_cost_usd": 2.236e-05,
-                "cached_input_tokens": 2236,
-                "completion_tokens": 230135,
-                "cost_status_counts": {
-                    "CALCULATED": 3,
-                    "ESTIMATED_CURRENT_PRICE": 85,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 88,
-                "credits_consumed": 464201,
-                "feature": "AI Answer Generation",
-                "icon": "draw",
-                "input_cost_usd": 0.023183,
-                "key": "answer_generation",
-                "last_used": "2026-12-29 16:35",
-                "output_cost_usd": 0.1150675,
-                "prompt_tokens": 234066,
-                "total_cost_usd": 0.13827286,
-                "total_tokens": 464201
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Answer Fine-Tuning",
-                "icon": "auto_fix_high",
-                "input_cost_usd": 0.0,
-                "key": "answer_fine_tuning",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            }
-        ],
-        "columns": [
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Question & Answer Generation",
-                "icon": "help_outline",
-                "input_cost_usd": 0.0,
-                "key": "question_generation",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Online Question Fine-Tuning",
-                "icon": "tune",
-                "input_cost_usd": 0.0,
-                "key": "fine_tuning",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Online Test Evaluation",
-                "icon": "fact_check",
-                "input_cost_usd": 0.0,
-                "key": "ai_evaluation",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.00015219,
-                "cached_input_tokens": 15219,
-                "completion_tokens": 1159476,
-                "cost_status_counts": {
-                    "CALCULATED": 6,
-                    "ESTIMATED_CURRENT_PRICE": 132,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 138,
-                "credits_consumed": 4973599,
-                "feature": "Paper Evaluation",
-                "icon": "description",
-                "input_cost_usd": 0.3798904,
-                "key": "paper_evaluation",
-                "last_used": "2026-12-29 17:12",
-                "output_cost_usd": 0.579738,
-                "prompt_tokens": 3814123,
-                "total_cost_usd": 0.95978059,
-                "total_tokens": 4973599
-            },
-            {
-                "cached_input_cost_usd": 3.12e-05,
-                "cached_input_tokens": 3120,
-                "completion_tokens": 237974,
-                "cost_status_counts": {
-                    "CALCULATED": 7,
-                    "ESTIMATED_CURRENT_PRICE": 126,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 133,
-                "credits_consumed": 3015595,
-                "feature": "Question Anchor Detection",
-                "icon": "pin_drop",
-                "input_cost_usd": 0.2774501,
-                "key": "anchor_detection",
-                "last_used": "2026-12-29 17:11",
-                "output_cost_usd": 0.118987,
-                "prompt_tokens": 2777621,
-                "total_cost_usd": 0.3964683,
-                "total_tokens": 3015595
-            },
-            {
-                "cached_input_cost_usd": 0.02469318,
-                "cached_input_tokens": 2469318,
-                "completion_tokens": 479866,
-                "cost_status_counts": {
-                    "CALCULATED": 539,
-                    "ESTIMATED_CURRENT_PRICE": 1043,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 1582,
-                "credits_consumed": 10953858,
-                "feature": "Student Identification",
-                "icon": "person_search",
-                "input_cost_usd": 0.8004674,
-                "key": "student_identification",
-                "last_used": "2026-12-29 16:38",
-                "output_cost_usd": 0.239933,
-                "prompt_tokens": 10473992,
-                "total_cost_usd": 1.06509358,
-                "total_tokens": 10953858
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "PDF Sheet Splitting",
-                "icon": "call_split",
-                "input_cost_usd": 0.0,
-                "key": "pdf_splitting",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 2852,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 2,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 2,
-                "credits_consumed": 5646,
-                "feature": "Exam Diagnostics",
-                "icon": "analytics",
-                "input_cost_usd": 0.0002794,
-                "key": "exam_diagnostics",
-                "last_used": "2026-12-16 18:44",
-                "output_cost_usd": 0.001426,
-                "prompt_tokens": 2794,
-                "total_cost_usd": 0.0017054,
-                "total_tokens": 5646
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 1144,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 2,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 2,
-                "credits_consumed": 3198,
-                "feature": "Subtopic Classification",
-                "icon": "category",
-                "input_cost_usd": 0.0002054,
-                "key": "subtopic_classification",
-                "last_used": "2026-12-16 18:44",
-                "output_cost_usd": 0.000572,
-                "prompt_tokens": 2054,
-                "total_cost_usd": 0.0007774,
-                "total_tokens": 3198
-            },
-            {
-                "cached_input_cost_usd": 0.00025167,
-                "cached_input_tokens": 25167,
-                "completion_tokens": 296716,
-                "cost_status_counts": {
-                    "CALCULATED": 4,
-                    "ESTIMATED_CURRENT_PRICE": 92,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 96,
-                "credits_consumed": 3188812,
-                "feature": "AI Question Extraction",
-                "icon": "receipt_long",
-                "input_cost_usd": 0.2866929,
-                "key": "question_extraction",
-                "last_used": "2026-12-29 16:34",
-                "output_cost_usd": 0.148358,
-                "prompt_tokens": 2892096,
-                "total_cost_usd": 0.43530257,
-                "total_tokens": 3188812
-            },
-            {
-                "cached_input_cost_usd": 0.00014364,
-                "cached_input_tokens": 14364,
-                "completion_tokens": 10111,
-                "cost_status_counts": {
-                    "CALCULATED": 4,
-                    "ESTIMATED_CURRENT_PRICE": 17,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 21,
-                "credits_consumed": 264045,
-                "feature": "AI Paper Structure Scan",
-                "icon": "document_scanner",
-                "input_cost_usd": 0.023957,
-                "key": "paper_structure_scan",
-                "last_used": "2026-12-29 16:33",
-                "output_cost_usd": 0.0050555,
-                "prompt_tokens": 253934,
-                "total_cost_usd": 0.02915614,
-                "total_tokens": 264045
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 158286,
-                "cost_status_counts": {
-                    "CALCULATED": 6,
-                    "ESTIMATED_CURRENT_PRICE": 36,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 42,
-                "credits_consumed": 681427,
-                "feature": "Answer Sheet Transcription",
-                "icon": "text_snippet",
-                "input_cost_usd": 0.0523141,
-                "key": "answer_sheet_transcription",
-                "last_used": "2026-12-29 17:12",
-                "output_cost_usd": 0.079143,
-                "prompt_tokens": 523141,
-                "total_cost_usd": 0.1314571,
-                "total_tokens": 681427
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 13759,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 4,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 4,
-                "credits_consumed": 59056,
-                "feature": "AI Answer Key Extraction",
-                "icon": "vpn_key",
-                "input_cost_usd": 0.0045297,
-                "key": "answer_key_extraction",
-                "last_used": "2026-12-22 13:40",
-                "output_cost_usd": 0.0068795,
-                "prompt_tokens": 45297,
-                "total_cost_usd": 0.0114092,
-                "total_tokens": 59056
-            },
-            {
-                "cached_input_cost_usd": 2.236e-05,
-                "cached_input_tokens": 2236,
-                "completion_tokens": 230135,
-                "cost_status_counts": {
-                    "CALCULATED": 3,
-                    "ESTIMATED_CURRENT_PRICE": 85,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 88,
-                "credits_consumed": 464201,
-                "feature": "AI Answer Generation",
-                "icon": "draw",
-                "input_cost_usd": 0.023183,
-                "key": "answer_generation",
-                "last_used": "2026-12-29 16:35",
-                "output_cost_usd": 0.1150675,
-                "prompt_tokens": 234066,
-                "total_cost_usd": 0.13827286,
-                "total_tokens": 464201
-            },
-            {
-                "cached_input_cost_usd": 0.0,
-                "cached_input_tokens": 0,
-                "completion_tokens": 0,
-                "cost_status_counts": {
-                    "CALCULATED": 0,
-                    "ESTIMATED_CURRENT_PRICE": 0,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 0,
-                "credits_consumed": 0,
-                "feature": "AI Answer Fine-Tuning",
-                "icon": "auto_fix_high",
-                "input_cost_usd": 0.0,
-                "key": "answer_fine_tuning",
-                "last_used": null,
-                "output_cost_usd": 0.0,
-                "prompt_tokens": 0,
-                "total_cost_usd": 0.0,
-                "total_tokens": 0
-            }
-        ],
-        "model_breakdown": [
-            {
-                "cached_input_cost_usd": 0.02529424,
-                "cached_input_tokens": 2529424,
-                "completion_tokens": 2590319,
-                "cost_status_counts": {
-                    "CALCULATED": 569,
-                    "ESTIMATED_CURRENT_PRICE": 1539,
-                    "LEGACY_UNPRICED": 0,
-                    "PENDING_PRICING": 0,
-                    "RECONCILED": 0,
-                    "USAGE_MISSING": 0
-                },
-                "count": 2108,
-                "input_cost_usd": 1.8489694,
-                "model": "gpt-6-luna",
-                "output_cost_usd": 1.2951595,
-                "prompt_tokens": 21019118,
-                "total_cost_usd": 3.16942314,
-                "total_tokens": 23609437
-            }
-        ],
-        "totals": {
-            "cached_input_cost_usd": 0.02529424,
-            "cached_input_tokens": 2529424,
-            "completion_tokens": 2590319,
-            "cost_status_counts": {
-                "CALCULATED": 569,
-                "ESTIMATED_CURRENT_PRICE": 1539,
-                "LEGACY_UNPRICED": 0,
-                "PENDING_PRICING": 0,
-                "RECONCILED": 0,
-                "USAGE_MISSING": 0
-            },
-            "count": 2108,
-            "credits_consumed": 23609437,
-            "input_cost_usd": 1.8489694,
-            "output_cost_usd": 1.2951595,
-            "prompt_tokens": 21019118,
-            "total_cost_usd": 3.16942314,
-            "total_tokens": 23609437
+"steps": [
+        {
+          "criterion": "Selects Option B.",
+          "marks": "1 mark"
         }
-    },
-    "status": true
-}
+      ]
+    }
+  },
+  {
+    "question_id": "d4f85670-6813-4f28-aa99-4b32ed1475bc",
+    "question_index": 6,
+    "marking_scheme": {
+      "total_marks": 2,
+      "note": "1 mark for naming cotton cloth as the material and 1 mark for explaining the mask's protective role.",
+      "steps": [
+        {
+          "criterion": "States that masks are generally made of cotton cloth.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Explains that masks filter germs and respiratory droplets to help prevent infection from spreading.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "1e70bfa3-eb2f-4e07-8688-ddef756ecaf5",
+    "question_index": 7,
+    "marking_scheme": {
+      "total_marks": 2,
+      "note": "1 mark for identifying sieving and 1 mark for identifying threshing.",
+      "steps": [
+        {
+          "criterion": "Correctly identifies the first separation method as sieving.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Correctly identifies the second separation method as threshing.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "bfa71bce-5426-4544-885c-65b6242e97d3",
+    "question_index": 8,
+    "marking_scheme": {
+      "total_marks": 2,
+      "note": "1 mark for explaining that the tail helps the tadpole swim and move quickly, and 1 mark for explaining that this helps it find food or escape aquatic predators.",
+      "steps": [
+        {
+          "criterion": "Explains that the tail enables swimming and quick movement through water.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Explains that movement helps the tadpole search for food or escape aquatic predators.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "2794d499-06ff-47ae-8886-01533a69a630",
+    "question_index": 9,
+    "marking_scheme": {
+      "total_marks": 2,
+      "note": "1 mark for explaining that the oil layer cuts off oxygen and suffocates larvae and pupae, and 1 mark for explaining that it prevents adult mosquitoes from laying eggs.",
+      "steps": [
+        {
+          "criterion": "States that the kerosene layer cuts off oxygen, suffocating mosquito larvae and pupae.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "States that the layer prevents adult mosquitoes from laying eggs.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "e4c1ee24-49c4-451e-8580-ba05867d4085",
+    "question_index": 10,
+    "marking_scheme": {
+      "total_marks": 3,
+      "note": "1 mark each for describing threshing, winnowing, and handpicking in the correct order.",
+      "steps": [
+        {
+          "criterion": "Names and explains threshing as separating grains from stalks by beating the harvested wheat.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Names and explains winnowing as using wind or blowing air to separate light chaff from grains.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Names and explains handpicking as manually removing the remaining small stones.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "ded2d91f-783f-4a85-964f-414ebeaf3042",
+    "question_index": 11,
+    "marking_scheme": {
+      "total_marks": 3,
+      "note": "1 mark for naming magnetic separation and 2 marks for explaining how an electromagnet attracts and separates iron from scrap.",
+      "steps": [
+        {
+          "criterion": "Names the method as magnetic separation.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Identifies the crane's electromagnet as the device that attracts iron.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Explains that the attracted iron is separated from the scrap material.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "583e61f6-31e2-4390-b1aa-ce4b2abd197f",
+    "question_index": 12,
+    "marking_scheme": {
+      "total_marks": 3,
+      "note": "1 mark for each correctly shown and labelled group of stages: egg mass and tadpole; tadpole with legs and young frog; adult frog with the cycle returning to egg mass.",
+      "steps": [
+        {
+          "criterion": "Shows and labels the egg mass and tadpole stages.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Shows and labels the tadpole with legs and young frog stages.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Shows and labels the adult frog and indicates the cycle returning to the egg mass.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "f50726f4-6607-4094-8fc1-364c23514f72",
+    "question_index": 13,
+    "marking_scheme": {
+      "total_marks": 3,
+      "note": "1 mark each for naming water, air, and suitable warmth and stating the role of each.",
+      "steps": [
+        {
+          "criterion": "Names water and explains that it softens the seed coat so the baby plant can emerge.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Names air and explains that the seed needs it to breathe and obtain energy for growth.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Names warmth or a suitable temperature and explains that it enables the seed to begin growing into a seedling.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "9973c4bd-69e0-494d-81af-601bb3a4c91d",
+    "question_index": 14,
+    "marking_scheme": {
+      "total_marks": 5,
+      "note": "Part (a): 1 mark for each of any 3 valid reasons (3 marks). Part (b): \u00bd mark for each correct method (2 marks total).",
+      "steps": [
+        {
+          "criterion": "Part (a): Gives one valid reason for separating mixture components.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Part (a): Gives a second valid reason for separating mixture components.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Part (a): Gives a third valid reason for separating mixture components.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Part (b)(i): Identifies handpicking to separate stones from rice.",
+          "marks": "\u00bd mark"
+        },
+        {
+          "criterion": "Part (b)(ii): Identifies filtration to separate tea leaves from tea.",
+          "marks": "\u00bd mark"
+        },
+        {
+          "criterion": "Part (b)(iii): Identifies churning to separate butter from milk.",
+          "marks": "\u00bd mark"
+        },
+        {
+          "criterion": "Part (b)(iv): Identifies evaporation to obtain salt from sea water.",
+          "marks": "\u00bd mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "826e65d5-d702-4d40-9964-c8da8c854c71",
+    "question_index": 15,
+    "marking_scheme": {
+      "total_marks": 5,
+      "note": "Award 1 mark each for any 2 valid similarities (2 marks total) and for 3 valid differences (3 marks total).",
+      "steps": [
+        {
+          "criterion": "Similarity: States that both plants and animals grow from an initial stage into a mature form.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Similarity: States that both reproduce to produce offspring, or that both have distinct development stages.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Difference: States that animals move from place to place while plants are stationary.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Difference: States that animals use lungs or gills for respiration while plants use stomata and lenticels.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Difference: States that animals have specialised reproductive organs while plants use flowers, cones, or spores.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "da42b101-d2d1-4745-bb2c-74e56af746c8",
+    "question_index": 16,
+    "marking_scheme": {
+      "total_marks": 4,
+      "note": "1 mark for each correct answer: Touch me not plant, stimulus, fulfilling nutrient requirements, and stomata.",
+      "steps": [
+        {
+          "criterion": "Identifies the plant as the touch me not plant (Option B).",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Identifies Ananya's touch as a stimulus (Option B).",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "States that insectivorous plants trap insects to fulfil their nutrient requirements (Option B).",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Identifies the tiny pores on leaves as stomata (Option B).",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  }
+]
+
+
+
+
+
+
+ {
+    "question_id": "826e65d5-d702-4d40-9964-c8da8c854c71",
+    "question_index": 15,
+    "marking_scheme": {
+      "total_marks": 5,
+      "note": "Award 1 mark each for any 2 valid similarities (2 marks total) and for 3 valid differences (3 marks total).",
+      "steps": [
+        {
+          "criterion": "Similarity: States that both plants and animals grow from an initial stage into a mature form.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Similarity: States that both reproduce to produce offspring, or that both have distinct development stages.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Difference: States that animals move from place to place while plants are stationary.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Difference: States that animals use lungs or gills for respiration while plants use stomata and lenticels.",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Difference: States that animals have specialised reproductive organs while plants use flowers, cones, or spores.",
+          "marks": "1 mark"
+        }
+      ]
+    }
+  },
+  {
+    "question_id": "da42b101-d2d1-4745-bb2c-74e56af746c8",
+    "question_index": 16,
+    "marking_scheme": {
+      "total_marks": 4,
+      "note": "1 mark for each correct answer: Touch me not plant, stimulus, fulfilling nutrient requirements, and stomata.",
+      "steps": [
+        {
+          "criterion": "Identifies the plant as the touch me not plant (Option B).",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Identifies Ananya's touch as a stimulus (Option B).",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "States that insectivorous plants trap insects to fulfil their nutrient requirements (Option B).",
+          "marks": "1 mark"
+        },
+        {
+          "criterion": "Identifies the tiny pores on leaves as stomata (Option B).",
+          "marks": "1 mark"
+        }
+      ]

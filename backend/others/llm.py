@@ -644,21 +644,6 @@ def analyze_wrong_answers_ai(
     - Actionable pedagogical guidance for educators
     """
     if not wrong_answers_list and not all_answers_list:
-        if resp_json.get("credit_exhausted"):
-            return {
-                "status": False,
-                "status_code": 403,
-                "credit_exhausted": True,
-                "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
-                "evaluations": evaluations,
-                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
-                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
-                "usage": usage,
-                "sys_chars": len(system_prompt),
-                "rubric_chars": len(rubric_text),
-                "page_count": len(page_images),
-            }
-
         return {
             "status": True,
             "diagnostic_summary": "No incorrect answers recorded for this question.",
@@ -670,40 +655,60 @@ def analyze_wrong_answers_ai(
             "clusters": [],
         }
 
-    system_message = """You are an expert pedagogical data analyst, master educator, and assessment specialist.
-Your task is to analyze all student responses for an exam question to:
-1. Generate an overall diagnostic analysis evaluating all students who attended the test together.
-2. Group relevant incorrect answers by their specific understanding/misconceptions into cohesive groups.
-3. Separate completely irrelevant or blank answers.
+    system_message = """You are an expert teacher and educational assessment analyst.
+Your task is to analyze student responses for an exam question in clear, simple, teacher-friendly English:
+1. Understand the question and the expected answer first.
+2. Compare each student's answer with the expected answer to identify what the student understood and what they missed or confused.
+3. Group relevant incorrect answers by the same type of mistake into clear misconception groups.
+4. Separate completely irrelevant, off-topic, or blank answers.
+5. Provide a short overall diagnostic summary for the whole class.
 
 You are NOT grading the answers or assigning marks. Do NOT calculate percentage formulas.
 
-Categorize all submitted student answers needing remediation into:
+ANALYSIS & GROUNDING RULES:
+- Compare every student's answer directly against the question and expected answer before grouping.
+- Group students who made the SAME type of mistake together, even if they phrased their answers differently.
+- Do NOT classify a fully correct answer as incorrect.
+- Do NOT invent a misconception if the student's answer does not support it.
+- Keep headings and explanations concise, plain, and immediately understandable to a teacher at a glance. Avoid technical jargon, overly long descriptions, and generic boilerplate.
+
+Categorize all submitted student answers needing review into:
 
 1. "relevant_but_incorrect":
-   - STRICT CRITERIA: Answers where the student genuinely addressed the subject matter of the question, but demonstrated flawed logic, conceptual confusion within the domain, calculation errors, vocabulary mismatch, process inversion, or incomplete understanding.
-   - Quantification & Clustering: Group students with similar understandings or misconceptions together. For each distinct group identified:
-     * "theme_name": A simple, clear summary explaining how those students understood the concept (e.g. "Students understood inertia as the force that keeps an object moving" or "Students confused inertia with the force required to move an object"). NEVER use generic labels like "Theme 1", "Theme 2", "Misconception 1", or "Response Pattern 1".
-     * "explanation": A simple, clear explanation of the specific misconception and why their reasoning is flawed compared to the expected concept.
+   - STRICT CRITERIA: Answers where the student attempted the topic of the question, but had an incomplete explanation, confused it with another concept, or used incorrect reasoning compared to the expected answer.
+   - Grouping & Output for each distinct mistake group:
+     * "theme_name": A short, plain, teacher-friendly heading (3 to 8 words) describing the specific type of mistake based on the question, expected answer, and actual student responses.
+       - Good style examples (adapt dynamically to the actual question and answers—do NOT treat these as fixed categories):
+         * "Correct idea, but incomplete explanation"
+         * "Misunderstood the concept"
+         * "Confused with another concept"
+         * "Confused with another separation method"
+         * "Incorrect reasoning"
+       - NEVER use generic labels like "Theme 1", "Theme 2", "Misconception 1", or "Response Pattern 1".
+     * "explanation": A simple 1 to 2 sentence explanation in plain English explaining what the students understood and what they missed or confused compared to the expected answer. Avoid technical terminology and generic filler.
      * "answer_ids": Array of answer IDs belonging to this group. Every relevant answer ID must belong to exactly one group.
      * "sample_answer_ids": 1-2 representative answer IDs from this group.
    - If ALL submitted answers are off-topic/irrelevant, "clusters" under "relevant_but_incorrect" MUST be an empty array [].
 
 2. "completely_irrelevant_and_incorrect":
-   - STRICT CRITERIA: Answers that are off-topic, discuss an unrelated domain (e.g., biology/plants in a physics question), non-sensical, gibberish, blank, or have NO logical/subject-matter connection to the specific question asked.
-   - Requirement: Assign their answer IDs under "answer_ids".
+   - STRICT CRITERIA: Answers that are completely off-topic, discuss an unrelated subject, are nonsensical/gibberish, are blank, or have NO logical connection to the question asked.
+   - Grouping & Output for each distinct group of irrelevant answers:
+     * "theme_name": A short, plain, teacher-friendly heading (3 to 8 words) describing why those answers are irrelevant based on the actual student responses (for example: "Blank or unattempted answer", "Answered about an unrelated topic", "Gibberish or unclear text", or "Stated they did not know"). NEVER use generic labels like "Theme 1", "Group 1", or "Response Pattern 1".
+     * "explanation": A simple 1 to 2 sentence explanation in plain English explaining what those students wrote and why it does not address the question.
+     * "answer_ids": Array of answer IDs belonging to this group. Every irrelevant answer ID must belong to exactly one group.
+     * "sample_answer_ids": 1-2 representative answer IDs from this group.
+   - If there are NO completely irrelevant answers, "clusters" under "completely_irrelevant_and_incorrect" MUST be an empty array [].
 
-Pedagogical Synthesis - Overall Diagnostic Analysis:
+Overall Diagnostic Analysis:
 - "diagnostic_summary": Generate the overall diagnostic analysis as a SINGLE SHORT PARAGRAPH of at most 4 to 5 lines in plain, simple English.
   * STRICT FORMAT REQUIREMENTS: It must be ONE single continuous paragraph. Absolutely NO bullet points, NO numbered lists, NO separate headings, NO bold labels, NO line breaks, and NO multiple paragraphs.
-  * CONTENT: Summarize only the most critical findings: how the cohort understood the concept overall, the primary learning gaps or misconceptions, and practical guidance on how teachers can help students improve.
-  * Make the explanation crisp, clear, concise, and easy to understand at a glance, avoiding technical jargon or repetitive descriptions.
+  * CONTENT: Summarize how the class understood the concept overall, the main mistakes or missing ideas, and simple practical guidance on how teachers can help students improve.
 
-- "recommendations": A concise 1-2 sentence recommendation for educators.
+- "recommendations": A concise 1-2 sentence recommendation for teachers.
 
 Crucial Rules:
-- Every input answer_id in the submissions list MUST appear in exactly one place (either under one relevant cluster or under completely_irrelevant_and_incorrect).
-- Never invent new IDs or mutate answer text.
+- Every input answer_id in the submissions list MUST appear in exactly one place (either under one relevant cluster or under one completely_irrelevant_and_incorrect cluster).
+- Never invent new IDs or alter student answer text.
 
 Always respond ONLY with a single, valid JSON object (no markdown formatting, no surrounding text) with keys: 'diagnostic_summary', 'recommendations', 'categories'."""
 
@@ -734,15 +739,15 @@ Always respond ONLY with a single, valid JSON object (no markdown formatting, no
 
     user_message = f"""Question Type: {question_type}
 Question: {question_text}
-Expected / Rubric Key Points: {expected_answer}
+Expected Answer: {expected_answer}
 
 Cohort Overview:
 {cohort_summary_text}
 
-Submissions Needing Remediation ({len(items)} submissions):
+Student Responses to Analyze ({len(items)} submissions):
 {json.dumps(items, ensure_ascii=False, indent=2)}
 
-Please provide the Overall Diagnostic Analysis covering all 5 required aspects, cluster relevant misconceptions with simple understanding summaries, and separate completely irrelevant answers."""
+First compare each student response against the question and expected answer to see what the student understood and what they missed. Group students who made the same type of mistake under relevant_but_incorrect, and group completely irrelevant/blank answers by why they are irrelevant under completely_irrelevant_and_incorrect, giving each group a short teacher-friendly heading and a simple 1-2 sentence explanation."""
 
     try:
         response = api_client.chat_completion(
@@ -788,18 +793,39 @@ Please provide the Overall Diagnostic Analysis covering all 5 required aspects, 
             rel_clusters = parsed.get("clusters")
 
         if isinstance(irrel_cat, list):
-            irrel_answer_ids = irrel_cat
+            if irrel_cat and isinstance(irrel_cat[0], dict):
+                irrel_clusters = irrel_cat
+                irrel_answer_ids = []
+            else:
+                irrel_clusters = []
+                irrel_answer_ids = irrel_cat
         elif isinstance(irrel_cat, dict):
+            irrel_clusters = irrel_cat.get("clusters") or []
             irrel_answer_ids = irrel_cat.get("answer_ids") or []
         else:
+            irrel_clusters = []
             irrel_answer_ids = []
 
-        # Sanitize cluster theme names to remove any generic "Theme:" or "Pattern:" labels
-        for cl in rel_clusters:
-            t_name = str(cl.get("theme_name") or "").strip()
-            t_name = re.sub(r'^(Theme\s*\d*\s*:\s*)+', '', t_name, flags=re.IGNORECASE)
-            t_name = re.sub(r'^(Response Pattern\s*\d*\s*:\s*)+', '', t_name, flags=re.IGNORECASE)
-            cl["theme_name"] = t_name or cl.get("explanation") or "Student Misconception"
+        def _sanitize_cluster_themes(cluster_list, default_name):
+            for cl in cluster_list:
+                if not isinstance(cl, dict):
+                    continue
+                t_name = str(cl.get("theme_name") or "").strip()
+                t_name = re.sub(r'^(Theme\s*\d*\s*:\s*)+', '', t_name, flags=re.IGNORECASE)
+                t_name = re.sub(r'^(Response Pattern\s*\d*\s*:\s*)+', '', t_name, flags=re.IGNORECASE)
+                cl["theme_name"] = t_name or cl.get("explanation") or default_name
+
+        _sanitize_cluster_themes(rel_clusters, "Student Misconception")
+        _sanitize_cluster_themes(irrel_clusters, "Off-topic or blank response")
+
+        if irrel_clusters:
+            seen_irrel = {str(x) for x in irrel_answer_ids}
+            for cl in irrel_clusters:
+                if isinstance(cl, dict):
+                    for aid in cl.get("answer_ids") or []:
+                        if str(aid) not in seen_irrel:
+                            seen_irrel.add(str(aid))
+                            irrel_answer_ids.append(aid)
 
         formatted_diag = format_diagnostic_summary(parsed.get("diagnostic_summary", ""))
 
@@ -807,19 +833,19 @@ Please provide the Overall Diagnostic Analysis covering all 5 required aspects, 
         if isinstance(recommendations_val, list):
             recommendations_val = "\n".join(f"• {r}" for r in recommendations_val)
 
-        if resp_json.get("credit_exhausted"):
+        if response_json.get("credit_exhausted"):
             return {
                 "status": False,
                 "status_code": 403,
                 "credit_exhausted": True,
                 "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
-                "evaluations": evaluations,
-                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
-                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
-                "usage": usage,
-                "sys_chars": len(system_prompt),
-                "rubric_chars": len(rubric_text),
-                "page_count": len(page_images),
+                "diagnostic_summary": "Automatic AI analysis could not be completed because AI credits were exhausted.",
+                "recommendations": "Allocate more AI credits and retry.",
+                "categories": {
+                    "relevant_but_incorrect": {"clusters": []},
+                    "completely_irrelevant_and_incorrect": {"answer_ids": [], "clusters": []},
+                },
+                "clusters": [],
             }
 
         return {
@@ -828,7 +854,10 @@ Please provide the Overall Diagnostic Analysis covering all 5 required aspects, 
             "recommendations": str(recommendations_val),
             "categories": {
                 "relevant_but_incorrect": {"clusters": rel_clusters},
-                "completely_irrelevant_and_incorrect": {"answer_ids": irrel_answer_ids},
+                "completely_irrelevant_and_incorrect": {
+                    "answer_ids": irrel_answer_ids,
+                    "clusters": irrel_clusters,
+                },
             },
             "clusters": rel_clusters,
         }
