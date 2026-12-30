@@ -822,7 +822,11 @@
           <div class="page-identification-workspace"
             *ngIf="!isScanningBulkFiles && paperPages.length > 0 && (!hasStartedEvaluation || unidentifiedPages.length > 0)">
             <!-- Top Summary / Status Strip -->
-            <div class="id-workspace-banner" [class.all-assigned]="unidentifiedPages.length === 0">
+            <div class="id-workspace-banner"
+              [class.all-assigned]="unidentifiedPages.length === 0"
+              [class.is-collapsed]="!isUnidentifiedWorkspaceExpanded"
+              (click)="toggleUnidentifiedWorkspace()"
+              [matTooltip]="isUnidentifiedWorkspaceExpanded ? 'Collapse Unidentified Pages' : 'Expand Unidentified Pages'">
               <div class="banner-left">
                 <mat-icon class="banner-icon">
                   {{ unidentifiedPages.length > 0 ? 'warning_amber' : 'check_circle' }}
@@ -843,11 +847,18 @@
                 <span class="status-count-pill pill-assigned">
                   {{ assignedPaperPages.length }} Assigned
                 </span>
+                <button type="button"
+                  class="btn-workspace-toggle"
+                  (click)="toggleUnidentifiedWorkspace(); $event.stopPropagation()"
+                  [attr.aria-expanded]="isUnidentifiedWorkspaceExpanded"
+                  [attr.aria-label]="isUnidentifiedWorkspaceExpanded ? 'Collapse Unidentified Pages' : 'Expand Unidentified Pages'">
+                  <mat-icon>{{ isUnidentifiedWorkspaceExpanded ? 'expand_less' : 'expand_more' }}</mat-icon>
+                </button>
               </div>
             </div>
 
             <!-- Two-Panel Split Container -->
-            <div class="id-two-panel-grid">
+            <div class="id-two-panel-grid" *ngIf="isUnidentifiedWorkspaceExpanded">
               <!-- 1. LEFT PANEL: Individual Page Thumbnails (Unidentified or Selected Student's Assigned Pages) -->
               <div class="id-left-panel">
                 <div class="panel-header">
@@ -2945,8 +2956,20 @@
     <!-- Modal Body: Student's Pages Thumbnails -->
     <div class="edit-paper-body">
       <div class="edit-paper-loading" *ngIf="isEditPaperLoadingPages">
-        <mat-icon class="spin-icon">sync</mat-icon>
-        <span>Loading student's existing pages...</span>
+        <div class="edit-paper-loading-header">
+          <div class="edit-paper-spinner-ring" aria-hidden="true"></div>
+          <div class="edit-paper-loading-copy">
+            <span class="loading-title">Loading student's existing pages...</span>
+            <span class="loading-sub">Fetching answer sheet images</span>
+          </div>
+        </div>
+        <div class="edit-paper-skeleton-grid" aria-hidden="true">
+          <div class="edit-paper-skeleton-card" *ngFor="let s of [1, 2, 3, 4]">
+            <div class="skeleton-top-bar"></div>
+            <div class="skeleton-img-box"></div>
+            <div class="skeleton-bottom-bar"></div>
+          </div>
+        </div>
       </div>
 
       <div class="edit-paper-empty" *ngIf="!isEditPaperLoadingPages && editablePaperPages.length === 0">
@@ -2976,8 +2999,17 @@
           <!-- Thumbnail Image (Click to enlarge) -->
           <div class="thumb-img-wrap" (click)="openImageModal(page.thumbnailUrl, (editPaperStudent?.name || 'Student') + ' - Page ' + (i + 1))"
             matTooltip="Click to preview page">
-            <img *ngIf="page.thumbnailUrl" [src]="page.thumbnailUrl" [alt]="'Page ' + (i + 1)" />
-            <div class="thumb-img-fallback" *ngIf="!page.thumbnailUrl">
+            <div class="thumb-img-loader" *ngIf="page.thumbnailUrl && !page.imageLoaded && !page.imageError">
+              <div class="thumb-loader-spinner" aria-hidden="true"></div>
+              <span>Loading image...</span>
+            </div>
+            <img *ngIf="page.thumbnailUrl && !page.imageError"
+              [src]="page.thumbnailUrl"
+              [alt]="'Page ' + (i + 1)"
+              [class.is-loaded]="page.imageLoaded"
+              (load)="page.imageLoaded = true"
+              (error)="page.imageLoaded = true; page.imageError = true" />
+            <div class="thumb-img-fallback" *ngIf="!page.thumbnailUrl || page.imageError">
               <mat-icon>picture_as_pdf</mat-icon>
               <span>Page {{ i + 1 }}</span>
             </div>

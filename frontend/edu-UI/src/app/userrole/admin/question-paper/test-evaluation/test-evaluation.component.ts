@@ -201,6 +201,8 @@ export interface EditablePaperPageItem {
   file?: File;
   sourcePage?: number;
   label?: string;
+  imageLoaded?: boolean;
+  imageError?: boolean;
 }
 
 @Component({
@@ -420,6 +422,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   pageViewMode: 'unidentified' | 'student' = 'unidentified';
   activeInspectorStudentId: string | null = null;
   identificationStudentSearch = '';
+  isUnidentifiedWorkspaceExpanded = false;
+  private lastSyncedUnidentifiedCount: number | null = null;
 
   // ─── Camera & Scanner State ───
   mediaStream: MediaStream | null = null;
@@ -990,6 +994,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.pageViewMode = 'unidentified';
     this.activeInspectorStudentId = null;
     this.identificationStudentSearch = '';
+    this.isUnidentifiedWorkspaceExpanded = false;
+    this.lastSyncedUnidentifiedCount = null;
     this.instituteFilterSearch = '';
     this.deptFilterSearch = '';
     this.teamFilterSearch = '';
@@ -1049,6 +1055,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.pageViewMode = 'unidentified';
     this.activeInspectorStudentId = null;
     this.identificationStudentSearch = '';
+    this.isUnidentifiedWorkspaceExpanded = false;
+    this.lastSyncedUnidentifiedCount = null;
     this.resetTestDetails();
     this.recalculateKpiTotals();
   }
@@ -2113,6 +2121,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               const restoredFile = new File([], origName, { type: 'application/pdf' });
               this.ingestPagesFromSplitResponse(batch, restoredFile, true);
               this.syncStudentAndBulkStateFromPages();
+              if (this.students.length > 0 && this.paperPages.length === 0) {
+                this.splitBatchData = null;
+                this.http.delete(`${API_BASE}/test-evaluation/pending-split-batch?exam_id=${examId}`).subscribe({ error: () => {} });
+              }
               this.cdr.detectChanges();
             }
           }
@@ -2773,6 +2785,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           student.rawFile = undefined;
           student.assignedPages = undefined;
           this.paperPages = this.paperPages.filter((p) => String(p.assignedUserId || '') !== uid);
+          this.updateUnidentifiedWorkspaceExpansionState();
           this.bulkFiles = this.bulkFiles.filter(
             (bf) => !this.doesBulkItemMatchStudent(bf, uid, student.name)
           );
@@ -6020,14 +6033,18 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               p.assignedRollNo = foundStudent.rollNo || '';
               p.matchedBy = fileItem.matchedBy;
             });
+            notify(`Identified ${fileItem.studentName} from ${fileItem.fileName} (${fileItem.matchedBy})`, 'success');
+          } else if (foundStudent && isAlreadyEvaluated) {
+            this.paperPages = this.paperPages.filter((p) => p.bulkItemId !== fileItem.id);
+            notify(`${fileItem.studentName} from ${fileItem.fileName} is already evaluated.`, 'info');
           } else {
             linkedPages.forEach((p) => {
               p.isMatched = false;
               p.assignedUserId = undefined;
               p.matchedBy = 'Unidentified';
             });
+            notify(`Identified ${fileItem.studentName} from ${fileItem.fileName} (${fileItem.matchedBy})`, 'success');
           }
-          notify(`Identified ${fileItem.studentName} from ${fileItem.fileName} (${fileItem.matchedBy})`, 'success');
         } else {
           fileItem.isMatched = false;
           fileItem.studentName = 'Student not identified';
@@ -6255,7 +6272,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               (p.roll_no && s.rollNo && s.rollNo.toLowerCase() === p.roll_no.toLowerCase())
           );
         }
-        const canAssign = !!foundStudent && !this.isStudentAlreadyEvaluated(foundStudent);
+        if (foundStudent && this.isStudentAlreadyEvaluated(foundStudent)) {
+          return;
+        }
+        const canAssign = !!foundStudent;
         this.paperPages.push({
           pageId: `${batchId}_p${p.page_number}`,
           batchId,
@@ -6291,7 +6311,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               (seg.roll_no && s.rollNo && s.rollNo.toLowerCase() === seg.roll_no.toLowerCase())
           );
         }
-        const canAssign = !!foundStudent && !this.isStudentAlreadyEvaluated(foundStudent);
+        if (foundStudent && this.isStudentAlreadyEvaluated(foundStudent)) {
+          return;
+        }
+        const canAssign = !!foundStudent;
         const pageNums = (seg.page_numbers && seg.page_numbers.length > 0)
           ? seg.page_numbers.map((n) => Number(n))
           : Array.from(
@@ -6524,6 +6547,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
     this.recalculateKpiTotals();
     this.filterStudents();
+    this.updateUnidentifiedWorkspaceExpansionState();
   }
 
   private syncSplitSegments(res: any, file: File, isFinal: boolean): number {
@@ -6760,6 +6784,11 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
                     `Scanned ${res.segments.length} student sheets in "${card.fileName}" (${matchedCount} matched). Remaining sheets marked as Unmatched due to AI credits.`,
                     'info'
                   );
+                } else if (this.paperPages.filter((p) => p.batchId === batchId).length === 0 && matchedCount > 0) {
+                  notify(
+                    `All ${matchedCount} detected student${matchedCount > 1 ? 's' : ''} in "${card.fileName}" are already evaluated.`,
+                    'info'
+                  );
                 } else {
                   notify(
                     `Detected ${res.segments.length} student answer sheets in "${card.fileName}" (${matchedCount} identified automatically).`,
@@ -6850,6 +6879,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   previewSplitSegment(card: MultiPdfBatchCard, seg: MultiStudentSplitSegment): void {
+    this.isUnidentifiedWorkspaceExpanded = true;
     if (seg.is_matched && seg.user_id) {
       const stu = this.students.find((s) => String(s.user_id) === String(seg.user_id));
       if (stu) {
@@ -8708,6 +8738,8 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.pageViewMode = 'unidentified';
     this.activeInspectorStudentId = null;
     this.identificationStudentSearch = '';
+    this.isUnidentifiedWorkspaceExpanded = false;
+    this.lastSyncedUnidentifiedCount = null;
     if (this.selectedExamId) {
       this.http.delete(`${API_BASE}/test-evaluation/pending-split-batch?exam_id=${this.selectedExamId}`).subscribe();
     }
@@ -8936,6 +8968,29 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
   clearCurrentPageSelection(): void {
     this.paperPages.forEach((p) => { p.selected = false; });
+  }
+
+  toggleUnidentifiedWorkspace(): void {
+    this.isUnidentifiedWorkspaceExpanded = !this.isUnidentifiedWorkspaceExpanded;
+  }
+
+  private updateUnidentifiedWorkspaceExpansionState(): void {
+    const hasNonScanningPages = this.paperPages.some((p) => !p.isScanning);
+    if (!hasNonScanningPages) {
+      this.isUnidentifiedWorkspaceExpanded = false;
+      this.lastSyncedUnidentifiedCount = null;
+      return;
+    }
+
+    const currentUnidentified = this.unidentifiedPages.length;
+    if (this.lastSyncedUnidentifiedCount === null) {
+      this.isUnidentifiedWorkspaceExpanded = currentUnidentified > 0;
+    } else if (this.lastSyncedUnidentifiedCount === 0 && currentUnidentified > 0) {
+      this.isUnidentifiedWorkspaceExpanded = true;
+    } else if (this.lastSyncedUnidentifiedCount > 0 && currentUnidentified === 0) {
+      this.isUnidentifiedWorkspaceExpanded = false;
+    }
+    this.lastSyncedUnidentifiedCount = currentUnidentified;
   }
 
   switchToUnidentifiedView(): void {
