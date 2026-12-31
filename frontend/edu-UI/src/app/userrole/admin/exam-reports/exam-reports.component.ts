@@ -3712,6 +3712,8 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
     this.resetDescriptiveAiState();
 
     // Reset paper reports state
+    this.selectedPaperMaster = null;
+    this.selectedPaperExamId = '';
     this.selectedPaperSchedule = null;
     this.selectedPaperQuestionTitle = '';
     this.selectedPaperSubject = '';
@@ -3721,6 +3723,7 @@ export class ExamReportsComponent implements OnInit, OnDestroy {
     this.paperScheduleDisplayLabel = '';
     this.paperTotalMarks = null;
     this.paperTotalQuestions = null;
+    this.paperSearchQuery = '';
 
     // Reload tests for the active institute / context
     if (this.activeReportType === 'paper') {
