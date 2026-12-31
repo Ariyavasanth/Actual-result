@@ -519,10 +519,58 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   // ── Bulk Evaluation Streaming & Bounded Queue State (Stage 3) ──
   isBulkEvaluating = false;
   isStoppingAllBulk = false;
+  hasCompletedEvalInSession = false;
   private singleEvalStreams = new Map<string, EventSource>();
 
   get isAnyEvaluationRunning(): boolean {
     return this.isBulkEvaluating || this.singleEvalStreams.size > 0;
+  }
+
+  get isStepperEvaluating(): boolean {
+    return (
+      this.isBulkEvaluating ||
+      this.singleEvalStreams.size > 0 ||
+      this.students.some((s) => !!s.isEvaluating || !!s.isQueued)
+    );
+  }
+
+  get isStepperEvalCompleted(): boolean {
+    return (
+      !this.isStepperEvaluating &&
+      (this.hasCompletedEvalInSession ||
+        (this.bulkFiles.length > 0 &&
+          !this.isScanningBulkFiles &&
+          !this.isSplittingPdf &&
+          this.matchedCount > 0 &&
+          this.bulkEvaluatedCount === this.matchedCount))
+    );
+  }
+
+  get isStepperUploadDone(): boolean {
+    return this.bulkFiles.length > 0 || this.isStepperEvaluating || this.isStepperEvalCompleted;
+  }
+
+  get isStepperIdentifyScanning(): boolean {
+    return this.bulkFiles.length > 0 && (this.isScanningBulkFiles || this.isSplittingPdf);
+  }
+
+  get isStepperIdentifyDone(): boolean {
+    return (
+      !this.isStepperIdentifyScanning &&
+      ((this.bulkFiles.length > 0 && this.unmatchedCount === 0) ||
+        this.isStepperEvaluating ||
+        this.isStepperEvalCompleted)
+    );
+  }
+
+  get stepperEvalTotalCount(): number {
+    return Number(this.bulkProgress?.total || 0);
+  }
+
+  get stepperEvalCompletedCount(): number {
+    const total = this.stepperEvalTotalCount;
+    const completed = Number(this.bulkProgress?.completed || 0);
+    return total > 0 ? Math.min(completed, total) : 0;
   }
 
   get shouldShowStopAllButton(): boolean {
@@ -987,6 +1035,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.searchQuery = '';
     this.selectedStatus = 'All statuses';
     this.hasStartedEvaluation = false;
+    this.hasCompletedEvalInSession = false;
     this.bulkFiles = [];
     this.multiPdfBatches = [];
     this.splitBatchData = null;
@@ -1048,6 +1097,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     this.students = [];
     this.filteredStudents = [];
     this.hasStartedEvaluation = false;
+    this.hasCompletedEvalInSession = false;
     this.bulkFiles = [];
     this.multiPdfBatches = [];
     this.splitBatchData = null;
@@ -1820,6 +1870,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       this.batchProgressSummary = { processed: 0, total: 0, failed: 0, status: 'idle' };
     }
     this.hasStartedEvaluation = false;
+    this.hasCompletedEvalInSession = false;
     this.selectedExamId = examId;
     if (!examId) {
       sessionStorage.removeItem('test_eval_exam_id');
@@ -2700,6 +2751,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           this.bulkProgress.failed += 1;
           this.recalculateKpiTotals();
           this.syncSingleEvalBatchSummary();
+          if (!this.isStepperEvaluating && this.bulkProgress.completed > 0) {
+            this.hasCompletedEvalInSession = true;
+          }
           this.filterStudents();
           this.cdr.detectChanges();
           notify(res?.statusMessage || 'Failed to start AI evaluation.', 'error');
@@ -2833,6 +2887,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           }
           this.recalculateKpiTotals();
           this.syncSingleEvalBatchSummary();
+          if (!this.isStepperEvaluating) {
+            this.hasCompletedEvalInSession = true;
+          }
           this.filterStudents();
           this.cdr.detectChanges();
           notify(data?.statusMessage || 'Answer sheet evaluated successfully.', 'success');
@@ -2851,6 +2908,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           this.bulkProgress.failed += 1;
           this.recalculateKpiTotals();
           this.syncSingleEvalBatchSummary();
+          if (!this.isStepperEvaluating && this.bulkProgress.completed > 0) {
+            this.hasCompletedEvalInSession = true;
+          }
           this.filterStudents();
           this.cdr.detectChanges();
           notify(errMsg, 'error');
@@ -5795,6 +5855,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
 
   onBulkFilesSelected(event: any): void {
     this.hasStartedEvaluation = false;
+    this.hasCompletedEvalInSession = false;
     const files: FileList = event.target?.files;
     if (!files || files.length === 0) return;
 
@@ -6148,6 +6209,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       return;
     }
     if (!files.length) return;
+    this.hasCompletedEvalInSession = false;
 
     // Pre-flight AI credit quota check before uploading multi-student PDFs
     const targetInstId = this.getTargetInstituteId();
@@ -8097,6 +8159,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         this.hasStartedEvaluation = false;
         sessionStorage.removeItem('activeBulkJobId');
         const failedCnt = Number(data.failed || 0);
+        if (Number(data.completed || 0) > 0 || failedCnt === 0) {
+          this.hasCompletedEvalInSession = true;
+        }
         if (data.completed !== undefined) {
           this.bulkProgress.completed = this.bulkProgress.total > 0
             ? Math.min(Number(data.completed), this.bulkProgress.total)
@@ -8714,6 +8779,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       this.stopSplittingPdf();
     }
     this.hasStartedEvaluation = false;
+    this.hasCompletedEvalInSession = false;
     if ((!this.bulkFiles || this.bulkFiles.length === 0) && this.paperPages.length === 0) return;
 
     for (const f of this.bulkFiles) {
