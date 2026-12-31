@@ -228,6 +228,9 @@ class BulkEvaluationManager:
                 "total_questions": len(actual_questions),
                 "completed_questions": 0,
                 "failed_questions": 0,
+                "detected_pages": 0,
+                "total_detect_pages": 0,
+                "detected_questions_count": 0,
                 "questions": [
                     {
                         "question_id": q["question_id"],
@@ -340,6 +343,9 @@ class BulkEvaluationManager:
             st_record["status"] = "evaluating"
             st_record["total_questions"] = 0
             st_record["completed_questions"] = 0
+            st_record["detected_pages"] = 0
+            st_record["total_detect_pages"] = 0
+            st_record["detected_questions_count"] = 0
             init_phase = "Detecting Questions..."
             st_record["status_phase"] = init_phase
             for q in st_record.get("questions", []):
@@ -356,12 +362,36 @@ class BulkEvaluationManager:
             "status_phase": init_phase,
             "total_questions": 0,
             "completed_questions": 0,
+            "detected_pages": 0,
+            "total_detect_pages": 0,
+            "detected_questions_count": 0,
             "questions": st_record.get("questions", []),
             "message": f"Evaluating answer sheet for {student_name}..."
         })
 
         def on_sheet_progress(event_type, payload):
-            if event_type == "questions_detected":
+            if event_type == "detection_progress":
+                det_p = int(payload.get("detected_pages") or 0)
+                tot_p = int(payload.get("total_detect_pages") or 0)
+                det_q = int(payload.get("detected_questions_count") or 0)
+                phase_msg = f"Detecting {det_p}/{tot_p}" if tot_p > 0 else "Detecting Questions..."
+                with self.lock:
+                    j = self.jobs.get(job_id)
+                    if j:
+                        st = j["students"].get(user_id)
+                        if st and not st.get("total_questions"):
+                            st["detected_pages"] = det_p
+                            st["total_detect_pages"] = tot_p
+                            st["detected_questions_count"] = det_q
+                            st["status_phase"] = phase_msg
+                            self._persist_job(job_id)
+                self._emit_event(job_id, "detection_progress", {
+                    "job_id": job_id,
+                    "status_phase": phase_msg,
+                    **payload
+                })
+
+            elif event_type == "questions_detected":
                 total_q = int(payload.get("total_questions") or 0)
                 q_nums = payload.get("question_numbers") or []
                 phase_msg = f"Evaluating {total_q} Questions (0/{total_q})" if total_q > 0 else "Evaluating Questions..."
@@ -372,6 +402,8 @@ class BulkEvaluationManager:
                         if st:
                             st["total_questions"] = total_q
                             st["completed_questions"] = 0
+                            if st.get("total_detect_pages"):
+                                st["detected_pages"] = st["total_detect_pages"]
                             st["status_phase"] = phase_msg
                             if not st.get("questions") and q_nums:
                                 st["questions"] = [
@@ -878,6 +910,9 @@ class BulkEvaluationManager:
                         if st.get("status") in ("paused", "queued"):
                             st["status"] = "queued"
                             st["status_phase"] = "Waiting in queue (Auto-resumed)"
+                            st["detected_pages"] = 0
+                            st["total_detect_pages"] = 0
+                            st["detected_questions_count"] = 0
                             task = self._build_resume_task(uid, st, raw_tasks)
                             self.executor.submit(self._worker_process_sheet, job_id, task, user_info)
                             resumed_students_in_job += 1
@@ -957,6 +992,9 @@ class BulkEvaluationManager:
                     st["status"] = "queued"
                     st["status_phase"] = "Waiting in queue (Resumed)"
                     st["completed_questions"] = 0
+                    st["detected_pages"] = 0
+                    st["total_detect_pages"] = 0
+                    st["detected_questions_count"] = 0
                     task = self._build_resume_task(uid, st, raw_tasks)
                     self.executor.submit(self._worker_process_sheet, job_id, task, user_info)
                     resumed_count += 1

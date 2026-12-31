@@ -951,7 +951,7 @@ CRITICAL RULES:
 
 
 def vision_detect_question_anchors(
-    api_client, page_images, exam_question_numbers=None, timeout=45.0, institute_id=None, user_name=None, feature_name="Question Anchor Detection", endpoint="/test-evaluation/upload-answer-sheet", exam_id=None, schedule_id=None, test_type="paper", rubric_sections=None, student_id=None, attempt_id=None
+    api_client, page_images, exam_question_numbers=None, timeout=45.0, institute_id=None, user_name=None, feature_name="Question Anchor Detection", endpoint="/test-evaluation/upload-answer-sheet", exam_id=None, schedule_id=None, test_type="paper", rubric_sections=None, student_id=None, attempt_id=None, on_page_detected=None, cancel_check=None
 ):
     """
     Phase 1: Question Detection Engine.
@@ -1137,6 +1137,7 @@ OUTPUT ONLY THIS JSON:
         )
 
     try:
+        extractor = _IncrementalJsonArrayExtractor("pages", on_page_detected) if on_page_detected else None
         response = api_client.chat_completion(
             system_message=system_prompt,
             InputData=user_content,
@@ -1152,12 +1153,16 @@ OUTPUT ONLY THIS JSON:
             exam_id=exam_id,
             schedule_id=schedule_id,
             test_type=test_type or "paper",
+            stream=bool(extractor),
+            on_text_chunk=extractor.feed if extractor else None,
+            cancel_check=cancel_check,
             student_id=student_id,
             attempt_id=attempt_id,
             page_numbers=_extract_page_numbers(page_images),
         )
 
         if not response or getattr(response, "status_code", None) != 200:
+            resp_status = getattr(response, "status_code", 502)
             err_msg = "Failed to connect to AI vision detection service."
             if hasattr(response, "json"):
                 try:
@@ -1170,6 +1175,8 @@ OUTPUT ONLY THIS JSON:
                     pass
             return {
                 "status": False,
+                "status_code": resp_status,
+                "credit_exhausted": resp_status == 403,
                 "error": err_msg,
                 "pages": [],
                 "all_detected_question_numbers": [],
@@ -1255,13 +1262,13 @@ OUTPUT ONLY THIS JSON:
                 "status": False,
                 "status_code": 403,
                 "credit_exhausted": True,
-                "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
-                "evaluations": evaluations,
-                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
-                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
-                "usage": usage,
+                "error": "AI evaluation paused: Institute AI credit balance exhausted during question detection.",
+                "pages": pages_detected,
+                "all_detected_question_numbers": all_q_nums,
+                "detected_question_numbers": sorted(list(detected_q_nums)),
+                "uncertain_question_numbers": sorted(list(uncertain_q_nums)),
+                "usage": resp_json.get("usage") or {},
                 "sys_chars": len(system_prompt),
-                "rubric_chars": len(rubric_text),
                 "page_count": len(page_images),
             }
 
@@ -1292,11 +1299,13 @@ OUTPUT ONLY THIS JSON:
         }
 
 
-class _IncrementalEvaluationsExtractor:
-    """Incrementally extracts completed JSON objects from the streamed 'evaluations' array."""
+class _IncrementalJsonArrayExtractor:
+    """Incrementally extracts completed JSON objects from a streamed JSON array field."""
 
-    def __init__(self, on_item):
+    def __init__(self, array_key, on_item):
+        self.array_key = array_key
         self.on_item = on_item
+        self._array_pattern = re.compile(rf'"{re.escape(array_key)}"\s*:\s*\[')
         self._buf = ""
         self._in_array = False
         self._done = False
@@ -1312,7 +1321,7 @@ class _IncrementalEvaluationsExtractor:
         self._buf += chunk
 
         if not self._in_array:
-            m = re.search(r'"evaluations"\s*:\s*\[', self._buf)
+            m = self._array_pattern.search(self._buf)
             if not m:
                 return
             self._in_array = True
@@ -1351,6 +1360,13 @@ class _IncrementalEvaluationsExtractor:
                     self._done = True
                     break
             self._scan_pos += 1
+
+
+class _IncrementalEvaluationsExtractor(_IncrementalJsonArrayExtractor):
+    """Incrementally extracts completed JSON objects from the streamed 'evaluations' array."""
+
+    def __init__(self, on_item):
+        super().__init__("evaluations", on_item)
 
 
 CONFIDENCE_CRITERIA_WEIGHTS = {
@@ -2292,13 +2308,13 @@ OUTPUT JSON STRUCTURE:
                 "status": False,
                 "status_code": 403,
                 "credit_exhausted": True,
-                "error": "AI evaluation paused: Institute AI credit balance exhausted during evaluation.",
-                "evaluations": evaluations,
-                "overall_summary": parsed.get("overall_summary", "Partial evaluation completed before credits exhausted."),
-                "evaluation_notes": parsed.get("evaluation_notes", "Paused due to insufficient credits."),
-                "usage": usage,
+                "error": "AI evaluation paused: Institute AI credit balance exhausted during question detection.",
+                "pages": pages_detected,
+                "all_detected_question_numbers": all_q_nums,
+                "detected_question_numbers": sorted(list(detected_q_nums)),
+                "uncertain_question_numbers": sorted(list(uncertain_q_nums)),
+                "usage": resp_json.get("usage") or {},
                 "sys_chars": len(system_prompt),
-                "rubric_chars": len(rubric_text),
                 "page_count": len(page_images),
             }
 

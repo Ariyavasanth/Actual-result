@@ -1272,7 +1272,10 @@
                           <ng-container *ngIf="s.isEvaluating && s.totalQuestions && s.totalQuestions > 0">
                             Evaluating {{ s.completedQuestions || 0 }}/{{ s.totalQuestions }}
                           </ng-container>
-                          <ng-container *ngIf="s.isEvaluating && (!s.totalQuestions || s.totalQuestions <= 0)">
+                          <ng-container *ngIf="s.isEvaluating && (!s.totalQuestions || s.totalQuestions <= 0) && s.totalDetectPages && s.totalDetectPages > 0">
+                            Detecting {{ s.detectedPages || 0 }}/{{ s.totalDetectPages }}
+                          </ng-container>
+                          <ng-container *ngIf="s.isEvaluating && (!s.totalQuestions || s.totalQuestions <= 0) && (!s.totalDetectPages || s.totalDetectPages <= 0)">
                             Detecting Questions...
                           </ng-container>
                           <ng-container *ngIf="s.isQueued && !s.isEvaluating">
@@ -1280,7 +1283,7 @@
                           </ng-container>
                         </span>
                       </div>
-                      <div class="eval-row-progress-track" *ngIf="s.isEvaluating && s.totalQuestions && s.totalQuestions > 0">
+                      <div class="eval-row-progress-track" *ngIf="s.isEvaluating && ((s.totalQuestions && s.totalQuestions > 0) || (s.totalDetectPages && s.totalDetectPages > 0))">
                         <div class="eval-row-progress-fill"
                           [style.width.%]="getRowEvalProgressPercent(s)">
                         </div>

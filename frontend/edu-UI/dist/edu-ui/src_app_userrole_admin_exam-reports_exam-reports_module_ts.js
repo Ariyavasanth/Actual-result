@@ -10905,6 +10905,8 @@ class ExamReportsComponent {
     this.wrongDistribution = [];
     this.resetDescriptiveAiState();
     // Reset paper reports state
+    this.selectedPaperMaster = null;
+    this.selectedPaperExamId = '';
     this.selectedPaperSchedule = null;
     this.selectedPaperQuestionTitle = '';
     this.selectedPaperSubject = '';
@@ -10914,6 +10916,7 @@ class ExamReportsComponent {
     this.paperScheduleDisplayLabel = '';
     this.paperTotalMarks = null;
     this.paperTotalQuestions = null;
+    this.paperSearchQuery = '';
     // Reload tests for the active institute / context
     if (this.activeReportType === 'paper') {
       this.loadPaperScheduledTests();

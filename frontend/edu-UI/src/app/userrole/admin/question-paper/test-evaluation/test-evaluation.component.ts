@@ -86,6 +86,9 @@ export interface StudentEvaluation {
   isEvaluating?: boolean;
   completedQuestions?: number;
   totalQuestions?: number;
+  detectedPages?: number;
+  totalDetectPages?: number;
+  detectedQuestionsCount?: number;
   failureReason?: string;
   isStopping?: boolean;
 }
@@ -158,6 +161,9 @@ export interface StudentLiveProgress {
   totalQuestions: number;
   completedQuestions: number;
   failedQuestions?: number;
+  detectedPages?: number;
+  totalDetectPages?: number;
+  detectedQuestionsCount?: number;
   progressPercent: number;
   isExpanded: boolean;
   questions: Array<{
@@ -712,11 +718,55 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   }
 
   getRowEvalProgressPercent(s: StudentEvaluation): number {
-    if (!s || !s.isEvaluating || !s.totalQuestions || s.totalQuestions <= 0) {
+    if (!s || !s.isEvaluating) {
       return 0;
     }
-    const raw = ((s.completedQuestions || 0) / s.totalQuestions) * 100;
-    return Math.min(99, Math.round(raw * 100) / 100);
+    if (s.totalQuestions && s.totalQuestions > 0) {
+      const raw = ((s.completedQuestions || 0) / s.totalQuestions) * 100;
+      return Math.min(99, Math.round(raw * 100) / 100);
+    }
+    if (s.totalDetectPages && s.totalDetectPages > 0) {
+      const raw = ((s.detectedPages || 0) / s.totalDetectPages) * 100;
+      return Math.min(100, Math.round(raw * 100) / 100);
+    }
+    return 0;
+  }
+
+  private applyDetectionProgressUpdate(
+    student: StudentEvaluation | undefined,
+    liveTarget: StudentLiveProgress | undefined,
+    data: any
+  ): void {
+    const detPages = Math.max(0, Number(data?.detected_pages ?? 0));
+    const totPages = Math.max(0, Number(data?.total_detect_pages ?? 0));
+    const detQCount = Math.max(0, Number(data?.detected_questions_count ?? 0));
+
+    if (student && (!student.totalQuestions || student.totalQuestions <= 0)) {
+      student.status = 'Evaluating...';
+      student.isEvaluating = true;
+      student.isQueued = false;
+      student.detectedPages = detPages;
+      student.totalDetectPages = totPages > 0 ? totPages : undefined;
+      student.detectedQuestionsCount = detQCount;
+    }
+
+    if (liveTarget && (!liveTarget.totalQuestions || liveTarget.totalQuestions <= 0)) {
+      liveTarget.status = 'Evaluating';
+      liveTarget.detectedPages = detPages;
+      liveTarget.totalDetectPages = totPages > 0 ? totPages : undefined;
+      liveTarget.detectedQuestionsCount = detQCount;
+      liveTarget.statusPhase = data?.status_phase || (totPages > 0 ? `Detecting ${detPages}/${totPages}` : 'Detecting Questions...');
+      if (totPages > 0) {
+        liveTarget.progressPercent = Math.min(100, Math.round((detPages / totPages) * 100));
+      }
+    }
+  }
+
+  private clearRowDetectionProgress(student?: StudentEvaluation): void {
+    if (!student) return;
+    student.detectedPages = undefined;
+    student.totalDetectPages = undefined;
+    student.detectedQuestionsCount = undefined;
   }
 
   private bulkEvalEventSource?: EventSource;
@@ -786,8 +836,13 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             this.bulkProgress.percentage = d.percentage || 0;
             if (Array.isArray(d.students)) {
               this.studentLiveList = d.students.map((stData: any) => {
-                const totalQ = stData.total_questions || (stData.questions ? stData.questions.length : 1);
+                const totalQ = stData.total_questions || (stData.questions ? stData.questions.length : 0);
                 const compQ = stData.completed_questions || (stData.status === 'completed' ? totalQ : 0);
+                const detP = Number(stData.detected_pages || 0);
+                const totDetP = Number(stData.total_detect_pages || 0);
+                const pct = totalQ > 0
+                  ? Math.round((compQ / totalQ) * 100)
+                  : (totDetP > 0 ? Math.round((detP / totDetP) * 100) : 0);
                 return {
                   userId: String(stData.user_id),
                   studentName: stData.student_name || 'Student',
@@ -797,7 +852,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
                   totalQuestions: totalQ,
                   completedQuestions: compQ,
                   failedQuestions: stData.failed_questions || 0,
-                  progressPercent: totalQ > 0 ? Math.round((compQ / totalQ) * 100) : 0,
+                  detectedPages: detP,
+                  totalDetectPages: totDetP > 0 ? totDetP : undefined,
+                  detectedQuestionsCount: Number(stData.detected_questions_count || 0),
+                  progressPercent: pct,
                   isExpanded: false,
                   questions: Array.isArray(stData.questions) ? stData.questions.map((q: any) => ({
                     questionId: q.question_id ? String(q.question_id) : undefined,
@@ -2042,6 +2100,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         splitBatchId: (!isDbEvaluated && status === 'Not Evaluated') ? matchedBulk?.splitBatchId : undefined,
         isEvaluating: isEvaluatingOnLoad && !isQueuedOnLoad,
         isQueued: isQueuedOnLoad,
+        completedQuestions: isEvaluatingOnLoad ? (liveMatchForFlags?.completedQuestions ?? prevStudent?.completedQuestions) : undefined,
+        totalQuestions: isEvaluatingOnLoad ? ((liveMatchForFlags?.totalQuestions && liveMatchForFlags.totalQuestions > 0) ? liveMatchForFlags.totalQuestions : prevStudent?.totalQuestions) : undefined,
+        detectedPages: isEvaluatingOnLoad ? (liveMatchForFlags?.detectedPages ?? prevStudent?.detectedPages) : undefined,
+        totalDetectPages: isEvaluatingOnLoad ? (liveMatchForFlags?.totalDetectPages ?? prevStudent?.totalDetectPages) : undefined,
         failureReason: status === 'Failed'
           ? this.formatFailureReason(user.error || user.failure_reason || prevStudent?.failureReason)
           : undefined
@@ -2131,8 +2193,13 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             };
             if (Array.isArray(d.students)) {
               this.studentLiveList = d.students.map((stData: any) => {
-                const totalQ = stData.total_questions || (stData.questions ? stData.questions.length : 1);
+                const totalQ = stData.total_questions || (stData.questions ? stData.questions.length : 0);
                 const compQ = stData.completed_questions || (stData.status === 'completed' ? totalQ : 0);
+                const detP = Number(stData.detected_pages || 0);
+                const totDetP = Number(stData.total_detect_pages || 0);
+                const pct = totalQ > 0
+                  ? Math.round((compQ / totalQ) * 100)
+                  : (totDetP > 0 ? Math.round((detP / totDetP) * 100) : 0);
                 return {
                   userId: String(stData.user_id),
                   studentName: stData.student_name || 'Student',
@@ -2142,7 +2209,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
                   totalQuestions: totalQ,
                   completedQuestions: compQ,
                   failedQuestions: stData.failed_questions || 0,
-                  progressPercent: totalQ > 0 ? Math.round((compQ / totalQ) * 100) : 0,
+                  detectedPages: detP,
+                  totalDetectPages: totDetP > 0 ? totDetP : undefined,
+                  detectedQuestionsCount: Number(stData.detected_questions_count || 0),
+                  progressPercent: pct,
                   isExpanded: false,
                   questions: Array.isArray(stData.questions) ? stData.questions.map((q: any) => ({
                     questionId: q.question_id ? String(q.question_id) : undefined,
@@ -2390,6 +2460,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
   private resetStoppedStudentRow(student: StudentEvaluation): void {
     student.isEvaluating = false;
     student.isQueued = false;
+    student.completedQuestions = undefined;
+    student.totalQuestions = undefined;
+    this.clearRowDetectionProgress(student);
     student.status = 'Not Evaluated';
     student.marks = 'Not marked';
     student.actionText = 'Evaluate';
@@ -2668,6 +2741,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
     student.actionClass = 'btn-evaluating-pulse';
     student.completedQuestions = 0;
     student.totalQuestions = undefined;
+    this.clearRowDetectionProgress(student);
 
     const closeStream = () => {
       const existing = this.singleEvalStreams.get(uid);
@@ -2776,6 +2850,14 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           this.bulkProgress.percentage = Math.min(99, Math.round(overall));
         };
 
+        es.addEventListener('detection_progress', (e: any) => {
+          try {
+            const data = JSON.parse(e.data);
+            this.applyDetectionProgressUpdate(student, liveCard, data);
+            this.cdr.detectChanges();
+          } catch { }
+        });
+
         es.addEventListener('questions_detected', (e: any) => {
           try {
             const data = JSON.parse(e.data);
@@ -2784,8 +2866,10 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
               : Array.from({ length: data.total_questions || defaultTotalQ }, (_, i) => i + 1);
             student.totalQuestions = qNums.length;
             student.completedQuestions = 0;
+            this.clearRowDetectionProgress(student);
             liveCard.totalQuestions = qNums.length;
             liveCard.completedQuestions = 0;
+            liveCard.progressPercent = 0;
             liveCard.statusPhase = `0 / ${qNums.length} Questions Evaluated`;
             liveCard.questions = qNums.map((qn, idx) => ({
               number: qn,
@@ -2830,6 +2914,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           const finalStatus = this.resolveCompletedEvalStatus(data.data?.display_status);
           student.isEvaluating = false;
           student.isQueued = false;
+          this.clearRowDetectionProgress(student);
           student.isUploaded = true;
           const pagesCount = data.data?.total_pages || data.data?.pages?.length || 1;
           student.pagesInfo = this.formatPagesInfo(pagesCount);
@@ -2899,6 +2984,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           closeStream();
           student.isEvaluating = false;
           student.isQueued = false;
+          this.clearRowDetectionProgress(student);
           student.isUploaded = false;
           student.status = 'Failed';
           student.actionText = 'Retry';
@@ -5669,6 +5755,20 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         const es = new EventSource(streamUrl);
         this.editPaperEventSource = es;
 
+        es.addEventListener('detection_progress', (e: any) => {
+          this.ngZone.run(() => {
+            try {
+              const data = JSON.parse(e.data);
+              const det = Number(data.detected_pages ?? 0);
+              const tot = Number(data.total_detect_pages ?? 0);
+              if (tot > 0) {
+                this.editPaperSaveProgressMsg = `Detecting questions on new pages (${det}/${tot})...`;
+                this.cdr.detectChanges();
+              }
+            } catch { }
+          });
+        });
+
         es.addEventListener('question_saved', (e: any) => {
           this.ngZone.run(() => {
             try {
@@ -7759,18 +7859,25 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           this.studentLiveList = activeSnapshotStudents.map((stData: any) => {
             const matchingStudent = this.students.find((s) => String(s.user_id) === String(stData.user_id));
             const rollNo = stData.roll_no || matchingStudent?.rollNo || '';
-            const totalQ = stData.total_questions || (stData.questions ? stData.questions.length : 1);
+            const totalQ = stData.total_questions || (stData.questions ? stData.questions.length : 0);
             const compQ = stData.status === 'completed' ? totalQ : (stData.completed_questions || 0);
-            const percent = stData.status === 'completed' ? 100 : (totalQ > 0 ? Math.round((compQ / totalQ) * 100) : 0);
+            const detP = Number(stData.detected_pages || 0);
+            const totDetP = Number(stData.total_detect_pages || 0);
+            const percent = stData.status === 'completed'
+              ? 100
+              : (totalQ > 0 ? Math.round((compQ / totalQ) * 100) : (totDetP > 0 ? Math.round((detP / totDetP) * 100) : 0));
             return {
               userId: String(stData.user_id),
               studentName: stData.student_name || matchingStudent?.name || 'Student',
               rollNo: rollNo,
               status: stData.status === 'completed' ? 'Completed' : (stData.status === 'evaluating' ? 'Evaluating' : (stData.status === 'failed' ? 'Failed' : 'Waiting')),
-              statusPhase: stData.status === 'completed' ? 'Completed' : (stData.status_phase || (stData.status === 'evaluating' ? (totalQ > 0 ? `Evaluating ${totalQ} Questions` : 'Detecting Questions...') : 'Waiting in queue')),
+              statusPhase: stData.status === 'completed' ? 'Completed' : (stData.status_phase || (stData.status === 'evaluating' ? (totalQ > 0 ? `Evaluating ${totalQ} Questions` : (totDetP > 0 ? `Detecting ${detP}/${totDetP}` : 'Detecting Questions...')) : 'Waiting in queue')),
               totalQuestions: totalQ,
               completedQuestions: compQ,
               failedQuestions: stData.failed_questions || 0,
+              detectedPages: detP,
+              totalDetectPages: totDetP > 0 ? totDetP : undefined,
+              detectedQuestionsCount: Number(stData.detected_questions_count || 0),
               progressPercent: percent,
               isExpanded: false,
               questions: Array.isArray(stData.questions) ? stData.questions.map((q: any) => ({
@@ -7800,17 +7907,27 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
                 student.completedQuestions = student.totalQuestions
                   ? Math.min(snapCompleted, student.totalQuestions)
                   : snapCompleted;
+                if (!student.totalQuestions) {
+                  const totDetP = Number(stData.total_detect_pages || 0);
+                  student.detectedPages = Number(stData.detected_pages || 0);
+                  student.totalDetectPages = totDetP > 0 ? totDetP : undefined;
+                  student.detectedQuestionsCount = Number(stData.detected_questions_count || 0);
+                } else {
+                  this.clearRowDetectionProgress(student);
+                }
                 student.actionText = 'Evaluating...';
                 student.actionClass = 'btn-evaluating-pulse';
               } else if (stData.status === 'queued') {
                 student.status = 'Evaluating...';
                 student.isQueued = true;
                 student.isEvaluating = false;
+                this.clearRowDetectionProgress(student);
                 student.actionText = 'Queued...';
                 student.actionClass = 'btn-evaluating-pulse';
               } else if (stData.status === 'completed') {
                 student.isEvaluating = false;
                 student.isQueued = false;
+                this.clearRowDetectionProgress(student);
                 student.status = stData.display_status === 'Need to Check' ? 'Need to Check' : 'AI Evaluated';
                 student.matchedFile = undefined;
                 student.marks = stData.marks || student.marks;
@@ -7852,6 +7969,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
             data.total_questions && Number(data.total_questions) > 0
               ? Number(data.total_questions)
               : undefined;
+          this.clearRowDetectionProgress(student);
           student.actionText = 'Evaluating...';
           student.actionClass = 'btn-evaluating-pulse';
         }
@@ -7859,6 +7977,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         if (liveTarget) {
           const initTotalQ = data.total_questions || (Array.isArray(data.questions) ? data.questions.length : 0);
           liveTarget.status = 'Evaluating';
+          liveTarget.detectedPages = 0;
+          liveTarget.totalDetectPages = undefined;
+          liveTarget.detectedQuestionsCount = 0;
           liveTarget.statusPhase = data.status_phase || (initTotalQ > 0 ? `Evaluating ${initTotalQ} Questions (0/${initTotalQ})` : 'Detecting Questions...');
           if (Array.isArray(data.questions) && data.questions.length > 0) {
             liveTarget.questions = data.questions.map((q: any) => ({
@@ -7879,6 +8000,20 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
       }
     });
 
+    this.bulkEvalEventSource.addEventListener('detection_progress', (e: any) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (this.stoppedStudentIds.has(String(data.user_id))) return;
+
+        const student = this.students.find((s) => String(s.user_id) === String(data.user_id));
+        const liveTarget = this.studentLiveList.find((s) => String(s.userId) === String(data.user_id));
+        this.applyDetectionProgressUpdate(student, liveTarget, data);
+        this.cdr.detectChanges();
+      } catch (err) {
+        console.warn('Error parsing detection_progress:', err);
+      }
+    });
+
     this.bulkEvalEventSource.addEventListener('questions_detected', (e: any) => {
       try {
         const data = JSON.parse(e.data);
@@ -7889,6 +8024,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         if (student && totalQ > 0) {
           student.totalQuestions = totalQ;
           student.completedQuestions = 0;
+          this.clearRowDetectionProgress(student);
         }
 
         const liveTarget = this.studentLiveList.find((s) => String(s.userId) === String(data.user_id));
@@ -7898,6 +8034,9 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           }
           liveTarget.completedQuestions = 0;
           liveTarget.progressPercent = 0;
+          if (liveTarget.totalDetectPages) {
+            liveTarget.detectedPages = liveTarget.totalDetectPages;
+          }
           liveTarget.statusPhase = data.status_phase || (totalQ > 0 ? `Evaluating ${totalQ} Questions (0/${totalQ})` : 'Evaluating Questions...');
           if ((!liveTarget.questions || liveTarget.questions.length === 0) && Array.isArray(data.question_numbers)) {
             liveTarget.questions = data.question_numbers.map((qn: any) => ({
@@ -8060,6 +8199,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           const finalStatus = data.status === 'Need to Check' ? 'Need to Check' : 'AI Evaluated';
           student.isEvaluating = false;
           student.isQueued = false;
+          this.clearRowDetectionProgress(student);
           student.status = finalStatus;
           student.matchedFile = undefined;
           student.splitSegment = undefined;
@@ -8124,6 +8264,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         if (student) {
           student.isEvaluating = false;
           student.isQueued = false;
+          this.clearRowDetectionProgress(student);
           student.status = 'Failed';
           student.actionText = 'Retry';
           student.actionClass = 'btn-retry-danger';
@@ -8293,6 +8434,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
           if (s.status === 'Evaluating...' || s.isEvaluating || s.isQueued) {
             s.isEvaluating = false;
             s.isQueued = false;
+            this.clearRowDetectionProgress(s);
             s.status = 'Not Evaluated';
             s.actionText = 'Evaluate';
             s.actionClass = 'btn-solid-blue';
@@ -8409,6 +8551,7 @@ export class TestEvaluationComponent implements OnInit, OnDestroy {
         }
         student.isEvaluating = false;
         student.isQueued = false;
+        this.clearRowDetectionProgress(student);
         student.status = 'Not Evaluated';
         student.marks = 'Not marked';
         student.actionText = 'Evaluate';

@@ -5845,6 +5845,72 @@ def finalize_student_evaluation(request, current_user=None):
         }, 500
 
 
+def _build_detection_progress_callback(on_progress, user_id, total_pages):
+    """Create a per-page detection progress callback and emit the initial 0/N state."""
+    import threading
+
+    total_detect_pages = max(0, int(total_pages or 0))
+    if not on_progress or total_detect_pages <= 0:
+        return None
+
+    try:
+        on_progress("detection_progress", {
+            "user_id": str(user_id),
+            "detected_pages": 0,
+            "total_detect_pages": total_detect_pages,
+            "detected_questions_count": 0,
+        })
+    except Exception:
+        pass
+
+    seen_pages = set()
+    seen_qnums = set()
+    lock = threading.Lock()
+
+    def _on_page_detected(page_obj):
+        if not isinstance(page_obj, dict):
+            return
+        raw_pnum = page_obj.get("page_number")
+        try:
+            pnum = int(raw_pnum) if raw_pnum is not None else None
+        except (ValueError, TypeError):
+            pnum = None
+
+        with lock:
+            if pnum is not None:
+                seen_pages.add(pnum)
+                det_count = min(len(seen_pages), total_detect_pages)
+            else:
+                idx_key = f"_idx_{len(seen_pages) + 1}"
+                seen_pages.add(idx_key)
+                det_count = min(len(seen_pages), total_detect_pages)
+
+            for q_entry in (page_obj.get("questions") or page_obj.get("detected_questions") or []):
+                if not isinstance(q_entry, dict):
+                    continue
+                q_num = q_entry.get("question_number")
+                if q_num is not None:
+                    try:
+                        seen_qnums.add(int(q_num))
+                    except (ValueError, TypeError):
+                        pass
+
+            q_count = len(seen_qnums)
+
+        try:
+            on_progress("detection_progress", {
+                "user_id": str(user_id),
+                "detected_pages": det_count,
+                "total_detect_pages": total_detect_pages,
+                "current_page": pnum if pnum is not None else det_count,
+                "detected_questions_count": q_count,
+            })
+        except Exception:
+            pass
+
+    return _on_page_detected
+
+
 def process_single_student_answer_sheet(
     exam_id, user_id, file_items, replace=True, current_user=None, on_progress=None, schedule_id=None, institute_id=None, cancel_check=None
 ):
@@ -6835,6 +6901,7 @@ def process_single_student_answer_sheet(
                     return {"status": False, "statusMessage": "Evaluation cancelled by user."}, 499
 
                 # Phase 1: Visually detect physically written question numbers (with section & topic hints)
+                on_page_det = _build_detection_progress_callback(on_progress, user_id, len(ai_page_inputs))
                 detection_result = vision_detect_question_anchors(
                     client, ai_page_inputs, exam_question_numbers=all_exam_q_nums,
                     timeout=paper_eval_timeout,
@@ -6842,18 +6909,23 @@ def process_single_student_answer_sheet(
                     exam_id=eff_exam_id, schedule_id=eff_sched_id, test_type="paper",
                     rubric_sections=rubric_sections,
                     student_id=user_id, attempt_id=attempt_id,
+                    on_page_detected=on_page_det,
+                    cancel_check=cancel_check,
                 )
                 print(
                     f"[QUESTION_DETECTION_OUTPUT] Exam: {exam_id} | Student: {user_id} | {json.dumps(detection_result, ensure_ascii=False, default=str)}",
                     flush=True,
                 )
 
+                if (cancel_check and cancel_check()) or (detection_result and detection_result.get("status_code") == 499):
+                    return {"status": False, "statusMessage": "Evaluation cancelled by user."}, 499
+
                 if not detection_result or not detection_result.get("status"):
                     raw_det_err = (detection_result or {}).get("error") or "AI question detection failed."
                     det_err = str(raw_det_err.get("message") or raw_det_err) if isinstance(raw_det_err, dict) else str(raw_det_err)
-                    if any(term in det_err.lower() for term in ("credit", "quota", "super admin", "ai access")):
+                    if (detection_result or {}).get("credit_exhausted") or (detection_result or {}).get("status_code") == 403 or any(term in det_err.lower() for term in ("credit", "quota", "super admin", "ai access")):
                         ai_failure_code = 403
-                    elif "timed out" in det_err.lower():
+                    elif (detection_result or {}).get("status_code") == 504 or "timed out" in det_err.lower():
                         ai_failure_code = 504
                     ai_failure_msg = det_err
                 else:
@@ -8493,6 +8565,7 @@ def process_edit_student_paper(
         paper_eval_timeout = httpx.Timeout(connect=30.0, read=600.0, write=60.0, pool=30.0)
 
         # Phase 1: Detect which questions are written on the newly added pages ONLY
+        on_edit_page_det = _build_detection_progress_callback(on_progress, user_id, len(new_eval_pages))
         detection_result = vision_detect_question_anchors(
             client,
             new_eval_pages,
@@ -8507,6 +8580,7 @@ def process_edit_student_paper(
             rubric_sections=rubric_sections,
             student_id=user_id,
             attempt_id=attempt_id,
+            on_page_detected=on_edit_page_det,
         )
 
         pages_by_qnum = {}
